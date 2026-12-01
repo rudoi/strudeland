@@ -3,7 +3,7 @@ import { editorHelp } from './help';
 import { inspectNoteAudition, type NoteAuditionEdit } from './note-audition';
 import { registerStrudelandSettings, STRUDELAND_THEME } from './theme';
 import { exitInsert } from './vim-mode';
-import { auditionHighlight, pianoRollEditHighlight } from './visuals';
+import { auditionHighlight } from './visuals';
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
@@ -57,8 +57,6 @@ export interface EditorHooks {
   onStop?: () => void;
   /** Any transaction that changes the document. */
   onDocChange?: () => void;
-  /** The active editor's document or selection changed. */
-  onSelectionChange?: (selected: boolean) => void;
   /** Whether to inspect editor updates for an audition; read before parsing. */
   auditionEnabled?: () => boolean;
   /** A typed pitch or delimiter, or null when the edit invalidates a pending pitch. */
@@ -136,17 +134,7 @@ export function createExtensions(runtime: Runtime, hooks?: EditorHooks): Extensi
     drawSelection({ cursorBlinkRate: 0 }),
     strudelKeymap(runtime, hooks),
     auditionHighlight,
-    pianoRollEditHighlight,
-    ...(hooks?.onDocChange || hooks?.onSelectionChange
-      ? [
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged) hooks.onDocChange?.();
-            if (update.docChanged || update.selectionSet) {
-              hooks.onSelectionChange?.(update.selectionSet && !update.docChanged);
-            }
-          }),
-        ]
-      : []),
+    ...(hooks?.onDocChange ? [docChangeListener(hooks.onDocChange)] : []),
     ...(hooks?.onAuditionEdit
       ? [
           EditorView.updateListener.of((update) => {
@@ -162,6 +150,12 @@ export function createExtensions(runtime: Runtime, hooks?: EditorHooks): Extensi
       : []),
     claudeMark,
   ];
+}
+
+function docChangeListener(onDocChange: () => void): Extension {
+  return EditorView.updateListener.of((update) => {
+    if (update.docChanged) onDocChange();
+  });
 }
 
 /** A state with the Strudel extensions, so songs can be swapped into one view with `setState`. */

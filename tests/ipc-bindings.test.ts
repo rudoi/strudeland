@@ -504,7 +504,7 @@ describe('main', () => {
       expect(readFileSync(join(root, BINDINGS), 'utf8')).toBe(
         readFileSync(join(REPO_ROOT, BINDINGS), 'utf8'),
       );
-      expect(lines).toEqual([`wrote ${BINDINGS} (46 commands, 6 events, 15 kinds)`]);
+      expect(lines).toEqual([`wrote ${BINDINGS} (45 commands, 6 events, 15 kinds)`]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

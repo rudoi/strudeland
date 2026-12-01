@@ -14,7 +14,6 @@ pub mod bundle;
 mod engine;
 mod error;
 mod host;
-mod inspection;
 pub mod math;
 #[allow(unsafe_code)]
 pub mod natives;
@@ -24,9 +23,6 @@ mod request;
 pub use engine::v8_version;
 pub use error::{HostError, LengthProblem};
 pub use host::Host;
-pub use inspection::{
-    InspectedNote, InspectionRequest, InspectionResult, InspectionView, SourceSpan,
-};
 pub use planned::{
     ChunkInfo, ChunkWindow, LoopRange, Meter, MeterChange, PlanError, PlannedChunk, PlannedExport,
     PlannedRender, PlannedRepeat, PlannedSection, PlannedWindow, Section, Structure,

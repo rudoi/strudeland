@@ -6,13 +6,7 @@ afterAll(() => GlobalRegistrator.unregister());
 
 const { createApp } = await import('../src/lib/app');
 const { createEditor } = await import('../src/lib/editor/setup');
-const { redo, undo } = await import('@codemirror/commands');
-const { EditorSelection, EditorState, StateEffect } = await import('@codemirror/state');
-const { EditorView: EditorViewExtension, keymap } = await import('@codemirror/view');
-const { pianoRollEditHighlight, pianoRollEditLocation } = await import('../src/lib/editor/visuals');
-const { planEventEdit, preparePhraseEvents } = await import('../src/lib/piano-roll/event-source');
-const { resolvePostEditTarget } = await import('../src/lib/piano-roll/feedback');
-const { resolveRollTarget } = await import('../src/lib/piano-roll/source');
+const { keymap } = await import('@codemirror/view');
 const { get } = await import('svelte/store');
 const { ErrorCode } = await import('../src/lib/control/protocol');
 const { getCM, Vim } = await import('@replit/codemirror-vim');
@@ -85,176 +79,6 @@ async function setup(opts: { last?: string | null; tauri?: boolean } = {}) {
 }
 
 describe('createApp', () => {
-  test('a roll edit changes only the buffer and is one isolated undo step', async () => {
-    const { app, view, fake, evaluated } = await setup();
-    view.dispatch({ selection: { anchor: 3, head: 9 } });
-    const snapshot = app.session.pianoRollSnapshot()!;
-    expect(snapshot.selection).toEqual({ from: 3, to: 9 });
-    const commit = app.session.editPianoRoll(snapshot, [{ from: 6, to: 7, insert: 'b' }]);
-    expect(commit?.spans).toEqual([{ from: 6, to: 7 }]);
-    expect(view.state.doc.toString()).toBe('$: s("b")\n');
-    expect(get(app.session.store).songs[0].dirty).toBe(true);
-    expect(fake.files().get(MAIN)).toBe('$: s("a")\n');
-    expect(evaluated).toEqual([]);
-    expect(undo(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe(snapshot.code);
-    expect(app.session.editPianoRoll(snapshot, [{ from: 6, to: 7, insert: 'c' }])).toBeNull();
-    app.destroy();
-  });
-
-  test('a roll snapshot is invalid after switching away and back', async () => {
-    const { app, view } = await setup();
-    view.dispatch({ selection: { anchor: 3, head: 9 } });
-    const snapshot = app.session.pianoRollSnapshot()!;
-    await app.session.switchSong('songs/x.js');
-    await app.session.switchSong(MAIN);
-    expect(app.session.pianoRollSnapshot()?.selection).toEqual(snapshot.selection);
-    expect(app.session.editPianoRoll(snapshot, [{ from: 6, to: 7, insert: 'c' }])).toBeNull();
-    app.destroy();
-  });
-
-  test('one caret is exposed and multiple ranges leave the roll without a target', async () => {
-    const { app, view } = await setup();
-    view.dispatch({ selection: { anchor: 6 } });
-    expect(app.session.pianoRollSnapshot()?.selection).toEqual({ from: 6, to: 6 });
-    const before = app.session.pianoRollSnapshot();
-    view.dispatch({
-      effects: StateEffect.appendConfig.of(EditorState.allowMultipleSelections.of(true)),
-    });
-    view.dispatch({
-      selection: EditorSelection.create([EditorSelection.cursor(4), EditorSelection.cursor(6)]),
-    });
-    const after = app.session.pianoRollSnapshot();
-    expect(after?.selection).toBeNull();
-    expect(after?.revision).not.toBe(before?.revision);
-    expect(after?.sourceRevision).toBe(before?.sourceRevision);
-    app.destroy();
-  });
-
-  test('a roll edit reveals all changed spans and preserves the mapped selection and roll focus', async () => {
-    const { app, view } = await setup();
-    const captured: { otherEffects: number; spans: number | undefined }[] = [];
-    view.dispatch({
-      selection: { anchor: 6 },
-      effects: StateEffect.appendConfig.of(
-        EditorViewExtension.updateListener.of((update) => {
-          for (const tr of update.transactions) {
-            if (!tr.isUserEvent('input.pianoRoll')) continue;
-            captured.push({
-              otherEffects: tr.effects.filter((effect) => !effect.is(pianoRollEditLocation)).length,
-              spans: tr.effects.find((effect) => effect.is(pianoRollEditLocation))?.value.length,
-            });
-          }
-        }),
-      ),
-    });
-    const focused = document.createElement('button');
-    document.body.append(focused);
-    focused.focus();
-    const snapshot = app.session.pianoRollSnapshot()!;
-    const commit = app.session.editPianoRoll(
-      snapshot,
-      [
-        { from: 3, to: 3, insert: '(' },
-        { from: 9, to: 9, insert: ').fast(2)' },
-      ],
-      { from: 3, to: 9 },
-    );
-    expect(commit?.spans).toEqual([
-      { from: 3, to: 4 },
-      { from: 10, to: 19 },
-    ]);
-    expect(commit?.target).toEqual({ from: 3, to: 19 });
-    expect(commit?.snapshot.selection).toEqual({ from: 7, to: 7 });
-    expect(captured).toEqual([{ otherEffects: 1, spans: 2 }]);
-    expect(view.state.field(pianoRollEditHighlight).size).toBe(2);
-    expect(document.activeElement).toBe(focused);
-    app.session.clearPianoRollFeedback();
-    expect(view.state.field(pianoRollEditHighlight).size).toBe(0);
-    expect(undo(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe(snapshot.code);
-    expect(view.state.selection.main.head).toBe(6);
-    expect(redo(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe(commit!.snapshot.code);
-    expect(view.state.field(pianoRollEditHighlight).size).toBe(0);
-    focused.remove();
-    app.destroy();
-  });
-
-  test.each([
-    ['ASI semicolon', 'const lead = note(60)\nlead', ';('],
-    ['shorthand property', 'const lead = note(60)\nsong(meta, { lead })', 'lead: ('],
-  ])(
-    'retains the saved event scope after rewriting %s syntax',
-    async (_name, code, addedPrefix) => {
-      const { app, view } = await setup();
-      const from = code.lastIndexOf('lead');
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: code },
-        selection: { anchor: from, head: from + 4 },
-      });
-      const snapshot = app.session.pianoRollSnapshot()!;
-      const authored = resolveRollTarget(snapshot.code, snapshot.selection!)!;
-      const [note] = preparePhraseEvents(authored.phrase!.notes, authored.phrase!.bars);
-      const scope = { kind: 'expression', expression: authored.expression } as const;
-      const patches = planEventEdit(code, scope, note!, {
-        kind: 'pitch',
-        id: note!.id,
-        pitch: 64,
-      })!;
-      expect(patches[0]?.insert).toBe(addedPrefix);
-
-      const result = app.session.editPianoRoll(snapshot, patches, authored.expression)!;
-      const inside = from + addedPrefix.length;
-      expect(result.targetCaret).toBe(inside);
-      expect(result.snapshot.selection).toEqual({
-        from: inside,
-        to: inside + 4,
-      });
-      expect(resolveRollTarget(result.snapshot.code, result.target!)).toBeNull();
-      const wrapped = resolvePostEditTarget(result, true);
-      expect(wrapped?.phrase).toBeUndefined();
-      expect(result.snapshot.code.slice(wrapped!.expression.from, wrapped!.expression.to)).toMatch(
-        /^\(lead\)\._pianoEdits\(/,
-      );
-      expect(resolvePostEditTarget(result, false)).toBeNull();
-
-      const repeated = planEventEdit(
-        result.snapshot.code,
-        { ...scope, expression: wrapped!.expression },
-        note!,
-        {
-          kind: 'pitch',
-          id: note!.id,
-          pitch: 65,
-        },
-      );
-      expect(repeated).toHaveLength(1);
-      expect(repeated?.[0]?.insert).toContain('key: 65');
-      expect(repeated?.[0]?.insert).not.toContain('._pianoEdits(');
-      app.destroy();
-    },
-  );
-
-  test('a changed instrument snapshot invalidates live piano roll parity', async () => {
-    const { app, fake } = await setup();
-    await app.session.evaluateBuffer(MAIN, { autostart: false });
-    expect(app.session.pianoRollMatchesLivePins()).toBe(true);
-    fake.instrumentSnapshots.set('/p', {
-      lead: {
-        schema: 1,
-        parameters: {},
-        voices: [{ name: 'voice', chain: [{ control: 's', value: 'triangle' }] }],
-      },
-    });
-    fake.emit({ instruments: true });
-    await flush();
-    expect(app.session.pianoRollMatchesLivePins()).toBe(false);
-    await app.session.evaluateBuffer(MAIN, { autostart: false });
-    expect(app.session.pianoRollMatchesLivePins()).toBe(true);
-    app.destroy();
-  });
-
   test('init reopens the last project into the attached view and registers the close guard', async () => {
     const { app, view, fake } = await setup();
     expect(get(app.session.store).project?.name).toBe('p');
@@ -990,7 +814,6 @@ describe('vim keybindings', () => {
         vim: true,
         auditionNotes: false,
         formatOnSave: false,
-        pianoRollOpen: false,
         limiter: false,
       },
     ]);

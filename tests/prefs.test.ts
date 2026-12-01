@@ -6,17 +6,17 @@ import { fakePrefsApi } from './helpers/fake-prefs-api';
 import { flush } from './helpers/fake-project-api';
 
 describe('prefs store', () => {
-  it('keeps a piano roll toggle made before saved preferences arrive', async () => {
+  it('keeps a toggle made before saved preferences arrive', async () => {
     const api = fakePrefsApi({ vim: true });
     const gate = api.deferGet();
     const prefs = createPrefs(api);
     const loaded = prefs.load();
-    const saved = prefs.setPianoRollOpen(true);
-    expect(get(prefs.store).pianoRollOpen).toBe(true);
+    const saved = prefs.setFormatOnSave(true);
+    expect(get(prefs.store).formatOnSave).toBe(true);
     gate.resolve();
     await Promise.all([loaded, saved]);
-    expect(get(prefs.store)).toMatchObject({ pianoRollOpen: true, vim: true });
-    expect(api.saved[0]).toMatchObject({ pianoRollOpen: true, vim: true });
+    expect(get(prefs.store)).toMatchObject({ formatOnSave: true, vim: true });
+    expect(api.saved[0]).toMatchObject({ formatOnSave: true, vim: true });
   });
 
   it('starts with the defaults', () => {
@@ -28,16 +28,13 @@ describe('prefs store', () => {
       vim: false,
       auditionNotes: false,
       formatOnSave: false,
-      pianoRollOpen: false,
       limiter: false,
       error: null,
     });
   });
 
   it('loads from the api', async () => {
-    const p = createPrefs(
-      fakePrefsApi({ vim: true, auditionNotes: true, formatOnSave: true, pianoRollOpen: false }),
-    );
+    const p = createPrefs(fakePrefsApi({ vim: true, auditionNotes: true, formatOnSave: true }));
     await p.load();
     expect(p.vim()).toBe(true);
     expect(p.auditionNotes()).toBe(true);
@@ -46,7 +43,6 @@ describe('prefs store', () => {
       vim: true,
       auditionNotes: true,
       formatOnSave: true,
-      pianoRollOpen: false,
       limiter: false,
       error: null,
     });
@@ -81,7 +77,7 @@ describe('prefs store', () => {
     await p.setAuditionNotes(true);
     expect(p.vim()).toBe(true);
     expect(api.saved).toEqual([
-      { vim: true, auditionNotes: true, formatOnSave: false, pianoRollOpen: false, limiter: false },
+      { vim: true, auditionNotes: true, formatOnSave: false, limiter: false },
     ]);
   });
 
@@ -107,7 +103,7 @@ describe('prefs store', () => {
       log.mockRestore();
     }
     expect(api.saved).toEqual([
-      { vim: true, auditionNotes: true, formatOnSave: false, pianoRollOpen: false, limiter: false },
+      { vim: true, auditionNotes: true, formatOnSave: false, limiter: false },
     ]);
     expect(get(p.store).error).toBeNull();
   });
@@ -124,7 +120,6 @@ describe('prefs store', () => {
       vim: false,
       auditionNotes: true,
       formatOnSave: false,
-      pianoRollOpen: false,
       limiter: false,
       error: 'read failed',
     });
@@ -136,7 +131,6 @@ describe('prefs store', () => {
         vim: false,
         auditionNotes: true,
         formatOnSave: false,
-        pianoRollOpen: false,
         limiter: false,
       },
     ]);
@@ -144,7 +138,6 @@ describe('prefs store', () => {
       vim: false,
       auditionNotes: true,
       formatOnSave: false,
-      pianoRollOpen: false,
       limiter: false,
       error: null,
     });
@@ -161,7 +154,6 @@ describe('prefs store', () => {
         vim: true,
         auditionNotes: false,
         formatOnSave: false,
-        pianoRollOpen: false,
         limiter: false,
       },
     ]);
@@ -175,7 +167,7 @@ describe('prefs store', () => {
     await done;
     expect(p.vim()).toBe(true);
     expect(api.saved).toEqual([
-      { vim: true, auditionNotes: true, formatOnSave: false, pianoRollOpen: false, limiter: false },
+      { vim: true, auditionNotes: true, formatOnSave: false, limiter: false },
     ]);
     const reopened = createPrefs(api);
     await reopened.load();
@@ -197,7 +189,6 @@ describe('prefs store', () => {
         vim: false,
         auditionNotes: false,
         formatOnSave: false,
-        pianoRollOpen: false,
         limiter: false,
       },
     ]);
@@ -208,7 +199,6 @@ describe('prefs store', () => {
       vim: true,
       auditionNotes: true,
       formatOnSave: false,
-      pianoRollOpen: false,
     });
     const gate = api.deferGet();
     const p = createPrefs(api);
@@ -223,7 +213,6 @@ describe('prefs store', () => {
       vim: false,
       auditionNotes: false,
       formatOnSave: false,
-      pianoRollOpen: false,
       limiter: false,
       error: null,
     });
@@ -233,14 +222,12 @@ describe('prefs store', () => {
         vim: false,
         auditionNotes: true,
         formatOnSave: false,
-        pianoRollOpen: false,
         limiter: false,
       },
       {
         vim: false,
         auditionNotes: false,
         formatOnSave: false,
-        pianoRollOpen: false,
         limiter: false,
       },
     ]);
@@ -265,7 +252,6 @@ describe('prefs store', () => {
       vim: false,
       auditionNotes: false,
       formatOnSave: false,
-      pianoRollOpen: false,
       limiter: false,
     });
   });
@@ -290,13 +276,12 @@ describe('prefs store', () => {
     gate.resolve();
     await Promise.all([loading, enableFormat, disableVim, disableFormat]);
     expect(api.saved).toEqual([
-      { vim: true, auditionNotes: true, formatOnSave: true, pianoRollOpen: false, limiter: false },
-      { vim: false, auditionNotes: true, formatOnSave: true, pianoRollOpen: false, limiter: false },
+      { vim: true, auditionNotes: true, formatOnSave: true, limiter: false },
+      { vim: false, auditionNotes: true, formatOnSave: true, limiter: false },
       {
         vim: false,
         auditionNotes: true,
         formatOnSave: false,
-        pianoRollOpen: false,
         limiter: false,
       },
     ]);
@@ -304,7 +289,6 @@ describe('prefs store', () => {
       vim: false,
       auditionNotes: true,
       formatOnSave: false,
-      pianoRollOpen: false,
       limiter: false,
       error: null,
     });
@@ -319,7 +303,7 @@ describe('prefs store', () => {
     const b = p.setAuditionNotes(true);
     await Promise.all([a, b]);
     expect(api.saved).toEqual([
-      { vim: true, auditionNotes: true, formatOnSave: false, pianoRollOpen: false, limiter: false },
+      { vim: true, auditionNotes: true, formatOnSave: false, limiter: false },
     ]);
   });
 
@@ -332,7 +316,7 @@ describe('prefs store', () => {
     expect(get(p.store).limiter).toBe(true);
     await done;
     expect(api.saved).toEqual([
-      { vim: true, auditionNotes: false, formatOnSave: false, pianoRollOpen: false, limiter: true },
+      { vim: true, auditionNotes: false, formatOnSave: false, limiter: true },
     ]);
   });
 
@@ -397,7 +381,7 @@ describe('prefs load cleanliness', () => {
     await p.load();
     await p.setVim(true);
     expect(Object.keys(api.saved[0]).sort()).toEqual(
-      ['auditionNotes', 'formatOnSave', 'limiter', 'pianoRollOpen', 'vim'].sort(),
+      ['auditionNotes', 'formatOnSave', 'limiter', 'vim'].sort(),
     );
   });
 });

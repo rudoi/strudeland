@@ -19,11 +19,6 @@ transformation.
 One instance of a pattern at a particular written position in the arrangement. A use site can
 produce several occurrences.
 
-**Meter anchor**
-
-The written bar where a piano roll window takes its starting time signature. Subsequent bars
-take the time signatures of their corresponding written positions.
-
 ## Song structure
 
 **Song**

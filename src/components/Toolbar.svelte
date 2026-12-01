@@ -10,9 +10,8 @@
   let { app }: { app: App } = $props();
   // `app` is constant for the window's lifetime, so reading it once is correct.
   // svelte-ignore state_referenced_locally
-  const { runtime, recording, session, scopeClock, prefs: preferences, arbiter } = app;
+  const { runtime, recording, session, scopeClock, arbiter } = app;
   const rt = runtime.store;
-  const prefs = preferences.store;
   const sessionState = session.store;
   const play = arbiter.store;
   // While a take runs, play and stop belong to it.
@@ -71,21 +70,6 @@
     {$rt.started ? 're-evaluate' : 'play'}
   </Button>
   <Button onclick={stop} disabled={$play.stopTarget === null} help={stopHelp}>stop</Button>
-  <Button
-    data-piano-roll
-    aria-controls="piano-roll-dock"
-    aria-expanded={$prefs.pianoRollOpen && $sessionState.active !== null}
-    disabled={$sessionState.active === null}
-    help={$sessionState.active === null
-      ? 'Open a song to inspect its notes.'
-      : $prefs.pianoRollOpen
-        ? 'Hide the note grid and give the code editor more room.'
-        : 'Show notes for the pattern you’re working on.'}
-    onclick={(event) => {
-      if ($prefs.pianoRollOpen) event.currentTarget.focus();
-      void app.prefs.setPianoRollOpen(!$prefs.pianoRollOpen);
-    }}>Piano Roll</Button
-  >
   <RecordControls {recording} {session} {arbiter} />
   {@render readout(tempo.cps.toFixed(3), 'cps')}
   {@render readout(

@@ -13,7 +13,6 @@ mockTauriModule('@tauri-apps/api/event', {
 mockTauriModule('@tauri-apps/plugin-opener', { openUrl: async () => {} });
 
 const { createTauriPrefsApi } = await import('../src/lib/prefs/api');
-const { inspectPianoRoll } = await import('../src/lib/piano-roll/api');
 const { exportApi, setExportMenuAvailable } = await import('../src/lib/export/api');
 const { ExportError } = await import('../src/lib/export/error');
 const { createTauriControlApi } = await import('../src/lib/control/api');
@@ -49,24 +48,10 @@ describe('prefs', () => {
       vim: true,
       auditionNotes: false,
       formatOnSave: false,
-      pianoRollOpen: false,
       limiter: false,
     };
     await expectMessage(() => api.set(prefs), { kind: 'other', message: 'disk' }, 'disk');
     expect(core.calls).toEqual([{ cmd: 'prefs_set', args: { prefs } }]);
-  });
-});
-
-describe('piano roll', () => {
-  test('a busy inspection keeps its message', async () => {
-    const message = 'A piano roll preview is already running.';
-    const e = await expectMessage(
-      () => inspectPianoRoll({ root: '/r' } as never),
-      { kind: 'busy', message },
-      message,
-    );
-    expect(e).toMatchObject({ kind: 'busy' });
-    expect(core.calls).toEqual([{ cmd: 'piano_roll_inspect', args: { request: { root: '/r' } } }]);
   });
 });
 

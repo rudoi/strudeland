@@ -1,5 +1,5 @@
 /**
- * The headless host's entry: `globalThis.strudelandHost = { planRender, query, inspect }`,
+ * The headless host's entry: `globalThis.strudelandHost = { planRender, query }`,
  * bundled into `crates/strudeland-host/js/host.js` by `bun run host:build` and evaluated in an
  * embedded JS runtime with no DOM. The functions return at once and report through the result
  * slot (`globalThis.__strudelandResult`; for `planRender` the plan's ASCII JSON in
@@ -24,16 +24,8 @@ import { asciiJson } from '../lib/render/page-job';
 import { classifyError, eventSources, selectHaps } from '../lib/render/plan';
 import { eventsFromValues } from '../lib/render/schedule';
 import type { InstrumentSnapshot } from '../lib/strudel/instruments';
-import { withSongPlacement } from '../lib/strudel/song';
 import { createRuntime } from '../lib/strudel/runtime';
 import { createHostBackend } from './backend';
-import {
-  expressionQuery,
-  inspectExpression,
-  inspectHaps,
-  inspectionWindow,
-  type InspectionWindow,
-} from './inspection';
 import { hostPrebake } from './prebake';
 
 export type HostResult =
@@ -45,14 +37,10 @@ export type Layout = SegmentLayout;
 export interface StrudelandHost {
   planRender(code: string, requestJson: string): void;
   query(code: string, from: number, to: number, layout: Layout): void;
-  inspect(code: string, requestJson: string): void;
 }
 
 /** The widest `query` window, in layout cycles. */
 export const MAX_QUERY_CYCLES = 4096;
-
-// Leave room for JSON escaping in the native 4 KiB status readout.
-const MAX_INSPECTION_ERROR = 512;
 
 const g = globalThis as any;
 
@@ -75,7 +63,7 @@ const setResult = (r: HostResult): void => {
   mark('settled');
 };
 
-const failure = (e: unknown): Extract<HostResult, { ok: false }> =>
+const failure = (e: unknown): HostResult =>
   e instanceof PlanJobError
     ? {
         ok: false,
@@ -151,15 +139,15 @@ export function captureConsole(captured: RenderError[]): () => void {
 }
 
 /** Runs `body` and stores its settled result; never throws synchronously. */
-function settle(body: () => Promise<string>, onError = failure): void {
+function settle(body: () => Promise<string>): void {
   g.__strudelandResult = undefined;
   try {
     body().then(
       (value) => setResult({ ok: true, value }),
-      (e) => setResult(onError(e)),
+      (e) => setResult(failure(e)),
     );
   } catch (e) {
-    setResult(onError(e));
+    setResult(failure(e));
   }
 }
 
@@ -225,62 +213,12 @@ async function runQuery(code: string, from: number, to: number, layout: Layout):
   return JSON.stringify(eventsFromValues(eventSources(selected), cps, timing));
 }
 
-async function runInspection(code: string, requestJson: string): Promise<string> {
-  const request = parseRequest(requestJson) as InspectionWindow & {
-    instruments?: InstrumentSnapshot;
-  };
-  if (!inspectionWindow(request)) throw new PlanJobError('plan', 'Invalid piano roll window.');
-  const runtime = hostRuntime();
-  const rt = hostAdapter(runtime, request.instruments);
-  const otherSeeds = (seed = 0) => [seed + 1, seed + 2, seed + 3];
-  if (request.view === 'song') {
-    const { segments, seed } = await evaluateSong(rt, code, 'linear');
-    const songQuery = querySong(rt, segments);
-    const query = (from: number, to: number) => withSongPlacement(() => songQuery(from, to));
-    const alternate = otherSeeds(seed).map(
-      (sample) => (from: number, to: number) =>
-        withSongPlacement(() => runtime.query(from, to, segments, sample) ?? []),
-    );
-    return JSON.stringify(inspectHaps(code, request, query, alternate));
-  }
-  if (!request.expression) throw new PlanJobError('plan', 'Select a pattern expression.');
-  return JSON.stringify(
-    await inspectExpression(code, request.expression, async (selected) => {
-      const { structure, cps } = await evaluateSong(rt, code, 'linear');
-      const pattern = selected();
-      const seed = rt.state().seed;
-      const query = expressionQuery(pattern, structure, cps, seed, request.anchorBar);
-      const alternate = otherSeeds(seed).map((sample) =>
-        expressionQuery(pattern, structure, cps, sample, request.anchorBar),
-      );
-      return inspectHaps(code, request, query, alternate);
-    }),
-  );
-}
-
 export const strudelandHost: StrudelandHost = {
   planRender(code, requestJson) {
     settle(() => runPlanRender(code, requestJson));
   },
   query(code, from, to, layout) {
     settle(() => runQuery(code, from, to, layout));
-  },
-  inspect(code, requestJson) {
-    g.__strudelandInspection = undefined;
-    settle(
-      async () => {
-        g.__strudelandInspection = await runInspection(code, requestJson);
-        return 'ok';
-      },
-      (e) => {
-        const { error, ...result } = failure(e);
-        const message = error.slice(0, MAX_INSPECTION_ERROR).replace(/[\uD800-\uDFFF]/gu, '\uFFFD');
-        return {
-          ...result,
-          error: error.length > MAX_INSPECTION_ERROR ? message + '…' : message,
-        };
-      },
-    );
   },
 };
 

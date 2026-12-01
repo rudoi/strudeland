@@ -22,8 +22,6 @@ pub struct Prefs {
     pub audition_notes: bool,
     /// Format supported Strudel patterns when saving a song.
     pub format_on_save: bool,
-    /// Show the piano roll dock when an editor is open.
-    pub piano_roll_open: bool,
     /// The master safety limiter on the live output.
     pub limiter: bool,
 }
@@ -47,8 +45,8 @@ mod tests {
     use crate::app_data::tempdir;
     use std::fs;
 
-    const ALL_TRUE_TEXT: &str = "{\n  \"schema\": 1,\n  \"vim\": true,\n  \"auditionNotes\": true,\n  \"formatOnSave\": true,\n  \"pianoRollOpen\": true,\n  \"limiter\": true\n}\n";
-    const DEFAULT_TEXT: &str = "{\n  \"schema\": 1,\n  \"vim\": false,\n  \"auditionNotes\": false,\n  \"formatOnSave\": false,\n  \"pianoRollOpen\": false,\n  \"limiter\": false\n}\n";
+    const ALL_TRUE_TEXT: &str = "{\n  \"schema\": 1,\n  \"vim\": true,\n  \"auditionNotes\": true,\n  \"formatOnSave\": true,\n  \"limiter\": true\n}\n";
+    const DEFAULT_TEXT: &str = "{\n  \"schema\": 1,\n  \"vim\": false,\n  \"auditionNotes\": false,\n  \"formatOnSave\": false,\n  \"limiter\": false\n}\n";
 
     #[test]
     fn saves_exactly_todays_bytes_and_loads_them_back() {
@@ -59,7 +57,6 @@ mod tests {
             vim: true,
             audition_notes: true,
             format_on_save: true,
-            piano_roll_open: true,
             limiter: true,
         };
         for (prefs, text) in [(all_true, ALL_TRUE_TEXT), (Prefs::default(), DEFAULT_TEXT)] {
@@ -76,17 +73,16 @@ mod tests {
         assert!(!Prefs::default().vim);
         assert!(!Prefs::default().audition_notes);
         assert!(!Prefs::default().format_on_save);
-        assert!(!Prefs::default().piano_roll_open);
         assert!(!Prefs::default().limiter);
     }
 
     #[test]
-    fn a_file_without_limiter_loads_it_off() {
+    fn a_retired_key_is_ignored_and_the_rest_loads() {
         let dir = tempdir();
         let app = AppData::at(dir.path());
         fs::write(
             dir.path().join(PREFS_FILE),
-            "{\n  \"schema\": 1,\n  \"vim\": true,\n  \"auditionNotes\": true,\n  \"formatOnSave\": true,\n  \"pianoRollOpen\": true\n}\n",
+            "{\n  \"schema\": 1,\n  \"vim\": true,\n  \"auditionNotes\": true,\n  \"formatOnSave\": true,\n  \"pianoRollOpen\": true,\n  \"limiter\": true\n}\n",
         )
         .unwrap();
         let loaded = Prefs::load(&app);
@@ -97,7 +93,28 @@ mod tests {
                 vim: true,
                 audition_notes: true,
                 format_on_save: true,
-                piano_roll_open: true,
+                limiter: true,
+            }
+        );
+    }
+
+    #[test]
+    fn a_file_without_limiter_loads_it_off() {
+        let dir = tempdir();
+        let app = AppData::at(dir.path());
+        fs::write(
+            dir.path().join(PREFS_FILE),
+            "{\n  \"schema\": 1,\n  \"vim\": true,\n  \"auditionNotes\": true,\n  \"formatOnSave\": true\n}\n",
+        )
+        .unwrap();
+        let loaded = Prefs::load(&app);
+        assert_eq!(loaded.problem, None);
+        assert_eq!(
+            loaded.value,
+            Prefs {
+                vim: true,
+                audition_notes: true,
+                format_on_save: true,
                 limiter: false,
             }
         );
