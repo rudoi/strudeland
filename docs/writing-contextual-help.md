@@ -9,12 +9,10 @@ Use this guide when adding or editing text that appears on hover or keyboard foc
 
 | Control | Example | What to verify |
 | --- | --- | --- |
-| Edit shared definition | Show the original pattern. Edits can affect every use of it. | Opening changes the piano-roll view. Editing afterward can affect other uses. |
-| Back to selection | Return to the pattern or occurrence you were viewing. | Returns the roll to its prior view and preserves completed edits. |
 | Quarter-note BPM | Set the tempo in quarter notes per minute. Applies on the next evaluation. | Unit and effective time match the timeline. |
 | Audition notes, off | Preview pitches you type while playback is stopped. | Starting a preview does not start song playback. |
 | Audition notes, on | Turn off previews for pitches you type. | The setting changes typed-note previews. |
-| Previous bars, unavailable | You’re already viewing the first bars of this pattern. | This reason belongs to the first-page boundary. |
+| Play, unavailable while recording | Finish the recording before evaluating the song. | This reason belongs to a take in progress. |
 | Clear clip | Clear the clip warning on the master meter. | The action clears the indicator. |
 
 For toggles, use one description when the accessible state and label already explain the direction. Write different hints when enabling and disabling have distinct consequences worth mentioning. For unavailable actions, give the actual blocker. Add a next step only if there is one the user can take. Preserve the operative distinction when you shorten a hint. “Adjust playback settings” could describe dozens of controls and tells the reader nothing about quarter-note BPM, when it applies, or what turning a limiter off changes.
