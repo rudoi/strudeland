@@ -12,7 +12,6 @@
   import InstrumentBrowser from './components/InstrumentBrowser.svelte';
   import NewProject from './components/NewProject.svelte';
   import NewSong from './components/NewSong.svelte';
-  import PianoRoll from './components/PianoRoll.svelte';
   import Settings from './components/Settings.svelte';
   import SongList from './components/SongList.svelte';
   import StatusBar from './components/StatusBar.svelte';
@@ -40,13 +39,11 @@
   });
   const shellStore = shell.store;
   const modal = $derived($shellStore.modal);
-  const prefs = app.prefs.store;
-  const rollOpen = $derived($prefs.pianoRollOpen && $store.active !== null);
   const projectRoot = $derived($store.project?.root);
   const activeSong = $derived($store.active);
   $effect(() => {
     // Retained controls can have a different meaning after switching the workspace view.
-    void [projectRoot, activeSong, rollOpen];
+    void [projectRoot, activeSong];
     resetHelp();
   });
   const shortcutModifier = primaryModifier(navigator.platform);
@@ -92,7 +89,7 @@
     if (
       event.target instanceof Element &&
       event.target.closest(
-        '[data-settings], [data-note-audition-toggle], [data-instrument-browser], [data-piano-roll]',
+        '[data-settings], [data-note-audition-toggle], [data-instrument-browser]',
       )
     )
       return;
@@ -143,14 +140,7 @@
           <NewSong {session} bind:open={newSongOpen} />
         </section>
       {/if}
-      <div class="editing" hidden={$store.active === null} class:roll-open={rollOpen}>
-        <Editor {app} hidden={$store.active === null} />
-        <div id="piano-roll-dock" hidden={!rollOpen}>
-          {#if rollOpen}
-            {#key $store.active}<PianoRoll {app} />{/key}
-          {/if}
-        </div>
-      </div>
+      <Editor {app} hidden={$store.active === null} />
       {#if $store.active !== null}<Timeline {app} />{/if}
     </div>
   </main>
@@ -212,22 +202,6 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-  }
-  .editing:not([hidden]) {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
-  .roll-open :global(.editor) {
-    min-height: 4rem;
-  }
-  #piano-roll-dock:not([hidden]) {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    max-height: 75%;
   }
   .empty {
     flex: 1;

@@ -70,7 +70,6 @@ describe('evaluate', () => {
       playing: null,
       started: false,
     });
-    expect(h.pb.instruments()).toEqual({});
     h.rt.setStarted(true);
     expect(h.st()).toMatchObject({ playing: { path: PA, title: 'Alpha' }, started: true });
     h.rt.setStarted(false);

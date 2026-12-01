@@ -17,7 +17,6 @@ export const COMMANDS = {
   project_instrument_entries: ['root'],
   instrument_definition: ['root', 'id', 'fingerprint'],
   instrument_preview: ['root', 'id', 'fingerprint'],
-  piano_roll_inspect: ['request'],
   project_write_instrument_pin: ['root', 'id', 'libraryFingerprint', 'pinFingerprint'],
   project_last: [],
   recent_list: [],
@@ -69,7 +68,6 @@ export interface CommandArgs {
   project_instrument_entries: { root: string };
   instrument_definition: { root?: string | null; id: string; fingerprint: string };
   instrument_preview: { root?: string | null; id: string; fingerprint: string };
-  piano_roll_inspect: { request: unknown };
   project_write_instrument_pin: { root: string; id: string; libraryFingerprint: string; pinFingerprint?: string | null };
   project_last: Record<string, never>;
   recent_list: Record<string, never>;

@@ -14,8 +14,6 @@ import type { ControlInfo, ControlRequest } from './control/protocol';
 import { createEditorState, setKeymap, withKeymap, type EditorHooks } from './editor/setup';
 import { createVimMode, defineVimWrite, type VimMode } from './editor/vim-mode';
 import { createVisuals, highlightAudition } from './editor/visuals';
-import { inspectPianoRoll } from './piano-roll/api';
-import { createInspectionQueue } from './piano-roll/inspection';
 import { createTauriPrefsApi, type PrefsApi } from './prefs/api';
 import { migrateLimiter, webStorage } from './prefs/migrate';
 import { createPrefs, type PrefsStore } from './prefs/store';
@@ -37,13 +35,6 @@ export interface App {
   session: Session;
   instruments: InstrumentBrowserApi;
   instrumentPreview: ReturnType<typeof createInstrumentPreview>;
-  rollInspection: ReturnType<typeof createInspectionQueue>;
-  auditionPianoRoll(
-    pitch: number,
-    sound?: string,
-    automatic?: boolean,
-  ): Promise<'triangle' | 'selected' | null>;
-  stopPianoRollAudition(): void;
   focusEditor(): void;
   /** The control socket's state; `off` outside Tauri (no `ControlApi`). */
   control: Readable<ControlInfo>;
@@ -85,7 +76,7 @@ export interface AppOptions {
   api?: ProjectApi;
   /**
    * Whether the page runs in Tauri; default `isTauri`. It picks the defaults below and turns on
-   * the Rust backend, the piano-roll inspection and the window title. It is also the session's
+   * the Rust backend and the window title. It is also the session's
    * `isTauri` (project features).
    */
   inTauri?: () => boolean;
@@ -115,7 +106,6 @@ export function createApp(options: AppOptions = {}): App {
     prefsApi = inTauri() ? createTauriPrefsApi() : null,
   } = options;
   const prefs = createPrefs(prefsApi);
-  const rollInspection = createInspectionQueue(inTauri() ? inspectPianoRoll : null);
   const vimMode = createVimMode();
   let view: EditorView | undefined;
   let runtime!: Runtime;
@@ -148,18 +138,11 @@ export function createApp(options: AppOptions = {}): App {
   const canAudition = () => Boolean(view) && prefs.auditionNotes() && auditionsAvailable();
   const auditionGraph = () => superdough.graph();
   const player = createNoteAuditionPlayer({ graph: auditionGraph });
-  let rollAudition: { automatic: boolean } | null = null;
-  function stopPianoRollAudition(): void {
-    if (!rollAudition) return;
-    rollAudition = null;
-    player.stop();
-  }
   const audition = createAuditionQueue({
     eligible: canAudition,
     // Read at call time, so a replaced `prepareAudition` is the one called.
     prepare: () => runtime.prepareAudition(),
     play(note) {
-      rollAudition = null;
       const editor = view;
       const doc = editor?.state.doc;
       void player.play(note, () => {
@@ -177,7 +160,6 @@ export function createApp(options: AppOptions = {}): App {
     render: (version) => api.instrumentPreview(version),
   });
   function stopAuditions() {
-    rollAudition = null;
     audition.stop();
     instrumentPreview.stop();
   }
@@ -186,10 +168,6 @@ export function createApp(options: AppOptions = {}): App {
     onEvaluate: () => arbiter.play(),
     onStop: () => void arbiter.stop(),
     onDocChange: () => session.docChanged(),
-    onSelectionChange(selected) {
-      stopPianoRollAudition();
-      session.pianoRollChanged(selected);
-    },
     auditionEnabled: canAudition,
     onAuditionEdit: audition.edit,
     vim: prefs.vim,
@@ -202,7 +180,6 @@ export function createApp(options: AppOptions = {}): App {
     formatOnSave: prefs.formatOnSave,
     prepareState: (s) => withKeymap(s, prefs.vim()),
     onShown: (v) => {
-      rollAudition = null;
       audition.stop();
       vimMode.attach(v);
     },
@@ -216,10 +193,7 @@ export function createApp(options: AppOptions = {}): App {
   const restoreVimWrite = defineVimWrite(() => void session.save());
   let unprefs: (() => void) | null = prefs.store.subscribe(({ vim, auditionNotes, limiter }) => {
     if (limiter !== get(runtime.store).limiter) runtime.setLimiter(limiter);
-    if (!auditionNotes && (!rollAudition || rollAudition.automatic)) {
-      rollAudition = null;
-      audition.stop();
-    }
+    if (!auditionNotes) audition.stop();
     if (view && setKeymap(view, vim)) vimMode.attach(view);
   });
   const ready = prefs.load();
@@ -247,26 +221,6 @@ export function createApp(options: AppOptions = {}): App {
     session,
     instruments: api,
     instrumentPreview,
-    rollInspection,
-    async auditionPianoRoll(pitch, sound, automatic = false) {
-      const eligible = () => auditionsAvailable() && (!automatic || prefs.auditionNotes());
-      if (!eligible() || !Number.isInteger(pitch) || pitch < 0 || pitch > 127) return null;
-      stopAuditions();
-      const request = { automatic };
-      rollAudition = request;
-      const ready = await runtime.prepareAudition();
-      if (rollAudition !== request || !ready || !eligible()) return null;
-      let voice: 'triangle' | 'selected' | null = null;
-      await player.play(
-        { pitch, sound: sound ?? '', controls: {}, fallbackToTriangle: true },
-        (fallback) => {
-          voice = fallback ? 'triangle' : 'selected';
-          return undefined;
-        },
-      );
-      return rollAudition === request ? voice : null;
-    },
-    stopPianoRollAudition,
     focusEditor: () => view?.focus(),
     control: { subscribe: control.subscribe },
     hooks,
@@ -279,7 +233,6 @@ export function createApp(options: AppOptions = {}): App {
       await saved;
     },
     attachView(v) {
-      rollAudition = null;
       audition.stop();
       view = v;
       session.attachView(v);
@@ -297,7 +250,6 @@ export function createApp(options: AppOptions = {}): App {
     memos,
     arbiter,
     destroy() {
-      rollInspection.request(null);
       stopAuditions();
       arbiter.destroy();
       if (unprefs) {

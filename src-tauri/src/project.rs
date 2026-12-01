@@ -1091,7 +1091,6 @@ mod tests {
                     "vim": false,
                     "auditionNotes": false,
                     "formatOnSave": false,
-                    "pianoRollOpen": false,
                     "limiter": false
                 },
                 "clean": false

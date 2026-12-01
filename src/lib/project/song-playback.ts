@@ -11,7 +11,6 @@
  * `runtime` is called through the object at call time, so a test can replace its methods.
  */
 import { derived, get, writable, type Readable } from 'svelte/store';
-import type { InstrumentSnapshot } from '../strudel/instruments';
 import type { EngineId, EvaluateOptions, Runtime } from '../strudel/runtime';
 import type { SongStructure } from '../strudel/structure';
 import { sameView, type View } from '../strudel/transport';
@@ -96,8 +95,6 @@ export interface SongPlayback {
    * nothing pending.
    */
   readonly canArm: Readable<(choice: ArmChoice) => boolean>;
-  /** The instrument pins the evaluated song was evaluated with. */
-  instruments(): InstrumentSnapshot | undefined;
   /**
    * Evaluate `path`'s `text`. Synchronous up to `runtime.evaluate`: a different song taking over
    * playback resets the transport first, in the same tick. On success it becomes the evaluated
@@ -250,11 +247,7 @@ function viewLoop(view: View, structure: SongStructure | null): PlaybackLoop | n
 export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
   const { runtime, getHeader, currentGen } = deps;
 
-  let evaluated: {
-    song: PlaybackSong;
-    metaTitle: unknown;
-    instruments: InstrumentSnapshot | undefined;
-  } | null = null;
+  let evaluated: { song: PlaybackSong; metaTitle: unknown } | null = null;
   /**
    * What `arm` armed while stopped, as resolved: its names, and the place the runtime holds.
    * Dropped once the runtime reports no pending start.
@@ -364,7 +357,6 @@ export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
   return {
     store: { subscribe: state.subscribe },
     canArm,
-    instruments: () => evaluated?.instruments,
 
     async evaluate(path, text, opts, gen) {
       // No await before `runtime.evaluate`: its synchronous resume stays inside the user gesture.
@@ -387,7 +379,6 @@ export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
         evaluated = {
           song: { path, title: titleFrom(path, opts.metaTitle) },
           metaTitle: opts.metaTitle,
-          instruments: opts.options.instruments,
         };
         publish();
       }

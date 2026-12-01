@@ -31,8 +31,6 @@ export interface PrefsStore {
   /** Resolves whether the save landed; never rejects. */
   setFormatOnSave(on: boolean): Promise<boolean>;
   /** Resolves whether the save landed; never rejects. */
-  setPianoRollOpen(on: boolean): Promise<boolean>;
-  /** Resolves whether the save landed; never rejects. */
   setLimiter(on: boolean): Promise<boolean>;
 }
 
@@ -101,7 +99,6 @@ export function createPrefs(api: PrefsApi | null): PrefsStore {
     setVim: (on) => set('vim', on),
     setAuditionNotes: (on) => set('auditionNotes', on),
     setFormatOnSave: (on) => set('formatOnSave', on),
-    setPianoRollOpen: (on) => set('pianoRollOpen', on),
     setLimiter: (on) => set('limiter', on),
   };
 }

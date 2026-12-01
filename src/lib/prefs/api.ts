@@ -5,14 +5,12 @@ export interface Prefs {
   vim: boolean;
   auditionNotes: boolean;
   formatOnSave: boolean;
-  pianoRollOpen: boolean;
   limiter: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
   vim: false,
   auditionNotes: false,
   formatOnSave: false,
-  pianoRollOpen: false,
   limiter: false,
 };
 
