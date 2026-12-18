@@ -184,7 +184,13 @@ const duckCurves = new WeakMap<object, { initial: number; points: GainPoint[] }>
 /** `Orbit.duck` scheduled directly at `t`. The original defers through `webAudioTimeout`, which
  *  lands late by a varying amount offline, and holds the gain it reads then; here the hold is at
  *  `t` and the held value is the scheduled curve's value at `t`. Otherwise the same curve:
- *  `clamp(1 - sqrt(depth), 0.01, held)`, then back to 1 over the attack. */
+ *  `clamp(1 - sqrt(depth), 0.01, held)`, then back to 1 over the attack.
+ *
+ *  The hold is pinned with `setValueAtTime(held, t)` after the cancel, as the original does after
+ *  its `cancelScheduledValues`. `cancelAndHoldAtTime` alone inserts nothing when no event lies
+ *  after `t` (the previous recovery already ended), and the fall would then start from that
+ *  recovery's end: the gain would slide down across the whole gap before the hit instead of
+ *  holding `held` until `t`. */
 export function offlineDuck(
   this: { output: { gain: GainParam } },
   t: number,
@@ -206,8 +212,8 @@ export function offlineDuck(
   } else {
     // As the original does on browsers without cancelAndHoldAtTime.
     g.cancelScheduledValues(t);
-    g.setValueAtTime(held, t);
   }
+  g.setValueAtTime(held, t);
   g.exponentialRampToValueAtTime(ducked, t + onset);
   g.exponentialRampToValueAtTime(1, t + onset + a);
   curve.points = [

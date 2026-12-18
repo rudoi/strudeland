@@ -312,14 +312,17 @@ describe('duck-gain-at.json', () => {
     expect(inside.some((v: number) => v > 0.1 && v < 1)).toBe(true);
   });
 
-  test('the sequence records offlineDuck: a cancel and two ramps per duck, matching the points', () => {
+  test('the sequence records offlineDuck: a cancel, a pinned hold and two ramps per duck, matching the points', () => {
     const { calls, sequence, cases } = file();
     expect(sequence.length).toBe(DUCK_SEQUENCE.length);
-    expect(calls.length).toBe(3 * DUCK_SEQUENCE.length);
+    expect(calls.length).toBe(4 * DUCK_SEQUENCE.length);
     DUCK_SEQUENCE.forEach((d, k) => {
-      const [cancel, fall, rise] = calls.slice(3 * k, 3 * k + 3);
+      const [cancel, hold, fall, rise] = calls.slice(4 * k, 4 * k + 4);
       expect(cancel.method).toBe('cancelAndHoldAtTime');
       expect(fromBits(cancel.args[0].bits)).toBe(d.t);
+      // The hold is pinned at t, so the fall starts there even when nothing was left to hold.
+      expect(hold.method).toBe('setValueAtTime');
+      expect(fromBits(hold.args[1].bits)).toBe(d.t);
       expect([fall.method, rise.method]).toEqual([
         'exponentialRampToValueAtTime',
         'exponentialRampToValueAtTime',
@@ -327,6 +330,7 @@ describe('duck-gain-at.json', () => {
       const pts = cases.find((c: { name: string }) => c.name === `sequence after duck ${k + 1}`);
       const n = pts.points.length;
       // The rebuilt points agree with what offlineDuck scheduled.
+      expect(hold.args[0].value).toEqual(pts.points[n - 3].value);
       expect(fall.args[0].value).toEqual(pts.points[n - 2].value);
       expect(fall.args[1].value).toEqual(pts.points[n - 2].time);
       expect(rise.args[1].value).toEqual(pts.points[n - 1].time);
@@ -338,6 +342,6 @@ describe('duck-gain-at.json', () => {
       third.find((p: { time: unknown; ramp: boolean }) => num(p.time) === 1.05 && !p.ramp).value,
     );
     expect(held).toBeLessThan(1);
-    expect(num(calls[7].args[0].value)).toBe(held);
+    expect(num(calls[4 * 2 + 1].args[0].value)).toBe(held);
   });
 });

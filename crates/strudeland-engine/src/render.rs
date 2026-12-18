@@ -1199,7 +1199,7 @@ mod tests {
         let dc = l[2047];
         assert!(dc > 0.1);
         assert_eq!(l[2048], dc, "1 at the pause frame");
-        assert!(l[2049] < dc, "falling from the pause frame");
+        assert_eq!(l[(0.05 * SR) as usize], dc, "still 1 before the hit");
         let at = (0.1 * SR) as usize;
         let ducked = (1.0 - 0.75f64.sqrt()) as f32;
         assert!(
@@ -1253,13 +1253,8 @@ mod tests {
         use crate::param::RampKind::*;
         assert_eq!(
             kinds,
-            vec![
-                (SetValue, 0.0),
-                (CancelValues, 0.25),
-                (Exponential, 0.3),
-                (Exponential, 0.4)
-            ],
-            "the first duck's ramps are gone"
+            vec![(SetValue, 0.25), (Exponential, 0.3), (Exponential, 0.4)],
+            "the first duck's events are gone"
         );
         let pts = duck_curve_points(&e, 1);
         assert_eq!(
@@ -1277,7 +1272,10 @@ mod tests {
         );
         let e = scheduled(&j);
         let n = e.core.orbits().orbits()[1].output_gain().events().len();
-        assert_eq!(n, 5, "set, both falls and both recoveries");
+        assert_eq!(
+            n, 6,
+            "the first duck's hold, fall and cut recovery, then the second's hold, fall and recovery"
+        );
     }
 
     #[test]
@@ -1328,8 +1326,9 @@ mod tests {
             "{}",
             e.core.errors()[1].message
         );
-        // The second hap's first ramp stays scheduled: set, fall.
-        assert_eq!(e.core.orbits().orbits()[1].output_gain().events().len(), 2);
+        // What each hap scheduled before its throw stays: the first hap's hold, then the second
+        // hap's hold and first ramp.
+        assert_eq!(e.core.orbits().orbits()[1].output_gain().events().len(), 3);
         assert!(
             duck_curve_points(&e, 1).is_empty(),
             "the curve's points are unchanged"
