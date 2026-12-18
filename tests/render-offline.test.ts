@@ -535,6 +535,7 @@ describe('offline duck', () => {
     offlineDuck.call(orbit, 2, 0.1, 0.2, 0.64);
     expect(calls).toEqual([
       ['hold', 2],
+      ['set', 1, 2],
       ['ramp', 1 - 0.8, 2.1],
       ['ramp', 1, 2.1 + 0.2],
     ]);
@@ -544,9 +545,23 @@ describe('offline duck', () => {
     offlineDuck.call(orbit, 1, undefined, 0);
     expect(calls).toEqual([
       ['hold', 1],
+      ['set', 1, 1],
       ['ramp', 0.01, 1],
       ['ramp', 1, 1.002],
     ]);
+  });
+  test('pins the hold at t after the cancel, so a fall never starts from an earlier recovery end', () => {
+    // cancelAndHoldAtTime inserts nothing when no event lies after t. With the recovery of the
+    // first duck over by 1.2 s, the second duck at t=2 must still hold 1 there, not ramp from 1.2.
+    const { orbit, calls } = recordingOrbit();
+    offlineDuck.call(orbit, 1, 0.001, 0.2, 1);
+    calls.length = 0;
+    offlineDuck.call(orbit, 2, 0.001, 0.2, 1);
+    expect(calls.slice(0, 2)).toEqual([
+      ['hold', 2],
+      ['set', 1, 2],
+    ]);
+    expect(calls[2]).toEqual(['ramp', 0.01, 2.001]);
   });
   test('falls back to cancelScheduledValues plus setValueAtTime, as the original does', () => {
     const { orbit, calls } = recordingOrbit(false);
@@ -573,7 +588,7 @@ describe('offline duck', () => {
     offlineDuck.call(orbit, 0, 0, 0.2, 0.64);
     calls.length = 0;
     offlineDuck.call(orbit, 1, 0, 0.2, 0.64);
-    expect(calls[1]).toEqual(['ramp', 1 - 0.8, 1]);
+    expect(calls[2]).toEqual(['ramp', 1 - 0.8, 1]);
   });
   test('gainAt follows holds, exponential ramps and jumps', () => {
     const pts = [

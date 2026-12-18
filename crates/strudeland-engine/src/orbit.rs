@@ -50,7 +50,8 @@
 //! `offlineDuck` (`src/lib/audio/offline.ts`), which the references render (the harness installs
 //! it on `Orbit.prototype`; superdough's own `Orbit.duck` is the live path): per orbit a JS-side
 //! curve model ([`DuckCurve`], `gainAt`) gives the `held` value that clamps the ducked gain, and
-//! the param gets `cancelAndHoldAtTime(t)` and two exponential ramps ([`Orbit::duck`]). The
+//! the param gets `cancelAndHoldAtTime(t)`, `setValueAtTime(held, t)` and two exponential ramps
+//! ([`Orbit::duck`]). The
 //! controller (`SuperdoughAudioController.duck`) spreads one hap's `duck*` controls over its
 //! target orbits ([`OrbitBank::duck`]); a target orbit the job lacks is a silent no-op. If
 //! `offlineDuck` changes, the engine, the goldens and the refs move together.
@@ -338,7 +339,7 @@ impl Orbit {
 
     /// `offlineDuck(t, onset, attack, depth)` called at frame `now` (the controller's defaults
     /// already applied): `held` from the curve model, `ducked = min(max(1 - sqrt(depth), 0.01),
-    /// held)`, then on the output gain `cancelAndHoldAtTime(t)`, a ramp to `ducked` at
+    /// held)`, then on the output gain `cancelAndHoldAtTime(t)`, `setValueAtTime(held, t)`, a ramp to `ducked` at
     /// `t + onset` and one to 1 at `t + onset + max(attack, 0.002)`. The curve is created by the
     /// first call even when it throws; its points change only when every step succeeded (a
     /// throw leaves the events the steps before it scheduled).
@@ -359,6 +360,9 @@ impl Orbit {
         let a = js_max(attack, 0.002);
         let ducked = js_min(js_max(1.0 - depth.sqrt(), 0.01), held);
         gain.cancel_and_hold_at_time(t, now)?;
+        // The hold is pinned at `t`: with no event after `t` (the previous recovery has ended)
+        // the cancel does nothing, and the fall would start from that recovery's end.
+        gain.set_value_at_time(idl_float(held, "setValueAtTime")?, t, now)?;
         const EXP: &str = "exponentialRampToValueAtTime";
         gain.exponential_ramp_to(idl_float(ducked, EXP)?, t + onset, now)?;
         gain.exponential_ramp_to(1.0, t + onset + a, now)?;
@@ -1617,21 +1621,25 @@ mod tests {
             // The controller applies `Math.max(attack, 0.002)` before offlineDuck does it again.
             o.duck(t, onset, js_max(attack, 0.002), depth, 0).unwrap();
             let arg = |i: usize, j: usize| {
-                let a = &calls[3 * k + i]["args"][j];
+                let a = &calls[4 * k + i]["args"][j];
                 f64::from_bits(u64::from_str_radix(a["bits"].as_str().unwrap(), 16).unwrap())
             };
-            assert_eq!(calls[3 * k]["method"], "cancelAndHoldAtTime");
+            assert_eq!(calls[4 * k]["method"], "cancelAndHoldAtTime");
             assert_eq!(arg(0, 0), t);
+            // The hold is pinned at t with the held value of the curve model.
+            assert_eq!(calls[4 * k + 1]["method"], "setValueAtTime");
+            assert_eq!(arg(1, 1), t);
             let points = &o.duck_curve().unwrap().points;
             let n = points.len();
+            assert_eq!(arg(1, 0), points[n - 3].value, "duck {k}: held");
             let ducked = points[n - 2].value;
             assert!(
-                within_ulps(ducked, arg(1, 0), 1),
+                within_ulps(ducked, arg(2, 0), 1),
                 "duck {k}: ducked {ducked}"
             );
-            assert_eq!(points[n - 2].time, arg(1, 1), "duck {k}: fall end");
-            assert_eq!(points[n - 1].time, arg(2, 1), "duck {k}: recovery end");
-            assert_eq!(arg(2, 0), 1.0);
+            assert_eq!(points[n - 2].time, arg(2, 1), "duck {k}: fall end");
+            assert_eq!(points[n - 1].time, arg(3, 1), "duck {k}: recovery end");
+            assert_eq!(arg(3, 0), 1.0);
             // The points equal the JS case `sequence after duck k + 1`.
             let case = v["cases"]
                 .as_array()
@@ -1647,11 +1655,11 @@ mod tests {
                 assert_eq!(p.ramp, w["ramp"].as_bool().unwrap(), "duck {k}");
             }
         }
-        assert_eq!(calls.len(), 12);
+        assert_eq!(calls.len(), 16);
     }
 
     #[test]
-    fn duck_first_call_inserts_pause_set_value() {
+    fn duck_first_call_pins_the_hold_at_t() {
         let now = 19968;
         let mut o = Orbit::new(&spec(2.0, &[0, 1]), 2);
         o.duck(0.75, 0.0, 0.3, 0.75, now).unwrap();
@@ -1673,13 +1681,13 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                (RampKind::SetValue, 1.0f32.to_bits(), now as f64 / SR),
+                (RampKind::SetValue, 1.0f32.to_bits(), 0.75),
                 (RampKind::Exponential, (ducked as f32).to_bits(), 0.75),
                 (RampKind::Exponential, 1.0f32.to_bits(), 0.75 + 0.3),
             ],
-            "no cancel on an empty timeline; the first ramp starts at the pause"
+            "no cancel on an empty timeline; the hold is pinned at t, not at the pause"
         );
-        // Rendered: 1 at the pause frame, falling to the ducked value at 0.75 s, 1 again after.
+        // Rendered: 1 from the pause frame to the hit, the ducked value at 0.75 s, 1 again after.
         let mut gains = Vec::new();
         for k in 0..400u64 {
             let q = now + k * QUANTUM as u64;
@@ -1692,7 +1700,12 @@ mod tests {
             gains.extend_from_slice(&out[1]);
         }
         assert_eq!(gains[0], 1.0);
-        assert!(gains[1] < 1.0, "the fall starts at the pause frame");
+        assert!(
+            gains[..(0.7 * SR) as usize - now as usize]
+                .iter()
+                .all(|x| *x == 1.0),
+            "the gain holds 1 until the hit"
+        );
         let at = (0.75 * SR) as usize - now as usize;
         assert_eq!(gains[at], ducked as f32);
         assert!(
@@ -1704,7 +1717,7 @@ mod tests {
 
     #[test]
     fn duck_error_leaves_curve_unchanged() {
-        // NaN depth (negative or NaN): `ducked` is NaN, the first ramp throws after the cancel.
+        // NaN depth (negative or NaN): `ducked` is NaN, the first ramp throws after the hold.
         for depth in [f64::NAN, -0.5] {
             let mut o = Orbit::new(&spec(2.0, &[0, 1]), 2);
             let e = o.duck(0.5, 0.0, 0.1, depth, 0).unwrap_err();
@@ -1714,9 +1727,17 @@ mod tests {
                     method: "exponentialRampToValueAtTime"
                 }
             );
-            assert!(
-                o.output_gain().events().is_empty(),
-                "the cancel changed nothing"
+            // The cancel changed nothing and the hold at t is scheduled; the first ramp throws.
+            let kinds: Vec<_> = o
+                .output_gain()
+                .events()
+                .iter()
+                .map(|e| (e.kind, e.time))
+                .collect();
+            assert_eq!(
+                kinds,
+                vec![(RampKind::SetValue, 0.5)],
+                "only the hold stays"
             );
             let curve = o
                 .duck_curve()
@@ -1737,8 +1758,8 @@ mod tests {
         );
         assert_eq!(
             o.output_gain().events().len(),
-            n + 1,
-            "the first ramp stays"
+            n + 2,
+            "the hold and the first ramp stay"
         );
         assert_eq!(o.output_gain().events().last().unwrap().time, 0.55);
         assert_eq!(o.duck_curve().unwrap(), &before);
@@ -1752,6 +1773,33 @@ mod tests {
             })
         );
         assert_eq!(o.duck_curve().unwrap(), &before);
+    }
+
+    /// The gain at the first frame of the quantum at or after `seconds`.
+    fn gain_at_time(o: &mut Orbit, seconds: f64) -> f32 {
+        let q = (seconds * SR / QUANTUM as f64).ceil() as u64 * QUANTUM as u64;
+        o.output.gain.final_value(q, &[])
+    }
+
+    #[test]
+    fn duck_holds_unity_between_a_finished_recovery_and_the_next_hit() {
+        // 120 bpm kicks every 0.5 s, onset 0.001, attack 0.15, depth 1: each recovery ends 0.35 s
+        // before the next hit. Both ducks are scheduled before anything renders, as offline.
+        let mut o = Orbit::new(&spec(2.0, &[0, 1]), 2);
+        for t in [0.5, 1.0, 1.5] {
+            o.duck(t, 0.001, 0.15, 1.0, 0).unwrap();
+        }
+        // After the first hit: dipped, then recovered to 1 at 0.651 and held there.
+        assert!(gain_at_time(&mut o, 0.502) < 0.02);
+        assert!(gain_at_time(&mut o, 0.6) < 0.7);
+        for t in [0.66, 0.75, 0.9, 0.99, 1.2, 1.4, 1.49] {
+            assert_eq!(gain_at_time(&mut o, t), 1.0, "gain at {t} s, between hits");
+        }
+        // 2 ms after a hit the 1 ms fall is over.
+        assert!(
+            gain_at_time(&mut o, 1.502) < 0.02,
+            "the last hit still dips"
+        );
     }
 
     #[test]
