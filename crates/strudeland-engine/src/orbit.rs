@@ -51,10 +51,9 @@
 //! it on `Orbit.prototype`; superdough's own `Orbit.duck` is the live path): per orbit a JS-side
 //! curve model ([`DuckCurve`], `gainAt`) gives the `held` value that clamps the ducked gain, and
 //! the param gets `cancelAndHoldAtTime(t)`, `setValueAtTime(held, t)` and two exponential ramps
-//! ([`Orbit::duck`]). The
-//! controller (`SuperdoughAudioController.duck`) spreads one hap's `duck*` controls over its
-//! target orbits ([`OrbitBank::duck`]); a target orbit the job lacks is a silent no-op. If
-//! `offlineDuck` changes, the engine, the goldens and the refs move together.
+//! ([`Orbit::duck`]). The controller (`SuperdoughAudioController.duck`) spreads one hap's `duck*`
+//! controls over its target orbits ([`OrbitBank::duck`]); a target orbit the job lacks is a
+//! silent no-op. If `offlineDuck` changes, the engine, the goldens and the refs move together.
 
 use crate::QUANTUM;
 use crate::coerce::{js_max, js_min, js_to_string};
@@ -339,10 +338,10 @@ impl Orbit {
 
     /// `offlineDuck(t, onset, attack, depth)` called at frame `now` (the controller's defaults
     /// already applied): `held` from the curve model, `ducked = min(max(1 - sqrt(depth), 0.01),
-    /// held)`, then on the output gain `cancelAndHoldAtTime(t)`, `setValueAtTime(held, t)`, a ramp to `ducked` at
-    /// `t + onset` and one to 1 at `t + onset + max(attack, 0.002)`. The curve is created by the
-    /// first call even when it throws; its points change only when every step succeeded (a
-    /// throw leaves the events the steps before it scheduled).
+    /// held)`, then on the output gain `cancelAndHoldAtTime(t)`, `setValueAtTime(held, t)`, a ramp
+    /// to `ducked` at `t + onset` and one to 1 at `t + onset + max(attack, 0.002)`. The curve is
+    /// created by the first call even when it throws; its points change only when every step
+    /// succeeded (a throw leaves the events the steps before it scheduled).
     pub fn duck(
         &mut self,
         t: f64,
@@ -1699,9 +1698,8 @@ mod tests {
             let (out, _) = o.finish(q);
             gains.extend_from_slice(&out[1]);
         }
-        assert_eq!(gains[0], 1.0);
         assert!(
-            gains[..(0.7 * SR) as usize - now as usize]
+            gains[..(0.74 * SR) as usize - now as usize]
                 .iter()
                 .all(|x| *x == 1.0),
             "the gain holds 1 until the hit"

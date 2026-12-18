@@ -557,11 +557,12 @@ describe('offline duck', () => {
     offlineDuck.call(orbit, 1, 0.001, 0.2, 1);
     calls.length = 0;
     offlineDuck.call(orbit, 2, 0.001, 0.2, 1);
-    expect(calls.slice(0, 2)).toEqual([
+    expect(calls).toEqual([
       ['hold', 2],
       ['set', 1, 2],
+      ['ramp', 0.01, 2.001],
+      ['ramp', 1, 2.201],
     ]);
-    expect(calls[2]).toEqual(['ramp', 0.01, 2.001]);
   });
   test('falls back to cancelScheduledValues plus setValueAtTime, as the original does', () => {
     const { orbit, calls } = recordingOrbit(false);

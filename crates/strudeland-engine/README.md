@@ -225,9 +225,10 @@ stereo.
 - **Orbit effects.** `djf` is the orbit's DJ filter worklet, inserted between the summing node and
   the output by the first hap with `djf != null` and kept for good. Duck ports `offlineDuck`
   (`src/lib/audio/offline.ts`, the curve model the references render): per target orbit a
-  `cancelAndHoldAtTime`, a `setValueAtTime(held, t)` that pins the hold when the cancel finds nothing to hold (the previous recovery ended) and two exponential ramps on the orbit output's gain, the held value from
-  the JS-side curve model (`evidence/duck-first-ramp.json`). A change to `offlineDuck` moves the
-  engine, the goldens and the refs together.
+  `cancelAndHoldAtTime`, a `setValueAtTime(held, t)` that pins the hold when the cancel finds
+  nothing to hold (the previous recovery ended) and two exponential ramps on the orbit output's
+  gain, the held value from the JS-side curve model (`evidence/duck-first-ramp.json`). A change to
+  `offlineDuck` moves the engine, the goldens and the refs together.
 - **Modulators.** `modulate.rs` ports `modulators.mjs` with the `modulator-fxi-copy` and
   `bmod-gate` patches: `lfo` and `env` build an `lfo` or `envelope` worklet, `bmod` reads a bus
   through a DC offset, a depth gain and a gate open from `begin` to `endWithRelease`, each
