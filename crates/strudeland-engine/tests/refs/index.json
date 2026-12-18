@@ -266,7 +266,7 @@
       "bytes": 352844
     },
     "duck-cancel-hold.job.json": {
-      "sha256": "9eaa3b99379cc8918085f09e98141ecc365f6445fdede891300a0b46f01f7ce3",
+      "sha256": "f0486eaedf11a96290aaed8f4783836b0e6e02a5581868e104fc34ff476b95c3",
       "bytes": 1062
     },
     "duck-cancel-hold.wav": {
@@ -274,7 +274,7 @@
       "bytes": 352844
     },
     "duck-first-ramp.job.json": {
-      "sha256": "77b3c13e1f709acec31031cc3af18463539c5aa9e4972370d9c8d73a123b2127",
+      "sha256": "9804c26c45d77c0a47d6a5c29de4d5e12e0366765e2e16128f08e5eb068bf195",
       "bytes": 943
     },
     "duck-first-ramp.wav": {
@@ -2086,7 +2086,7 @@
       "kind": "micro",
       "provenance": {
         "schema": 2,
-        "sourceSha256": "3e3122944b1277aaf743e8c4869c8f3c78851431eeb66fb7f194c8c95f78467e",
+        "sourceSha256": "a10818c772bf28c7afcbbe8319838df23f206cf264f3aaa666cd37efa818b784",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
         "plannerSha256": "e44f97d47237b97857fe93aec4a40781c0dcf1536dd5504a852265bd729cfbd9",
@@ -2105,7 +2105,7 @@
       "kind": "micro",
       "provenance": {
         "schema": 2,
-        "sourceSha256": "727253b06072e78120ba38e8efafcd3429a7c535c1e5d9bbe528207c49d4d89a",
+        "sourceSha256": "9c794e66a65b5024154afeee90045617f32263e52fc8b2473b2fb0d510315efe",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
         "plannerSha256": "e44f97d47237b97857fe93aec4a40781c0dcf1536dd5504a852265bd729cfbd9",
