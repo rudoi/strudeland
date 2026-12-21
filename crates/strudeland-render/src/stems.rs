@@ -195,15 +195,25 @@ impl ReservedSet {
         self.files = files;
     }
 
-    /// Disarms the guard: from here a failure keeps what was published.
-    fn publishing(mut self) -> Result<(RenderSet, Vec<PendingFile>), RenderError> {
+    /// Takes the written files out for publication. The guard stays armed.
+    fn take_files(&mut self) -> Vec<PendingFile> {
+        std::mem::take(&mut self.files)
+    }
+
+    /// The reserved set, while the guard is armed.
+    fn set(&self) -> Result<&RenderSet, RenderError> {
+        self.set
+            .as_ref()
+            .ok_or_else(|| RenderError::render("the stem set is already publishing"))
+    }
+
+    /// Disarms the guard once the first file is published: from here a failure keeps what was
+    /// published.
+    fn published_first(mut self) -> Result<RenderSet, RenderError> {
         self.created_renders = None;
-        let files = std::mem::take(&mut self.files);
-        let set = self
-            .set
+        self.set
             .take()
-            .ok_or_else(|| RenderError::render("the stem set is already publishing"))?;
-        Ok((set, files))
+            .ok_or_else(|| RenderError::render("the stem set is already publishing"))
     }
 }
 
@@ -506,15 +516,29 @@ pub(crate) fn render_planned_stems(
         .and_then(|bytes| bytes.checked_add(manifest_bytes.len() as u64))
         .ok_or_else(|| RenderError::Encode("the stem set size overflows".into()))?;
 
-    let (set, pending) = reserved.publishing()?;
+    let mut reserved = reserved;
+    let mut pending = reserved.take_files().into_iter();
     let mut files = Vec::with_capacity(pending.len() + 1);
     let mut written = |path: PathBuf| {
         let path = std::path::absolute(&path).unwrap_or(path);
         progress(Progress::Written { path: path.clone() });
         files.push(path);
     };
-    for file in pending {
+    // The guard stays armed through the first file: a failure before anything is published
+    // removes the set. `pending` is declared after `reserved`, so the unpublished files drop
+    // first.
+    if let Some(first) = pending.next() {
         // Checked first so a moved set directory is reported at the directory.
+        reserved
+            .set()?
+            .check_current()
+            .map_err(|e| io_error(target.path(), e))?;
+        let path = first.path();
+        first.publish().map_err(|e| io_error(&path, e))?;
+        written(path);
+    }
+    let set = reserved.published_first()?;
+    for file in pending {
         set.check_current()
             .map_err(|e| io_error(target.path(), e))?;
         let path = file.path();
@@ -772,6 +796,41 @@ mod tests {
             dir_names(target.path()),
             ["mix.wav", "stem-001.wav", "stems.json"]
         );
+    }
+
+    #[test]
+    fn a_failure_on_the_first_publish_removes_the_set_it_reserved() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = Project::create(&tmp.path().join("p"), "t").unwrap();
+        let renders = project.root().join("renders");
+        fs::remove_dir(&renders).unwrap();
+        let target = project_target(&project, "song", &LengthRequest::Length { bars: 3 }).unwrap();
+        let moved = tmp.path().join("moved");
+        let rendered = std::cell::Cell::new(0);
+        // The set directory moves once every chunk is rendered, before anything is published.
+        let result = render_planned_stems(
+            sine_plan(3),
+            PlanTiming {
+                started: Instant::now(),
+                plan_ms: 0.0,
+            },
+            &bench::render_options(2, 1),
+            mode(&target),
+            &Ramp::default(),
+            &|event| {
+                if matches!(event, Progress::ChunkRendered { .. }) {
+                    rendered.set(rendered.get() + 1);
+                    if rendered.get() == 3 {
+                        fs::rename(target.path(), &moved).unwrap();
+                    }
+                }
+            },
+        );
+        assert_eq!(rendered.get(), 3);
+        assert!(result.is_err());
+        // Nothing stays at the old path, and the moved directory has no temporary file.
+        assert!(!renders.exists());
+        assert!(dir_names(&moved).is_empty());
     }
 
     #[test]
