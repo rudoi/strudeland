@@ -510,7 +510,9 @@ SONG **as it is on disk**, not the app's editor buffer: unsaved edits are not re
 - Unsupported sounds fail the whole render with exit 1, nothing written, listing each as
   `s=... keys=... first at bar N` (samples, zzfx, sbd, bytebeat and kabelsalat are not supported
   yet). Fix or remove those sounds, or render another part of the song.
-- `--jobs N` sets the worker threads (default: the core count up to 4). `--plan-timeout SECS`
+- `--jobs N` sets the worker threads (default: the core count up to 4). For a stem render it is a
+  ceiling: if that many workers would not fit the 512 MiB audio buffer budget, the render uses
+  fewer and adds a warning (`stem render: workers capped from N to M ...`). `--plan-timeout SECS`
   limits how long evaluating the song may take (default 120); a timeout ends
   `(raise it with --plan-timeout)`.
 
@@ -542,8 +544,13 @@ are `--format wav`, `--bit-depth 32f` and `--loudness off`. Incompatible setting
 usual range suffix before `-stems` when a range flag is given. Outside a project, supply `--out`.
 An existing path fails with exit 1. The set contains `mix.wav`, numbered stem WAVs and
 `stems.json`, which maps filenames to group identities and records the range, sample rate and
-frame count. The manifest is written last. On a partial write, stderr names the files already
-published and stdout is empty. Choose a new directory to retry.
+frame count. The files are written while the song renders, so the window is not held in memory;
+`mix.wav` and the stems appear under their names when the render finishes, and the manifest is
+written last. A render that fails before that removes its directory and leaves nothing. A render
+that is killed or interrupted leaves the directory with large `.strudeland.tmp-*` files: delete the
+directory before you retry. If publishing fails partway, stderr names the files already published
+and stdout is empty. Choose a new directory to retry. A set over 128 stems, or one chunk of stem
+audio that does not fit the budget with one worker, is refused (use fewer stem groups).
 
 Stem JSON includes `grouping`, `directory`, `files` (published paths including the manifest),
 `reference` (`pre-master`) and `summary`. The human summary also identifies the reference mix and

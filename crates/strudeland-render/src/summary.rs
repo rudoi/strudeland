@@ -51,7 +51,8 @@ pub struct Summary {
     pub sample_rate: u32,
     /// Chunk jobs rendered.
     pub chunks: usize,
-    /// Worker threads used (after clamping to the chunk count).
+    /// Worker threads used: after clamping to the chunk count and, in a stem render, capping to
+    /// the audio buffer budget.
     pub jobs: usize,
     /// Loudness and true peak before and after leveling, the decoded peak of a lossy file and the
     /// encode passes; `None` until [`finish`](crate::finish).
@@ -65,7 +66,8 @@ pub struct Summary {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderedAudio {
     /// The joined window (`summary.window`): 2 channels of `summary.frames` samples at
-    /// `summary.sample_rate`.
+    /// `summary.sample_rate`. Empty in a stem render, which writes the window to the set's files
+    /// as the chunks finish.
     pub channels: Vec<Vec<f32>>,
     /// The content window, before any export tail.
     pub music_frames: u64,

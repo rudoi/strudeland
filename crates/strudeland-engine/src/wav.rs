@@ -28,6 +28,9 @@ pub enum WavError {
     Io(#[from] io::Error),
 }
 
+/// The bytes [`write_f32`] gathers before each write.
+pub const WRITE_BLOCK_BYTES: usize = 1 << 16;
+
 /// Bytes of the data chunk for `channels` x `frames` f32 samples, if it fits a RIFF file.
 pub fn data_size(channels: usize, frames: usize) -> Option<u32> {
     sample_data_size(channels, frames, 4)
@@ -47,20 +50,15 @@ pub fn sample_data_size(channels: usize, frames: usize, bytes: usize) -> Option<
     }
 }
 
-/// Writes interleaved little-endian f32 samples at `sample_rate`.
-pub fn write_f32<W: Write>(
-    w: &mut W,
-    channels: &[Vec<f32>],
-    sample_rate: u32,
-) -> Result<(), WavError> {
-    let first = channels.first().ok_or(WavError::NoChannels)?;
-    let frames = first.len();
-    if channels.iter().any(|c| c.len() != frames) {
-        return Err(WavError::LengthMismatch);
+/// The header bytes of a float WAV of `channels` x `frames` at `sample_rate`: the 44-byte plain
+/// header up to two channels, the 68-byte extensible one above. Errors as `write_f32` does:
+/// `NoChannels`, `TooManyChannels` and `TooLarge` (the data chunk must fit a RIFF file).
+pub fn header_f32(channels: usize, frames: usize, sample_rate: u32) -> Result<Vec<u8>, WavError> {
+    if channels == 0 {
+        return Err(WavError::NoChannels);
     }
-    let nch =
-        u16::try_from(channels.len()).map_err(|_| WavError::TooManyChannels(channels.len()))?;
-    let data = data_size(channels.len(), frames).ok_or(WavError::TooLarge)?;
+    let nch = u16::try_from(channels).map_err(|_| WavError::TooManyChannels(channels))?;
+    let data = data_size(channels, frames).ok_or(WavError::TooLarge)?;
     let block_align = nch * 4;
     let extensible = nch > 2;
     let fmt_size: u32 = if extensible { 40 } else { 16 };
@@ -90,13 +88,37 @@ pub fn write_f32<W: Write>(
     }
     h.extend_from_slice(b"data");
     h.extend_from_slice(&data.to_le_bytes());
+    Ok(h)
+}
+
+/// The total bytes `write_f32` writes for `channels` x `frames`: the header plus the data chunk.
+/// Errors as `header_f32` does.
+pub fn file_size_f32(channels: usize, frames: usize) -> Result<u64, WavError> {
+    // The header length does not depend on the sample rate.
+    let header = header_f32(channels, frames, 0)?;
+    let data = data_size(channels, frames).ok_or(WavError::TooLarge)?;
+    Ok(header.len() as u64 + u64::from(data))
+}
+
+/// Writes interleaved little-endian f32 samples at `sample_rate`.
+pub fn write_f32<W: Write>(
+    w: &mut W,
+    channels: &[Vec<f32>],
+    sample_rate: u32,
+) -> Result<(), WavError> {
+    let first = channels.first().ok_or(WavError::NoChannels)?;
+    let frames = first.len();
+    if channels.iter().any(|c| c.len() != frames) {
+        return Err(WavError::LengthMismatch);
+    }
+    let h = header_f32(channels.len(), frames, sample_rate)?;
     w.write_all(&h)?;
     let mut buf = Vec::with_capacity(4096 * channels.len() * 4);
     for i in 0..frames {
         for c in channels {
             buf.extend_from_slice(&c[i].to_le_bytes());
         }
-        if buf.len() >= 1 << 16 {
+        if buf.len() >= WRITE_BLOCK_BYTES {
             w.write_all(&buf)?;
             buf.clear();
         }
@@ -241,5 +263,46 @@ mod tests {
         let mut out = Vec::new();
         write_f32(&mut out, &empty, 44100).unwrap();
         assert_eq!(read_f32(&out).unwrap().channels, empty);
+    }
+
+    #[test]
+    fn files_start_with_the_shared_header_and_have_the_stated_size() {
+        for (n, frames) in [(2, 10), (1, 5), (6, 7), (2, 0), (3, 4)] {
+            let ch = channels(n, frames);
+            let mut out = Vec::new();
+            write_f32(&mut out, &ch, 48000).unwrap();
+            let header = header_f32(n, frames, 48000).unwrap();
+            assert_eq!(header.len(), if n > 2 { 68 } else { 44 }, "{n} channels");
+            assert_eq!(&out[..header.len()], &header[..], "{n} channels");
+            assert_eq!(
+                file_size_f32(n, frames).unwrap(),
+                out.len() as u64,
+                "{n} channels"
+            );
+            assert_eq!(out.len(), header.len() + n * frames * 4);
+        }
+    }
+
+    #[test]
+    fn the_header_refuses_what_write_f32_refuses() {
+        assert!(matches!(header_f32(0, 4, 44100), Err(WavError::NoChannels)));
+        assert!(matches!(
+            header_f32(70_000, 1, 44100),
+            Err(WavError::TooManyChannels(70_000))
+        ));
+        assert!(matches!(
+            header_f32(2, 1 << 30, 44100),
+            Err(WavError::TooLarge)
+        ));
+        assert!(matches!(file_size_f32(0, 4), Err(WavError::NoChannels)));
+        assert!(matches!(
+            file_size_f32(70_000, 1),
+            Err(WavError::TooManyChannels(70_000))
+        ));
+        assert!(matches!(file_size_f32(2, 1 << 30), Err(WavError::TooLarge)));
+        // The largest stereo data chunk that fits is accepted.
+        let frames = (u64::from(u32::MAX) - 72) / 8;
+        let size = file_size_f32(2, frames as usize).unwrap();
+        assert_eq!(size, 44 + frames * 8);
     }
 }

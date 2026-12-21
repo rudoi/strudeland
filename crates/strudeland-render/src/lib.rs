@@ -7,7 +7,8 @@
 //! 3. **Render**: the chunk jobs render in parallel on a scoped worker pool, one engine per
 //!    worker ([`strudeland_engine::render`]).
 //! 4. **Join**: each chunk's lookback head and overlap tail are dropped and the contents are
-//!    copied sample-exactly into the window as the chunks finish ([`join`]).
+//!    copied sample-exactly into the window, or into a stem set's files, as the chunks finish
+//!    ([`join`]).
 //! 5. **Finish**: level, encode, verify and correct each file cut ([`finish`], [`render_export`]).
 //!
 //! Nothing here may panic on data from the song, the plan or a file: the release profile is
@@ -40,8 +41,6 @@ mod summary;
 pub mod testing;
 
 use std::time::Instant;
-
-use strudeland_engine::StemLayout;
 
 use pipeline_audio::{EngineChunks, PlanTiming, render_planned};
 
@@ -84,22 +83,24 @@ struct LoopAudio {
     isolated_body: Option<Vec<Vec<f32>>>,
 }
 
-enum AudioMode {
+enum AudioMode<'a> {
     Standard,
     Preset(ExportPreset),
-    Stems(StemGrouping),
+    Stems(stems::StemMode<'a>),
 }
 
 struct PipelineAudio {
     audio: RenderedAudio,
     loop_audio: Option<LoopAudio>,
-    stems: Option<StemLayout>,
+    /// A stem render's layout and its reserved set, its files written; `audio.channels` is then
+    /// empty.
+    stems: Option<stems::StemOutput>,
 }
 
 fn render_audio_for(
     code: &str,
     opts: &RenderOptions,
-    mode: AudioMode,
+    mode: AudioMode<'_>,
     progress: &dyn Fn(Progress),
 ) -> Result<PipelineAudio, RenderError> {
     let started = Instant::now();

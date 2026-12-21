@@ -53,6 +53,16 @@ fn stems(
     }
 }
 
+/// The sorted names in `dir`.
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
 fn wav(path: &Path) -> DecodedWav {
     read_f32(&fs::read(path).unwrap()).unwrap()
 }
@@ -187,6 +197,8 @@ fn a_competing_manifest_leaves_published_files_and_reports_the_conflict() {
         written,
         [directory.join("mix.wav"), directory.join("stem-001.wav")]
     );
+    // The published files stay, and no temporary file is left.
+    assert_eq!(names(&directory), ["mix.wav", "stem-001.wav", "stems.json"]);
     assert!(
         export::prepare_previewed(
             request(&opts, StemGrouping::Orbit, Path::new("song.js")),
@@ -222,6 +234,8 @@ fn replacing_the_reserved_directory_cannot_complete_an_incomplete_set() {
     assert!(matches!(result, Err(RenderError::Io { path, source })
         if path == directory && source.to_string().contains("reserved render directory changed")));
     assert!(moved.join("mix.wav").is_file());
+    // The unpublished stem's temporary file went with the failure.
+    assert_eq!(names(&moved), ["mix.wav"]);
     assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
     assert_eq!(
         recorder

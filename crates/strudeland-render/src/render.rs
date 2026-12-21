@@ -8,6 +8,8 @@ use std::sync::mpsc::{SyncSender, sync_channel};
 use strudeland_engine::{ErrorKind, JobError, RenderError as EngineRenderError, Rendered};
 use strudeland_host::{ChunkWindow, PlanError};
 
+use crate::join::ChunkSink;
+#[cfg(test)]
 use crate::join::Joiner;
 use crate::options::DEFAULT_MAX_JOBS;
 use crate::{Progress, RenderError};
@@ -55,22 +57,23 @@ type Outcome = (
 
 /// Renders `jobs` with `workers` threads. `render` renders one job; each result is checked
 /// against the output layout and `plan.frames` on the worker and sent to the calling thread,
-/// which copies its content into `joiner` and frees the buffer, and alone calls `progress`
-/// (`ChunkRendered`, in completion order). So at most the window and the chunks in flight are
-/// held at once. The first failure stops workers from starting new chunks; the error of the
+/// which places its content with `joiner` (into memory or files) and frees the buffer, and alone
+/// calls `progress` (`ChunkRendered`, in completion order). So at most the window and the chunks
+/// in flight are held at once. The first failure stops workers from starting new chunks; the error of the
 /// lowest failing chunk index is returned. On success: the engine's non-fatal render errors in
 /// chunk order.
-pub(crate) fn render_chunks<J, F>(
+pub(crate) fn render_chunks<J, F, S>(
     jobs: Vec<J>,
     plans: &[ChunkWindow],
     workers: usize,
     render: F,
-    joiner: &mut Joiner,
+    joiner: &mut S,
     progress: &dyn Fn(Progress),
 ) -> Result<Vec<EngineRenderError>, RenderError>
 where
     J: Send,
     F: Fn(&J) -> Result<Rendered, JobError> + Sync,
+    S: ChunkSink + ?Sized,
 {
     let of = jobs.len();
     if plans.len() != of {
@@ -286,10 +289,12 @@ pub(crate) fn warnings(plan: &[PlanError], render: &[EngineRenderError]) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::join::FileJoiner;
     use std::cell::RefCell;
     use std::sync::atomic::AtomicUsize;
-    use strudeland_engine::UnsupportedSignature;
+    use strudeland_engine::{UnsupportedSignature, wav};
     use strudeland_host::{Layout, PlannedWindow};
+    use strudeland_project::RenderSet;
 
     fn nz(n: usize) -> Option<NonZeroUsize> {
         NonZeroUsize::new(n)
@@ -569,6 +574,61 @@ mod tests {
             r.unwrap_err().to_string(),
             "render failed: 1 jobs for 2 chunk plans"
         );
+    }
+
+    /// A [`FileJoiner`] for `plans(n)` into one pending `mix.wav` in a new set under `dir`.
+    fn file_joiner(dir: &std::path::Path, n: usize) -> (std::path::PathBuf, FileJoiner) {
+        let set = RenderSet::reserve(dir).unwrap();
+        let header = wav::header_f32(2, n, 48_000).unwrap();
+        let data = u64::from(wav::data_size(2, n).unwrap());
+        let file = set.create_pending("mix.wav", &header, data).unwrap();
+        let path = file.path();
+        let window = PlannedWindow {
+            from_bar: 0,
+            to_bar: n as u32,
+            layout: Layout::Linear,
+        };
+        let files = vec![file];
+        let joiner = FileJoiner::new(&window, &plans(n), n as u64, 0, files).unwrap();
+        (path, joiner)
+    }
+
+    #[test]
+    fn chunks_render_into_files_as_into_memory() {
+        // Later chunks finish first.
+        let jobs = || -> Vec<Fake> {
+            (0..6)
+                .map(|i| Fake {
+                    delay_ms: (6 - i as u64) * 2,
+                    ..ok(i)
+                })
+                .collect()
+        };
+        let (joined, _) = run(jobs(), 4).0.unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let (path, mut files) = file_joiner(&tmp.path().join("set"), 6);
+        let rendered = AtomicUsize::new(0);
+        render_chunks(jobs(), &plans(6), 4, fake_render, &mut files, &|_| {
+            rendered.fetch_add(1, Ordering::SeqCst);
+        })
+        .unwrap();
+        assert_eq!(rendered.load(Ordering::SeqCst), 6);
+        for file in files.finish().unwrap() {
+            file.publish().unwrap();
+        }
+        let mut want = Vec::new();
+        wav::write_f32(&mut want, &joined, 48_000).unwrap();
+        assert!(std::fs::read(&path).unwrap() == want);
+
+        // A failed render leaves nothing once the joiner is dropped.
+        let dir = tmp.path().join("failed");
+        let (_, mut files) = file_joiner(&dir, 6);
+        let mut failing = jobs();
+        failing[2].result = Err("two".into());
+        let e = render_chunks(failing, &plans(6), 4, fake_render, &mut files, &|_| {});
+        assert_eq!(e.unwrap_err().to_string(), "render failed: chunk 2: two");
+        drop(files);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 
     #[test]

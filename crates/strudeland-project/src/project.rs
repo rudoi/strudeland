@@ -3,6 +3,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
@@ -60,7 +61,21 @@ pub struct Project {
 
 /// An exclusively created render directory that must stay in place through publication.
 #[derive(Debug)]
-pub struct RenderSet(ScopedDirectory);
+pub struct RenderSet(Arc<ScopedDirectory>);
+
+/// A file of a render set that is written over time and published under its name at the end.
+///
+/// It lives under a temporary name in the set directory until [`PendingFile::publish`], and no
+/// file stays open between writes. Dropping it unpublished removes the temporary file.
+#[derive(Debug)]
+pub struct PendingFile {
+    dir: Arc<ScopedDirectory>,
+    name: String,
+    temporary: String,
+    header_len: u64,
+    data_len: u64,
+    published: bool,
+}
 
 /// A directory held open while publishing files relative to its identity.
 #[derive(Debug)]
@@ -74,10 +89,13 @@ pub(crate) struct ScopedDirectory {
 impl RenderSet {
     pub fn reserve(path: &Path) -> Result<Self, ProjectError> {
         fs::create_dir(path).map_err(|e| ProjectError::io(path, e))?;
-        Ok(Self(ScopedDirectory::open(
-            path,
-            "the reserved render directory changed",
-        )?))
+        match ScopedDirectory::open(path, "the reserved render directory changed") {
+            Ok(dir) => Ok(Self(Arc::new(dir))),
+            Err(error) => {
+                let _ = fs::remove_dir(path);
+                Err(error)
+            }
+        }
     }
 
     pub fn check_current(&self) -> Result<(), ProjectError> {
@@ -87,6 +105,107 @@ impl RenderSet {
     /// Publishes a complete file and refuses an occupied name or a moved set directory.
     pub fn create_file(&self, name: &str, bytes: &[u8]) -> Result<(), ProjectError> {
         self.0.publish(name, bytes, false)
+    }
+
+    /// Creates a temporary file for `name` holding `header` and sized to `header` plus
+    /// `data_len` bytes, for [`PendingFile::write_at`] to fill. Refuses a name that is not a
+    /// plain file name in the set and a moved set directory. Two pending files of one name may
+    /// coexist: [`PendingFile::publish`] refuses the second.
+    pub fn create_pending(
+        &self,
+        name: &str,
+        header: &[u8],
+        data_len: u64,
+    ) -> Result<PendingFile, ProjectError> {
+        let dir = &self.0;
+        let path = dir.checked_member(name)?;
+        let header_len = header.len() as u64;
+        let len = header_len.checked_add(data_len).ok_or_else(|| {
+            ProjectError::io(
+                &path,
+                io::Error::new(io::ErrorKind::InvalidInput, "pending file too large"),
+            )
+        })?;
+        dir.check_current()?;
+        let (mut file, temporary) = dir
+            .create_temporary()
+            .map_err(|e| ProjectError::io(&path, e))?;
+        // From here a failure drops `pending`, which removes the temporary file.
+        let pending = PendingFile {
+            dir: Arc::clone(&self.0),
+            name: name.to_owned(),
+            temporary,
+            header_len,
+            data_len,
+            published: false,
+        };
+        file.write_all(header)
+            .and_then(|()| file.set_len(len))
+            .map_err(|e| ProjectError::io(&path, e))?;
+        Ok(pending)
+    }
+
+    /// Removes the set directory if it is empty and still where it was reserved, ignoring
+    /// errors: a directory with a file left in it stays. Drop every [`PendingFile`] of the set
+    /// first: each holds the directory open, and on Windows an open handle keeps the directory
+    /// from being removed.
+    pub fn discard(self) {
+        let dir = &self.0;
+        if dir.check_identity().is_err() {
+            return;
+        }
+        let path = dir.path().to_owned();
+        // Windows does not share delete access on the held handle, so release it first.
+        drop(self);
+        let _ = fs::remove_dir(path);
+    }
+}
+
+impl PendingFile {
+    /// The file's final path: the set directory joined with its name.
+    pub fn path(&self) -> PathBuf {
+        self.dir.path().join(&self.name)
+    }
+
+    /// Writes all of `bytes` at `offset` in the data that follows the header. Refuses a write
+    /// past the sized length, before touching the file, and a moved set directory.
+    pub fn write_at(&self, offset: u64, bytes: &[u8]) -> Result<(), ProjectError> {
+        let path = self.path();
+        let fits = offset
+            .checked_add(bytes.len() as u64)
+            .is_some_and(|end| end <= self.data_len);
+        if !fits {
+            return Err(ProjectError::io(
+                &path,
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "write past the end of the pending file",
+                ),
+            ));
+        }
+        self.dir.check_current()?;
+        self.dir
+            .write_temporary(&self.temporary, self.header_len + offset, bytes)
+            .map_err(|e| ProjectError::io(&path, e))
+    }
+
+    /// Renames the temporary file to its name without replacing anything. An occupied name or
+    /// a moved set directory is refused, and the temporary file is removed.
+    pub fn publish(mut self) -> Result<(), ProjectError> {
+        let path = self.path();
+        self.dir
+            .place_temporary(&self.temporary, &self.name, false)
+            .map_err(|e| ProjectError::io(&path, e))?;
+        self.published = true;
+        Ok(())
+    }
+}
+
+impl Drop for PendingFile {
+    fn drop(&mut self) {
+        if !self.published {
+            self.dir.remove_temporary(&self.temporary);
+        }
     }
 }
 
@@ -139,16 +258,22 @@ impl ScopedDirectory {
             .map_err(|e| ProjectError::io(&self.path, e))
     }
 
+    /// The path of `name` in this directory, refusing anything but a plain portable file name.
+    fn checked_member(&self, name: &str) -> Result<PathBuf, ProjectError> {
+        let path = self.path.join(name);
+        if !windows_file_name(name) || path.parent() != Some(self.path.as_path()) {
+            return Err(ProjectError::PathOutsideProject(path.display().to_string()));
+        }
+        Ok(path)
+    }
+
     pub(crate) fn publish(
         &self,
         name: &str,
         bytes: &[u8],
         replace: bool,
     ) -> Result<(), ProjectError> {
-        let path = self.path.join(name);
-        if !windows_file_name(name) || path.parent() != Some(self.path.as_path()) {
-            return Err(ProjectError::PathOutsideProject(path.display().to_string()));
-        }
+        let path = self.checked_member(name)?;
         self.check_current()?;
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         let result = self
@@ -185,38 +310,123 @@ impl ScopedDirectory {
         replace: bool,
         write: impl FnOnce(&mut fs::File) -> io::Result<()>,
     ) -> io::Result<()> {
-        use rustix::fs::{AtFlags, Mode, OFlags, RenameFlags, openat, renameat_with, unlinkat};
+        let (mut file, temporary) = self.create_temporary()?;
+        let result = (|| {
+            write(&mut file)?;
+            drop(file);
+            self.place_temporary(&temporary, name, replace)
+        })();
+        if result.is_err() {
+            self.remove_temporary(&temporary);
+        }
+        result
+    }
 
-        let dir = self.identity.as_file();
-        let (mut file, temporary) = loop {
+    /// Creates a new temporary file in this directory and returns it with its name.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn create_temporary(&self) -> io::Result<(fs::File, String)> {
+        use rustix::fs::{Mode, OFlags, openat};
+        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
+        loop {
             let temporary = temp_name();
-            let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
             match openat(
-                dir,
+                self.identity.as_file(),
                 temporary.as_str(),
                 flags,
                 Mode::from_bits_truncate(0o666),
             ) {
-                Ok(fd) => break (fs::File::from(fd), temporary),
+                Ok(fd) => return Ok((fs::File::from(fd), temporary)),
                 Err(rustix::io::Errno::EXIST) => continue,
                 Err(e) => return Err(e.into()),
             }
-        };
-        let result = (|| {
-            write(&mut file)?;
-            drop(file);
-            self.check_identity()?;
-            if replace {
-                rustix::fs::renameat(dir, temporary.as_str(), dir, name)?;
-            } else {
-                renameat_with(dir, temporary.as_str(), dir, name, RenameFlags::NOREPLACE)?;
-            }
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = unlinkat(dir, temporary.as_str(), AtFlags::empty());
         }
-        result
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn create_temporary(&self) -> io::Result<(fs::File, String)> {
+        loop {
+            let temporary = temp_name();
+            match fs::File::create_new(self.canonical.join(&temporary)) {
+                Ok(file) => return Ok((file, temporary)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Reopens a temporary file of this directory and writes all of `bytes` at `position`.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn write_temporary(&self, temporary: &str, position: u64, bytes: &[u8]) -> io::Result<()> {
+        use rustix::fs::{Mode, OFlags, openat};
+        use std::os::unix::fs::FileExt;
+        let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let fd = openat(self.identity.as_file(), temporary, flags, Mode::empty())?;
+        fs::File::from(fd).write_all_at(bytes, position)
+    }
+
+    #[cfg(windows)]
+    fn write_temporary(&self, temporary: &str, position: u64, bytes: &[u8]) -> io::Result<()> {
+        use std::os::windows::fs::FileExt;
+        let file = OpenOptions::new()
+            .write(true)
+            .open(self.canonical.join(temporary))?;
+        let (mut position, mut rest) = (position, bytes);
+        // `seek_write` may write only part of the buffer.
+        while !rest.is_empty() {
+            match file.seek_write(rest, position) {
+                Ok(0) => return Err(io::Error::from(io::ErrorKind::WriteZero)),
+                Ok(n) => {
+                    rest = rest.get(n..).unwrap_or_default();
+                    position += n as u64;
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    fn write_temporary(&self, _: &str, _: u64, _: &[u8]) -> io::Result<()> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+
+    /// Renames a temporary file of this directory to `name` once the directory is confirmed in
+    /// place; without `replace` an occupied name is refused.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn place_temporary(&self, temporary: &str, name: &str, replace: bool) -> io::Result<()> {
+        use rustix::fs::{RenameFlags, renameat, renameat_with};
+        self.check_identity()?;
+        let dir = self.identity.as_file();
+        if replace {
+            renameat(dir, temporary, dir, name)?;
+        } else {
+            renameat_with(dir, temporary, dir, name, RenameFlags::NOREPLACE)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn place_temporary(&self, temporary: &str, name: &str, replace: bool) -> io::Result<()> {
+        self.check_identity()?;
+        let (from, to) = (self.canonical.join(temporary), self.canonical.join(name));
+        if replace {
+            fs::rename(from, to)
+        } else {
+            move_noreplace(&from, &to)
+        }
+    }
+
+    /// Removes a temporary file of this directory, ignoring errors.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn remove_temporary(&self, temporary: &str) {
+        use rustix::fs::{AtFlags, unlinkat};
+        let _ = unlinkat(self.identity.as_file(), temporary, AtFlags::empty());
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn remove_temporary(&self, temporary: &str) {
+        let _ = fs::remove_file(self.canonical.join(temporary));
     }
 }
 
@@ -541,19 +751,43 @@ impl Project {
 
     /// Reserves a new directory directly in this project's renders folder.
     pub fn create_render_set(&self, path: &Path) -> Result<RenderSet, ProjectError> {
+        self.reserve_render_set(path).map(|(set, _)| set)
+    }
+
+    /// [`Project::create_render_set`], also telling whether this call created the renders
+    /// folder, so a caller that discards the set can remove the folder with
+    /// [`Project::remove_empty_renders`]. A failure removes what this call created.
+    pub fn reserve_render_set(&self, path: &Path) -> Result<(RenderSet, bool), ProjectError> {
         let dir = self.root.join(RENDERS_DIR);
         let name = self.check_render_set_path(path)?;
-        match fs::create_dir(&dir) {
-            Ok(()) => (),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+        let created = match fs::create_dir(&dir) {
+            Ok(()) => true,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
             Err(e) => return Err(ProjectError::io(&dir, e)),
+        };
+        let reserved = check_dir(&dir, RENDERS_DIR, name).and_then(|()| {
+            let set = RenderSet::reserve(path)?;
+            if set.0.canonical_path() != path {
+                set.discard();
+                return Err(ProjectError::PathOutsideProject(path.display().to_string()));
+            }
+            Ok(set)
+        });
+        match reserved {
+            Ok(set) => Ok((set, created)),
+            Err(error) => {
+                if created {
+                    self.remove_empty_renders();
+                }
+                Err(error)
+            }
         }
-        check_dir(&dir, RENDERS_DIR, name)?;
-        let set = RenderSet::reserve(path)?;
-        if set.0.canonical_path() != path {
-            return Err(ProjectError::PathOutsideProject(path.display().to_string()));
-        }
-        Ok(set)
+    }
+
+    /// Removes this project's renders folder if it is empty, ignoring errors. For a caller that
+    /// discarded a set after [`Project::reserve_render_set`] created the folder.
+    pub fn remove_empty_renders(&self) {
+        let _ = fs::remove_dir(self.root.join(RENDERS_DIR));
     }
 
     fn check_render_set_path<'a>(&self, path: &'a Path) -> Result<&'a str, ProjectError> {
@@ -2483,6 +2717,147 @@ mod tests {
         assert!(fs::rename(&set, &moved).is_err());
         drop(reservation);
         fs::rename(&set, &moved).unwrap();
+    }
+
+    fn reserved_set() -> (TempDir, Project, PathBuf, RenderSet) {
+        let (tmp, project) = new_project();
+        let path = project.render_set_path("song-stems").unwrap();
+        let set = project.create_render_set(&path).unwrap();
+        (tmp, project, path, set)
+    }
+
+    #[test]
+    fn a_pending_file_is_written_at_offsets_and_published_whole() {
+        let (_tmp, _project, path, set) = reserved_set();
+        let pending = set.create_pending("mix.wav", b"HEAD", 12).unwrap();
+        assert!(!path.join("mix.wav").exists());
+        let temporary = dir_names(&path);
+        assert_eq!(temporary.len(), 1);
+        assert!(temporary[0].starts_with(".strudeland.tmp-"));
+        assert_eq!(fs::metadata(path.join(&temporary[0])).unwrap().len(), 16);
+        for chunk in [2u8, 0, 3, 1] {
+            let bytes = [chunk * 3, chunk * 3 + 1, chunk * 3 + 2];
+            pending.write_at(u64::from(chunk) * 3, &bytes).unwrap();
+        }
+        pending.write_at(12, b"").unwrap();
+        pending.publish().unwrap();
+        let mut expected = b"HEAD".to_vec();
+        expected.extend(0..12u8);
+        assert_eq!(fs::read(path.join("mix.wav")).unwrap(), expected);
+        assert_eq!(dir_names(&path), ["mix.wav"]);
+    }
+
+    #[test]
+    fn a_write_past_the_end_of_a_pending_file_is_refused() {
+        let (_tmp, _project, path, set) = reserved_set();
+        let pending = set.create_pending("mix.wav", b"H", 4).unwrap();
+        pending.write_at(0, b"ab").unwrap();
+        for (offset, bytes) in [(2, &b"xyz"[..]), (5, b""), (u64::MAX, b"x")] {
+            let err = pending.write_at(offset, bytes).unwrap_err();
+            assert!(err.to_string().contains("past the end"), "{err}");
+        }
+        pending.publish().unwrap();
+        assert_eq!(fs::read(path.join("mix.wav")).unwrap(), b"Hab\0\0");
+    }
+
+    #[test]
+    fn publishing_a_pending_file_never_replaces_and_leaves_no_temporary() {
+        let (_tmp, _project, path, set) = reserved_set();
+        let pending = set.create_pending("mix.wav", b"new", 0).unwrap();
+        set.create_file("mix.wav", b"old").unwrap();
+        let err = pending.publish().unwrap_err();
+        assert!(matches!(err, ProjectError::Io { .. }), "{err}");
+        assert_eq!(fs::read(path.join("mix.wav")).unwrap(), b"old");
+        assert_eq!(dir_names(&path), ["mix.wav"]);
+    }
+
+    #[test]
+    fn a_second_pending_file_of_one_name_is_refused_at_publish() {
+        let (_tmp, _project, path, set) = reserved_set();
+        for name in ["../escape", "a/b.wav", ""] {
+            let err = set.create_pending(name, b"", 0).unwrap_err();
+            assert!(matches!(err, ProjectError::PathOutsideProject(_)), "{err}");
+        }
+        let first = set.create_pending("bass.wav", b"one", 0).unwrap();
+        let second = set.create_pending("bass.wav", b"two", 0).unwrap();
+        assert_eq!(first.path(), path.join("bass.wav"));
+        assert_eq!(dir_names(&path).len(), 2);
+        first.publish().unwrap();
+        let err = second.publish().unwrap_err();
+        assert!(matches!(err, ProjectError::Io { .. }), "{err}");
+        assert_eq!(dir_names(&path), ["bass.wav"]);
+        assert_eq!(fs::read(path.join("bass.wav")).unwrap(), b"one");
+    }
+
+    #[test]
+    fn dropping_a_pending_file_removes_its_temporary() {
+        let (_tmp, _project, path, set) = reserved_set();
+        let pending = set.create_pending("mix.wav", b"HEAD", 8).unwrap();
+        pending.write_at(0, b"data").unwrap();
+        assert_eq!(dir_names(&path).len(), 1);
+        drop(pending);
+        assert!(dir_names(&path).is_empty());
+    }
+
+    #[test]
+    fn discard_removes_only_an_empty_set_directory() {
+        let (_tmp, project, path, set) = reserved_set();
+        drop(set.create_pending("mix.wav", b"", 4).unwrap());
+        set.discard();
+        assert!(!path.exists());
+        assert!(project.root().join("renders").is_dir());
+
+        let set = project.create_render_set(&path).unwrap();
+        set.create_file("mix.wav", b"kept").unwrap();
+        set.discard();
+        assert_eq!(fs::read(path.join("mix.wav")).unwrap(), b"kept");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_pending_file_in_a_moved_set_is_refused_and_removed() {
+        let (_tmp, _project, path, set) = reserved_set();
+        let moved = path.with_file_name("moved");
+        let pending = set.create_pending("mix.wav", b"HEAD", 4).unwrap();
+        fs::rename(&path, &moved).unwrap();
+        fs::create_dir(&path).unwrap();
+        let err = pending.write_at(0, b"data").unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("the reserved render directory changed"),
+            "{err}"
+        );
+        let err = pending.publish().unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("the reserved render directory changed"),
+            "{err}"
+        );
+        assert!(dir_names(&moved).is_empty());
+        assert!(dir_names(&path).is_empty());
+    }
+
+    #[test]
+    fn reserving_a_render_set_reports_whether_it_created_renders() {
+        let (_tmp, project) = new_project();
+        let renders = project.root().join("renders");
+        let path = project.render_set_path("song-stems").unwrap();
+        let (set, created) = project.reserve_render_set(&path).unwrap();
+        assert!(!created);
+        set.discard();
+
+        fs::remove_dir(&renders).unwrap();
+        let (set, created) = project.reserve_render_set(&path).unwrap();
+        assert!(created);
+        let other = project.render_set_path("other-stems").unwrap();
+        let (kept, created) = project.reserve_render_set(&other).unwrap();
+        assert!(!created);
+        set.discard();
+        project.remove_empty_renders();
+        assert_eq!(dir_names(&renders), ["other-stems"]);
+        kept.discard();
+        project.remove_empty_renders();
+        assert!(!renders.exists());
     }
 
     #[test]
