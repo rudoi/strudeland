@@ -1,10 +1,16 @@
-//! The joiner: ports of `contentOf` and the concatenation in `assembleWindow`
-//! (`src/lib/render/chunks.ts`). Every frame count is the planner's (`contentFrames`,
-//! `musicFrames`); nothing here recomputes one. Every check is an error, never a panic.
+//! The joiners: ports of `contentOf` and the concatenation in `assembleWindow`
+//! (`src/lib/render/chunks.ts`). [`Joiner`] assembles the window in memory, [`FileJoiner`]
+//! writes it into a stem set's pending files. Every frame count is the planner's
+//! (`contentFrames`, `musicFrames`); nothing here recomputes one. Every check is an error, never
+//! a panic.
+
+use std::path::PathBuf;
 
 use strudeland_host::{ChunkWindow, MAX_BARS, PlannedWindow};
+use strudeland_project::PendingFile;
 
 use crate::RenderError;
+use crate::output::io_error;
 
 fn to_usize(n: u64, what: &str) -> Result<usize, RenderError> {
     usize::try_from(n).map_err(|_| RenderError::Render(format!("{what} ({n}) is too large")))
@@ -42,6 +48,18 @@ fn kept<'a>(plan: &ChunkWindow, channels: &'a [Vec<f32>]) -> Result<Vec<&'a [f32
         .collect()
 }
 
+/// The kept part of chunk `index`'s channels ([`kept`]), an error naming the chunk.
+fn kept_chunk<'a>(
+    index: usize,
+    plan: &ChunkWindow,
+    channels: &'a [Vec<f32>],
+) -> Result<Vec<&'a [f32]>, RenderError> {
+    kept(plan, channels).map_err(|e| match e {
+        RenderError::Render(m) => RenderError::Render(format!("chunk {index}: {m}")),
+        other => other,
+    })
+}
+
 /// A chunk's bars and channel count, as [`Joiner::new`] checks them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Span {
@@ -50,34 +68,35 @@ pub struct Span {
     pub channels: usize,
 }
 
-/// The window being assembled: allocated once, each chunk's content copied in at its offset as
-/// it arrives (in any order), so a chunk's buffer can be freed as soon as it is placed.
+/// The bytes a [`FileJoiner`] interleaves and writes at a time, as `wav::write_f32` does: its
+/// whole scratch, whatever the window's length.
+pub const INTERLEAVE_BLOCK_BYTES: usize = 1 << 16;
+
+/// One stereo frame of 32-bit float samples.
+const STEREO_FRAME_BYTES: usize = 8;
+
+/// The stereo frames in one [`INTERLEAVE_BLOCK_BYTES`] block.
+const BLOCK_FRAMES: usize = INTERLEAVE_BLOCK_BYTES / STEREO_FRAME_BYTES;
+
+/// Where the chunks go in the window and which of them are placed: the checks both joiners share.
 #[derive(Debug)]
-pub struct Joiner {
+struct ChunkLayout {
     /// Per chunk: the bars, the offset and the length in frames.
     chunks: Vec<(Span, usize, usize)>,
     placed: Vec<bool>,
-    out: Vec<Vec<f32>>,
+    /// The channel count every chunk has.
+    channels: usize,
+    /// The music frames, the chunks' sum.
     total: usize,
-    tail: usize,
 }
 
-impl Joiner {
-    pub(crate) fn channels(&self) -> usize {
-        self.out.len()
-    }
-
-    /// Checks the chunks' bars against the window and allocates it, with `tail_frames` after the
-    /// music. Each span carries its planned content frames. Errors (`Render`) when the window ends
-    /// past [`MAX_BARS`] or cannot be allocated, there is no chunk, the first does not start at
-    /// `window.from_bar`, two chunks leave a gap or overlap, a chunk is empty, the channel counts
-    /// differ, the last does not end at `window.to_bar`, or the chunks' frames do not add up to
-    /// the plan's `music_frames`.
-    pub fn new(
+impl ChunkLayout {
+    /// Checks the chunks' bars against the window and lays them end to end: the checks of
+    /// [`Joiner::new`] up to the tail and the allocation.
+    fn new(
         window: &PlannedWindow,
         spans: &[(Span, u64)],
         music_frames: u64,
-        tail_frames: u64,
     ) -> Result<Self, RenderError> {
         // The planner refuses such a window; checked again before anything is allocated.
         if u64::from(window.to_bar) > MAX_BARS {
@@ -139,8 +158,153 @@ impl Joiner {
                 "the chunks hold {total} frames, the window is {music_frames}"
             ));
         }
+        Ok(ChunkLayout {
+            placed: vec![false; chunks.len()],
+            chunks,
+            channels: nch,
+            total,
+        })
+    }
+
+    /// Errors when there is a chunk `index` and `plan` is for other bars.
+    fn check_plan(&self, index: usize, plan: &ChunkWindow) -> Result<(), RenderError> {
+        if let Some((span, _, _)) = self.chunks.get(index)
+            && (span.from_bar, span.to_bar) != (plan.from_bar, plan.to_bar)
+        {
+            return join_err(format!(
+                "chunk {index} is bars [{}, {}), its plan says [{}, {})",
+                span.from_bar, span.to_bar, plan.from_bar, plan.to_bar
+            ));
+        }
+        Ok(())
+    }
+
+    /// The window frames chunk `index`'s content fills. Errors when there is no chunk `index`,
+    /// the channel count is not the plan's, a channel has the wrong length, or the frames fall
+    /// outside the window.
+    fn slot(
+        &self,
+        index: usize,
+        channels: &[&[f32]],
+    ) -> Result<std::ops::Range<usize>, RenderError> {
+        let Some(&(span, off, len)) = self.chunks.get(index) else {
+            return join_err(format!("no chunk {index}"));
+        };
+        if channels.len() != span.channels {
+            return join_err(format!(
+                "chunk {index} has {} channels, the plan says {}",
+                channels.len(),
+                span.channels
+            ));
+        }
+        if let Some((ch, src)) = channels.iter().enumerate().find(|(_, c)| c.len() != len) {
+            return join_err(format!(
+                "chunk {index} channel {ch} has {} frames, bars [{}, {}) are {len}",
+                src.len(),
+                span.from_bar,
+                span.to_bar
+            ));
+        }
+        match off.checked_add(len) {
+            Some(end) if end <= self.total => Ok(off..end),
+            _ => self.outside(index),
+        }
+    }
+
+    /// The error for chunk `index`'s frames outside the window.
+    fn outside<T>(&self, index: usize) -> Result<T, RenderError> {
+        let (off, len) = self
+            .chunks
+            .get(index)
+            .map_or((0, 0), |&(_, off, len)| (off, len));
+        join_err(format!(
+            "chunk {index} frames [{off}, {off} + {len}) are outside the window's {}",
+            self.total
+        ))
+    }
+
+    fn is_placed(&self, index: usize) -> bool {
+        self.placed.get(index).copied().unwrap_or(false)
+    }
+
+    fn mark_placed(&mut self, index: usize) {
+        if let Some(p) = self.placed.get_mut(index) {
+            *p = true;
+        }
+    }
+
+    /// An error naming the first chunk that was never placed.
+    fn check_all_placed(&self) -> Result<(), RenderError> {
+        match self.placed.iter().position(|p| !p) {
+            Some(i) => join_err(format!("chunk {i} was not placed")),
+            None => Ok(()),
+        }
+    }
+
+    /// The last chunk's index; the layout always has one.
+    fn last(&self) -> usize {
+        self.chunks.len().saturating_sub(1)
+    }
+}
+
+/// The spans of `plans` (their planned `content_frames`), each of `channels` channels.
+fn plan_spans(plans: &[ChunkWindow], channels: usize) -> Vec<(Span, u64)> {
+    plans
+        .iter()
+        .map(|p| {
+            let span = Span {
+                from_bar: p.from_bar,
+                to_bar: p.to_bar,
+                channels,
+            };
+            (span, p.content_frames)
+        })
+        .collect()
+}
+
+/// Where the render pool's chunks go as they finish: [`Joiner`] keeps the window in memory,
+/// [`FileJoiner`] writes it to files.
+pub trait ChunkSink {
+    /// The channel count every rendered chunk must have.
+    fn channels(&self) -> usize;
+
+    /// Places chunk `index` from its whole rendered buffer, cut to its content as
+    /// [`Joiner::place_rendered`] cuts it.
+    fn place_rendered(
+        &mut self,
+        index: usize,
+        plan: &ChunkWindow,
+        channels: &[Vec<f32>],
+    ) -> Result<(), RenderError>;
+}
+
+/// The window being assembled: allocated once, each chunk's content copied in at its offset as
+/// it arrives (in any order), so a chunk's buffer can be freed as soon as it is placed.
+#[derive(Debug)]
+pub struct Joiner {
+    layout: ChunkLayout,
+    out: Vec<Vec<f32>>,
+    tail: usize,
+}
+
+impl Joiner {
+    /// Checks the chunks' bars against the window and allocates it, with `tail_frames` after the
+    /// music. Each span carries its planned content frames. Errors (`Render`) when the window ends
+    /// past [`MAX_BARS`] or cannot be allocated, there is no chunk, the first does not start at
+    /// `window.from_bar`, two chunks leave a gap or overlap, a chunk is empty, the channel counts
+    /// differ, the last does not end at `window.to_bar`, or the chunks' frames do not add up to
+    /// the plan's `music_frames`.
+    pub fn new(
+        window: &PlannedWindow,
+        spans: &[(Span, u64)],
+        music_frames: u64,
+        tail_frames: u64,
+    ) -> Result<Self, RenderError> {
+        let layout = ChunkLayout::new(window, spans, music_frames)?;
+        let nch = layout.channels;
         let tail = to_usize(tail_frames, "tail frames")?;
-        let frames = total
+        let frames = layout
+            .total
             .checked_add(tail)
             .ok_or_else(|| RenderError::Render("joined frame count overflows".into()))?;
         let mut out = Vec::with_capacity(nch);
@@ -154,13 +318,7 @@ impl Joiner {
             ch.resize(frames, 0.0);
             out.push(ch);
         }
-        Ok(Joiner {
-            placed: vec![false; chunks.len()],
-            chunks,
-            out,
-            total,
-            tail,
-        })
+        Ok(Joiner { layout, out, tail })
     }
 
     /// [`Joiner::new`] for the chunks of `plans` (their planned `content_frames`), each of
@@ -172,18 +330,12 @@ impl Joiner {
         music_frames: u64,
         tail_frames: u64,
     ) -> Result<Self, RenderError> {
-        let spans: Vec<_> = plans
-            .iter()
-            .map(|p| {
-                let span = Span {
-                    from_bar: p.from_bar,
-                    to_bar: p.to_bar,
-                    channels,
-                };
-                (span, p.content_frames)
-            })
-            .collect();
-        Joiner::new(window, &spans, music_frames, tail_frames)
+        Joiner::new(
+            window,
+            &plan_spans(plans, channels),
+            music_frames,
+            tail_frames,
+        )
     }
 
     /// Places chunk `index` from its whole rendered buffer: drops `plan.window_start_frame`
@@ -196,25 +348,16 @@ impl Joiner {
         plan: &ChunkWindow,
         channels: &[Vec<f32>],
     ) -> Result<(), RenderError> {
-        if let Some((span, _, _)) = self.chunks.get(index)
-            && (span.from_bar, span.to_bar) != (plan.from_bar, plan.to_bar)
-        {
-            return join_err(format!(
-                "chunk {index} is bars [{}, {}), its plan says [{}, {})",
-                span.from_bar, span.to_bar, plan.from_bar, plan.to_bar
-            ));
-        }
-        let content = kept(plan, channels).map_err(|e| match e {
-            RenderError::Render(m) => RenderError::Render(format!("chunk {index}: {m}")),
-            other => other,
-        })?;
-        if self.tail != 0 && index == self.chunks.len() - 1 {
+        self.layout.check_plan(index, plan)?;
+        let content = kept_chunk(index, plan, channels)?;
+        if self.tail != 0 && index == self.layout.last() {
             let start = kept_range(plan)?.end;
             let end = start
                 .checked_add(self.tail)
                 .ok_or_else(|| RenderError::Render("tail end overflows".into()))?;
+            let total = self.layout.total;
             for (dst, src) in self.out.iter_mut().zip(channels) {
-                match (dst.get_mut(self.total..), src.get(start..end)) {
+                match (dst.get_mut(total..), src.get(start..end)) {
                     (Some(dst), Some(src)) => dst.copy_from_slice(src),
                     _ => {
                         return join_err(format!(
@@ -230,45 +373,145 @@ impl Joiner {
     /// Copies chunk `index`'s content (one slice per channel) into the window. Errors when a
     /// channel has the wrong length or the chunk does not fit the window.
     pub fn place(&mut self, index: usize, channels: &[&[f32]]) -> Result<(), RenderError> {
-        let Some(&(span, off, len)) = self.chunks.get(index) else {
-            return join_err(format!("no chunk {index}"));
-        };
-        if channels.len() != span.channels {
-            return join_err(format!(
-                "chunk {index} has {} channels, the plan says {}",
-                channels.len(),
-                span.channels
-            ));
-        }
-        for (ch, (dst, src)) in self.out.iter_mut().zip(channels).enumerate() {
-            if src.len() != len {
-                return join_err(format!(
-                    "chunk {index} channel {ch} has {} frames, bars [{}, {}) are {len}",
-                    src.len(),
-                    span.from_bar,
-                    span.to_bar
-                ));
-            }
-            let Some(slot) = off.checked_add(len).and_then(|end| dst.get_mut(off..end)) else {
-                return join_err(format!(
-                    "chunk {index} frames [{off}, {off} + {len}) are outside the window's {}",
-                    self.total
-                ));
+        let range = self.layout.slot(index, channels)?;
+        for (dst, src) in self.out.iter_mut().zip(channels) {
+            let Some(slot) = dst.get_mut(range.clone()) else {
+                return self.layout.outside(index);
             };
             slot.copy_from_slice(src);
         }
-        if let Some(p) = self.placed.get_mut(index) {
-            *p = true;
-        }
+        self.layout.mark_placed(index);
         Ok(())
     }
 
     /// The window; an error when a chunk was never placed.
     pub fn finish(self) -> Result<Vec<Vec<f32>>, RenderError> {
-        if let Some(i) = self.placed.iter().position(|p| !p) {
-            return join_err(format!("chunk {i} was not placed"));
-        }
+        self.layout.check_all_placed()?;
         Ok(self.out)
+    }
+}
+
+impl ChunkSink for Joiner {
+    fn channels(&self) -> usize {
+        self.out.len()
+    }
+
+    fn place_rendered(
+        &mut self,
+        index: usize,
+        plan: &ChunkWindow,
+        channels: &[Vec<f32>],
+    ) -> Result<(), RenderError> {
+        Joiner::place_rendered(self, index, plan, channels)
+    }
+}
+
+/// A stem set's window written to its files as the chunks arrive, in any order: each stereo
+/// pair of a chunk's content goes, interleaved little-endian `f32`, into its own pending file at
+/// the chunk's offset, one [`INTERLEAVE_BLOCK_BYTES`] block at a time. Nothing of the window is
+/// held in memory, so a chunk's buffer is all there is to free once it is placed.
+#[derive(Debug)]
+pub struct FileJoiner {
+    layout: ChunkLayout,
+    /// One pending file per stereo pair, with the path its errors name.
+    files: Vec<(PathBuf, PendingFile)>,
+    /// The interleave scratch, one block long.
+    block: Vec<u8>,
+}
+
+impl FileJoiner {
+    /// A joiner for the chunks of `plans` into `files`: one pending file per stereo pair, the
+    /// mix first and then each stem, each holding its WAV header and sized for `music_frames`
+    /// frames, with the path its errors name. Errors as [`Joiner::new`] does for the window and
+    /// the chunks, when there is no file, and when `tail_frames` is not 0: a stem render has no
+    /// tail.
+    pub fn new(
+        window: &PlannedWindow,
+        plans: &[ChunkWindow],
+        music_frames: u64,
+        tail_frames: u64,
+        files: Vec<(PathBuf, PendingFile)>,
+    ) -> Result<Self, RenderError> {
+        if tail_frames != 0 {
+            return join_err(format!(
+                "the plan has {tail_frames} tail frames, a stem render has none"
+            ));
+        }
+        if files.is_empty() {
+            return join_err("no files to write".into());
+        }
+        let channels = files
+            .len()
+            .checked_mul(2)
+            .ok_or_else(|| RenderError::Render("join: too many files".into()))?;
+        let layout = ChunkLayout::new(window, &plan_spans(plans, channels), music_frames)?;
+        Ok(FileJoiner {
+            layout,
+            files,
+            block: Vec::with_capacity(INTERLEAVE_BLOCK_BYTES),
+        })
+    }
+
+    /// Places chunk `index` from its whole rendered buffer: cuts it as
+    /// [`Joiner::place_rendered`] does, then writes each stereo pair's content to its file.
+    /// Errors as [`Joiner::place`] does, when the chunk was already placed, and with the file's
+    /// path when a write fails.
+    pub fn place_rendered(
+        &mut self,
+        index: usize,
+        plan: &ChunkWindow,
+        channels: &[Vec<f32>],
+    ) -> Result<(), RenderError> {
+        self.layout.check_plan(index, plan)?;
+        if self.layout.is_placed(index) {
+            return join_err(format!("chunk {index} was already placed"));
+        }
+        let content = kept_chunk(index, plan, channels)?;
+        let range = self.layout.slot(index, &content)?;
+        let FileJoiner { files, block, .. } = self;
+        for ((path, file), pair) in files.iter().zip(content.chunks_exact(2)) {
+            let [left, right] = pair else {
+                return join_err(format!("chunk {index} has an odd channel count"));
+            };
+            let mut frame = range.start as u64;
+            for (l, r) in left.chunks(BLOCK_FRAMES).zip(right.chunks(BLOCK_FRAMES)) {
+                block.clear();
+                for (a, b) in l.iter().zip(r) {
+                    block.extend_from_slice(&a.to_le_bytes());
+                    block.extend_from_slice(&b.to_le_bytes());
+                }
+                let offset = frame
+                    .checked_mul(STEREO_FRAME_BYTES as u64)
+                    .ok_or_else(|| RenderError::Render("join: file offset overflows".into()))?;
+                file.write_at(offset, block)
+                    .map_err(|e| io_error(path, e))?;
+                frame += l.len() as u64;
+            }
+        }
+        self.layout.mark_placed(index);
+        Ok(())
+    }
+
+    /// The pending files, in the order given, every chunk written; an error when a chunk was
+    /// never placed (the files are then dropped, which removes them).
+    pub fn finish(self) -> Result<Vec<(PathBuf, PendingFile)>, RenderError> {
+        self.layout.check_all_placed()?;
+        Ok(self.files)
+    }
+}
+
+impl ChunkSink for FileJoiner {
+    fn channels(&self) -> usize {
+        self.layout.channels
+    }
+
+    fn place_rendered(
+        &mut self,
+        index: usize,
+        plan: &ChunkWindow,
+        channels: &[Vec<f32>],
+    ) -> Result<(), RenderError> {
+        FileJoiner::place_rendered(self, index, plan, channels)
     }
 }
 
@@ -280,7 +523,11 @@ fn join_err<T>(m: String) -> Result<T, RenderError> {
 mod tests {
     use super::*;
     use crate::testing::window_frames;
+    use std::fs;
+    use std::path::Path;
+    use strudeland_engine::wav;
     use strudeland_host::Layout;
+    use strudeland_project::RenderSet;
 
     fn plan(from_bar: u32, to_bar: u32, window_start_frame: u64) -> ChunkWindow {
         ChunkWindow {
@@ -650,5 +897,233 @@ mod tests {
             );
         }
         assert!(Joiner::for_plans(&window(0, 3), &plans, 2, 3, 0).is_ok());
+    }
+
+    const RATE: u32 = 48_000;
+
+    /// Chunk `k`'s channel `c` at buffer frame `i`: ordinary values with NaNs (one with a
+    /// payload), infinities, a negative zero and a subnormal among them.
+    fn sample(k: usize, c: usize, i: usize) -> f32 {
+        match (i + 3 * c + 5 * k) % 11 {
+            0 => f32::NAN,
+            1 => f32::from_bits(0x7fc0_1234),
+            2 => -0.0,
+            3 => f32::INFINITY,
+            4 => f32::NEG_INFINITY,
+            5 => f32::from_bits(1),
+            _ => (k * 100_000 + c * 10_000 + i) as f32 * 0.25 - 1000.0,
+        }
+    }
+
+    /// Three chunks of bars `[0, 1)`, `[1, 3)` and `[3, 4)` with `channels` channels: 5 content
+    /// frames and no lookback, more than two blocks behind a lookback head of 7, and 3 behind a
+    /// head of 2. Every buffer runs 4 frames past its content.
+    fn stem_chunks(channels: usize) -> (Vec<ChunkWindow>, Vec<Vec<Vec<f32>>>) {
+        let mut plans = vec![plan(0, 1, 0), plan(1, 3, 7), plan(3, 4, 2)];
+        for (p, content) in plans.iter_mut().zip([5, 2 * BLOCK_FRAMES as u64 + 123, 3]) {
+            p.content_frames = content;
+            p.frames = p.window_start_frame + content + 4;
+        }
+        let buffers = plans
+            .iter()
+            .enumerate()
+            .map(|(k, p)| {
+                (0..channels)
+                    .map(|c| (0..p.frames as usize).map(|i| sample(k, c, i)).collect())
+                    .collect()
+            })
+            .collect();
+        (plans, buffers)
+    }
+
+    fn music(plans: &[ChunkWindow]) -> u64 {
+        plans.iter().map(|p| p.content_frames).sum()
+    }
+
+    /// `pairs` pending stereo WAVs of `frames` frames in `set`: `mix.wav`, then the stems.
+    fn pending(
+        set: &RenderSet,
+        dir: &Path,
+        pairs: usize,
+        frames: u64,
+    ) -> Vec<(PathBuf, PendingFile)> {
+        let frames = frames as usize;
+        (0..pairs)
+            .map(|p| {
+                let name = if p == 0 {
+                    "mix.wav".to_owned()
+                } else {
+                    format!("stem-{p:03}.wav")
+                };
+                let header = wav::header_f32(2, frames, RATE).unwrap();
+                let data = u64::from(wav::data_size(2, frames).unwrap());
+                let file = set.create_pending(&name, &header, data).unwrap();
+                (dir.join(name), file)
+            })
+            .collect()
+    }
+
+    fn dir_names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn file_joiner_writes_the_joiners_window_in_any_order() {
+        let (plans, buffers) = stem_chunks(6);
+        assert!(plans[1].content_frames as usize > BLOCK_FRAMES);
+        let music = music(&plans);
+        let w = window(0, 4);
+        let tmp = tempfile::tempdir().unwrap();
+        let orders = [
+            ("forward", [0, 1, 2]),
+            ("reverse", [2, 1, 0]),
+            ("shuffled", [1, 2, 0]),
+        ];
+        for (name, order) in orders {
+            let mut joiner = Joiner::for_plans(&w, &plans, 6, music, 0).unwrap();
+            for i in order {
+                joiner.place_rendered(i, &plans[i], &buffers[i]).unwrap();
+            }
+            let joined = joiner.finish().unwrap();
+            // The lookback head is dropped: chunk 1 starts with its buffer's frame 7.
+            assert_eq!(joined[3][5].to_bits(), buffers[1][3][7].to_bits());
+
+            let dir = tmp.path().join(name);
+            let set = RenderSet::reserve(&dir).unwrap();
+            let files = pending(&set, &dir, 3, music);
+            let mut files = FileJoiner::new(&w, &plans, music, 0, files).unwrap();
+            assert_eq!(ChunkSink::channels(&files), 6);
+            for i in order {
+                files.place_rendered(i, &plans[i], &buffers[i]).unwrap();
+            }
+            let mut paths = Vec::new();
+            for (path, file) in files.finish().unwrap() {
+                file.publish().unwrap();
+                paths.push(path);
+            }
+            assert_eq!(
+                dir_names(&dir),
+                ["mix.wav", "stem-001.wav", "stem-002.wav"],
+                "{name}"
+            );
+            for (pair, path) in joined.chunks_exact(2).zip(&paths) {
+                let mut want = Vec::new();
+                wav::write_f32(&mut want, pair, RATE).unwrap();
+                assert!(
+                    fs::read(path).unwrap() == want,
+                    "{name}: {}",
+                    path.display()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn file_joiner_refuses_what_it_cannot_write() {
+        let (plans, buffers) = stem_chunks(2);
+        let music = music(&plans);
+        let w = window(0, 4);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("set");
+        let set = RenderSet::reserve(&dir).unwrap();
+        let err = |r: Result<FileJoiner, RenderError>| r.unwrap_err().to_string();
+
+        // A tail, a window that does not add up, no file.
+        assert_eq!(
+            err(FileJoiner::new(
+                &w,
+                &plans,
+                music,
+                3,
+                pending(&set, &dir, 1, music)
+            )),
+            "render failed: join: the plan has 3 tail frames, a stem render has none"
+        );
+        assert_eq!(
+            err(FileJoiner::new(
+                &w,
+                &plans,
+                music + 1,
+                0,
+                pending(&set, &dir, 1, music)
+            )),
+            format!(
+                "render failed: join: the chunks hold {music} frames, the window is {}",
+                music + 1
+            )
+        );
+        assert_eq!(
+            err(FileJoiner::new(&w, &plans, music, 0, vec![])),
+            "render failed: join: no files to write"
+        );
+
+        let files = pending(&set, &dir, 1, music);
+        let mut j = FileJoiner::new(&w, &plans, music, 0, files).unwrap();
+        let mut place = |i: usize, plan: &ChunkWindow, channels: &[Vec<f32>]| {
+            j.place_rendered(i, plan, channels)
+                .map_err(|e| e.to_string())
+        };
+        // Outside the window: no such chunk, a plan for other bars.
+        assert_eq!(
+            place(3, &plans[2], &buffers[2]).unwrap_err(),
+            "render failed: join: no chunk 3"
+        );
+        assert_eq!(
+            place(0, &plans[2], &buffers[2]).unwrap_err(),
+            "render failed: join: chunk 0 is bars [0, 1), its plan says [3, 4)"
+        );
+        // A wrong channel count, a short channel.
+        assert_eq!(
+            place(0, &plans[0], &buffers[0][..1]).unwrap_err(),
+            "render failed: join: chunk 0 has 1 channels, the plan says 2"
+        );
+        let mut short = buffers[1].clone();
+        short[1].truncate(10);
+        let needs = 7 + plans[1].content_frames;
+        assert_eq!(
+            place(1, &plans[1], &short).unwrap_err(),
+            format!(
+                "render failed: chunk 1: contentOf: channel 1 has 10 frames, needs {needs} (7 + {})",
+                plans[1].content_frames
+            )
+        );
+        // A chunk placed twice.
+        place(0, &plans[0], &buffers[0]).unwrap();
+        assert_eq!(
+            place(0, &plans[0], &buffers[0]).unwrap_err(),
+            "render failed: join: chunk 0 was already placed"
+        );
+        // A chunk never placed; the files go with the joiner.
+        place(2, &plans[2], &buffers[2]).unwrap();
+        assert_eq!(
+            j.finish().unwrap_err().to_string(),
+            "render failed: join: chunk 1 was not placed"
+        );
+        assert!(dir_names(&dir).is_empty());
+    }
+
+    #[test]
+    fn a_failed_write_names_its_file() {
+        let (plans, buffers) = stem_chunks(2);
+        let music = music(&plans);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("set");
+        let set = RenderSet::reserve(&dir).unwrap();
+        // Room for one frame only.
+        let header = wav::header_f32(2, music as usize, RATE).unwrap();
+        let file = set.create_pending("mix.wav", &header, 8).unwrap();
+        let files = vec![(dir.join("mix.wav"), file)];
+        let mut j = FileJoiner::new(&window(0, 4), &plans, music, 0, files).unwrap();
+        let e = j.place_rendered(1, &plans[1], &buffers[1]).unwrap_err();
+        assert!(
+            matches!(&e, RenderError::Io { path, .. } if path.ends_with("set/mix.wav")),
+            "{e:?}"
+        );
+        assert!(e.to_string().contains("mix.wav"), "{e}");
     }
 }
