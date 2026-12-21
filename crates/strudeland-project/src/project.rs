@@ -1,11 +1,10 @@
 //! The project folder: layout, `project.json`, songs and path-scoped file access.
 
-use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -62,24 +61,7 @@ pub struct Project {
 
 /// An exclusively created render directory that must stay in place through publication.
 #[derive(Debug)]
-pub struct RenderSet(Arc<SetDirectory>);
-
-/// The held set directory, shared with the set's pending files.
-#[derive(Debug)]
-struct SetDirectory {
-    dir: ScopedDirectory,
-    /// The names of the pending files that are still alive.
-    pending: Mutex<BTreeSet<String>>,
-}
-
-impl SetDirectory {
-    fn release(&self, name: &str) {
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(name);
-    }
-}
+pub struct RenderSet(Arc<ScopedDirectory>);
 
 /// A file of a render set that is written over time and published under its name at the end.
 ///
@@ -87,7 +69,7 @@ impl SetDirectory {
 /// file stays open between writes. Dropping it unpublished removes the temporary file.
 #[derive(Debug)]
 pub struct PendingFile {
-    set: Arc<SetDirectory>,
+    dir: Arc<ScopedDirectory>,
     name: String,
     temporary: String,
     header_len: u64,
@@ -108,10 +90,7 @@ impl RenderSet {
     pub fn reserve(path: &Path) -> Result<Self, ProjectError> {
         fs::create_dir(path).map_err(|e| ProjectError::io(path, e))?;
         match ScopedDirectory::open(path, "the reserved render directory changed") {
-            Ok(dir) => Ok(Self(Arc::new(SetDirectory {
-                dir,
-                pending: Mutex::new(BTreeSet::new()),
-            }))),
+            Ok(dir) => Ok(Self(Arc::new(dir))),
             Err(error) => {
                 let _ = fs::remove_dir(path);
                 Err(error)
@@ -120,25 +99,25 @@ impl RenderSet {
     }
 
     pub fn check_current(&self) -> Result<(), ProjectError> {
-        self.0.dir.check_current()
+        self.0.check_current()
     }
 
     /// Publishes a complete file and refuses an occupied name or a moved set directory.
     pub fn create_file(&self, name: &str, bytes: &[u8]) -> Result<(), ProjectError> {
-        self.0.dir.publish(name, bytes, false)
+        self.0.publish(name, bytes, false)
     }
 
     /// Creates a temporary file for `name` holding `header` and sized to `header` plus
     /// `data_len` bytes, for [`PendingFile::write_at`] to fill. Refuses a name that is not a
-    /// plain file name in the set, a name another live pending file of this set holds, and a
-    /// moved set directory.
+    /// plain file name in the set and a moved set directory. Two pending files of one name may
+    /// coexist: [`PendingFile::publish`] refuses the second.
     pub fn create_pending(
         &self,
         name: &str,
         header: &[u8],
         data_len: u64,
     ) -> Result<PendingFile, ProjectError> {
-        let dir = &self.0.dir;
+        let dir = &self.0;
         let path = dir.checked_member(name)?;
         let header_len = header.len() as u64;
         let len = header_len.checked_add(data_len).ok_or_else(|| {
@@ -148,31 +127,12 @@ impl RenderSet {
             )
         })?;
         dir.check_current()?;
-        let claimed = self
-            .0
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(name.to_owned());
-        if !claimed {
-            return Err(ProjectError::io(
-                &path,
-                io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    "a pending file with this name already exists",
-                ),
-            ));
-        }
-        let (mut file, temporary) = match dir.create_temporary() {
-            Ok(created) => created,
-            Err(e) => {
-                self.0.release(name);
-                return Err(ProjectError::io(&path, e));
-            }
-        };
-        // From here a failure drops `pending`, which removes the temporary file and the claim.
+        let (mut file, temporary) = dir
+            .create_temporary()
+            .map_err(|e| ProjectError::io(&path, e))?;
+        // From here a failure drops `pending`, which removes the temporary file.
         let pending = PendingFile {
-            set: Arc::clone(&self.0),
+            dir: Arc::clone(&self.0),
             name: name.to_owned(),
             temporary,
             header_len,
@@ -190,7 +150,7 @@ impl RenderSet {
     /// first: each holds the directory open, and on Windows an open handle keeps the directory
     /// from being removed.
     pub fn discard(self) {
-        let dir = &self.0.dir;
+        let dir = &self.0;
         if dir.check_identity().is_err() {
             return;
         }
@@ -202,11 +162,15 @@ impl RenderSet {
 }
 
 impl PendingFile {
+    /// The file's final path: the set directory joined with its name.
+    pub fn path(&self) -> PathBuf {
+        self.dir.path().join(&self.name)
+    }
+
     /// Writes all of `bytes` at `offset` in the data that follows the header. Refuses a write
     /// past the sized length, before touching the file, and a moved set directory.
     pub fn write_at(&self, offset: u64, bytes: &[u8]) -> Result<(), ProjectError> {
-        let dir = &self.set.dir;
-        let path = dir.path().join(&self.name);
+        let path = self.path();
         let fits = offset
             .checked_add(bytes.len() as u64)
             .is_some_and(|end| end <= self.data_len);
@@ -219,17 +183,18 @@ impl PendingFile {
                 ),
             ));
         }
-        dir.check_current()?;
-        dir.write_temporary(&self.temporary, self.header_len + offset, bytes)
+        self.dir.check_current()?;
+        self.dir
+            .write_temporary(&self.temporary, self.header_len + offset, bytes)
             .map_err(|e| ProjectError::io(&path, e))
     }
 
     /// Renames the temporary file to its name without replacing anything. An occupied name or
     /// a moved set directory is refused, and the temporary file is removed.
     pub fn publish(mut self) -> Result<(), ProjectError> {
-        let dir = &self.set.dir;
-        let path = dir.path().join(&self.name);
-        dir.place_temporary(&self.temporary, &self.name, false)
+        let path = self.path();
+        self.dir
+            .place_temporary(&self.temporary, &self.name, false)
             .map_err(|e| ProjectError::io(&path, e))?;
         self.published = true;
         Ok(())
@@ -239,9 +204,8 @@ impl PendingFile {
 impl Drop for PendingFile {
     fn drop(&mut self) {
         if !self.published {
-            self.set.dir.remove_temporary(&self.temporary);
+            self.dir.remove_temporary(&self.temporary);
         }
-        self.set.release(&self.name);
     }
 }
 
@@ -803,7 +767,7 @@ impl Project {
         };
         let reserved = check_dir(&dir, RENDERS_DIR, name).and_then(|()| {
             let set = RenderSet::reserve(path)?;
-            if set.0.dir.canonical_path() != path {
+            if set.0.canonical_path() != path {
                 set.discard();
                 return Err(ProjectError::PathOutsideProject(path.display().to_string()));
             }
@@ -2725,7 +2689,7 @@ mod tests {
         let set = project.render_set_path("song-stems").unwrap();
         let moved = set.with_file_name("moved");
         let reservation = project.create_render_set(&set).unwrap();
-        let result = reservation.0.dir.write_at("mix.wav", false, |file| {
+        let result = reservation.0.write_at("mix.wav", false, |file| {
             file.write_all(b"float data")?;
             let temporary = fs::read_dir(&set)?.next().unwrap()?.file_name();
             fs::rename(&set, &moved)?;
@@ -2808,22 +2772,21 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_name_is_held_until_its_file_is_dropped() {
+    fn a_second_pending_file_of_one_name_is_refused_at_publish() {
         let (_tmp, _project, path, set) = reserved_set();
         for name in ["../escape", "a/b.wav", ""] {
             let err = set.create_pending(name, b"", 0).unwrap_err();
             assert!(matches!(err, ProjectError::PathOutsideProject(_)), "{err}");
         }
-        let first = set.create_pending("bass.wav", b"", 1).unwrap();
-        let err = set.create_pending("bass.wav", b"", 1).unwrap_err();
-        assert!(err.to_string().contains("already exists"), "{err}");
-        assert_eq!(dir_names(&path).len(), 1);
-        drop(first);
-        set.create_pending("bass.wav", b"", 1)
-            .unwrap()
-            .publish()
-            .unwrap();
+        let first = set.create_pending("bass.wav", b"one", 0).unwrap();
+        let second = set.create_pending("bass.wav", b"two", 0).unwrap();
+        assert_eq!(first.path(), path.join("bass.wav"));
+        assert_eq!(dir_names(&path).len(), 2);
+        first.publish().unwrap();
+        let err = second.publish().unwrap_err();
+        assert!(matches!(err, ProjectError::Io { .. }), "{err}");
         assert_eq!(dir_names(&path), ["bass.wav"]);
+        assert_eq!(fs::read(path.join("bass.wav")).unwrap(), b"one");
     }
 
     #[test]

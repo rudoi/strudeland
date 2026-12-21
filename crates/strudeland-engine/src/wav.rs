@@ -28,6 +28,9 @@ pub enum WavError {
     Io(#[from] io::Error),
 }
 
+/// The bytes [`write_f32`] gathers before each write.
+pub const WRITE_BLOCK_BYTES: usize = 1 << 16;
+
 /// Bytes of the data chunk for `channels` x `frames` f32 samples, if it fits a RIFF file.
 pub fn data_size(channels: usize, frames: usize) -> Option<u32> {
     sample_data_size(channels, frames, 4)
@@ -115,7 +118,7 @@ pub fn write_f32<W: Write>(
         for c in channels {
             buf.extend_from_slice(&c[i].to_le_bytes());
         }
-        if buf.len() >= 1 << 16 {
+        if buf.len() >= WRITE_BLOCK_BYTES {
             w.write_all(&buf)?;
             buf.clear();
         }

@@ -582,13 +582,13 @@ mod tests {
         let header = wav::header_f32(2, n, 48_000).unwrap();
         let data = u64::from(wav::data_size(2, n).unwrap());
         let file = set.create_pending("mix.wav", &header, data).unwrap();
-        let path = dir.join("mix.wav");
+        let path = file.path();
         let window = PlannedWindow {
             from_bar: 0,
             to_bar: n as u32,
             layout: Layout::Linear,
         };
-        let files = vec![(path.clone(), file)];
+        let files = vec![file];
         let joiner = FileJoiner::new(&window, &plans(n), n as u64, 0, files).unwrap();
         (path, joiner)
     }
@@ -613,7 +613,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(rendered.load(Ordering::SeqCst), 6);
-        for (_, file) in files.finish().unwrap() {
+        for file in files.finish().unwrap() {
             file.publish().unwrap();
         }
         let mut want = Vec::new();

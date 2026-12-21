@@ -102,7 +102,7 @@ pub(crate) fn render_planned(
         .ok_or_else(|| RenderError::render("joined frame count overflows"))?;
     let (stem_plan, workers) = if let AudioMode::Stems(mode) = mode {
         let layout = StemLayout::for_jobs(&jobs, mode.grouping.into());
-        let (_, workers) = stems::validate_budget(
+        let workers = stems::validate_budget(
             mode.budget,
             layout.ids().len(),
             frames,
@@ -280,6 +280,16 @@ pub(crate) mod tests {
     use crate::{StemGrouping, bench, testing};
 
     const CPS: f64 = 0.5;
+
+    /// The names in `dir`, sorted.
+    pub(crate) fn dir_names(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
 
     /// The minimal engine job: `frames` frames, `seed` (the [`Ramp`]'s chunk marker) and one hap
     /// on each of `values`.
