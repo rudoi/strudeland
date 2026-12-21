@@ -45,12 +45,13 @@ pub(crate) struct PlanTiming {
 
 /// Steps 2 to 4 on a finished plan: decode the jobs and refuse unsupported material, render the
 /// opening (with `mode`'s stem layout) and any isolated body (without one) through `renderer`,
-/// join each pass and build the summary.
+/// join each pass and build the summary. A stem render caps its workers to the budget, reserves
+/// the set and joins the opening into the set's files instead of memory.
 pub(crate) fn render_planned(
     mut planned: PlannedRender,
     timing: PlanTiming,
     opts: &RenderOptions,
-    mode: AudioMode,
+    mode: AudioMode<'_>,
     renderer: &dyn ChunkRenderer,
     progress: &dyn Fn(Progress),
 ) -> Result<PipelineAudio, RenderError> {
@@ -95,35 +96,69 @@ pub(crate) fn render_planned(
     };
     let repeat_jobs = jobs.split_off(chunks.len());
     let chunks: Vec<ChunkWindow> = chunks.into_iter().map(|c| c.plan).collect();
-    let workers = render::workers_for(opts.jobs, chunks.len());
+    let requested_workers = render::workers_for(opts.jobs, chunks.len());
     let frames = music_frames
         .checked_add(tail_frames)
         .ok_or_else(|| RenderError::render("joined frame count overflows"))?;
-    let (stems, channels) = if let AudioMode::Stems(grouping) = mode {
-        let layout = StemLayout::for_jobs(&jobs, grouping.into());
-        let channels = stems::validate_budget(layout.ids().len(), frames, &chunks, workers)?;
-        (Some(layout), channels)
+    let (stem_plan, workers) = if let AudioMode::Stems(mode) = mode {
+        let layout = StemLayout::for_jobs(&jobs, mode.grouping.into());
+        let (_, workers) = stems::validate_budget(
+            mode.budget,
+            layout.ids().len(),
+            frames,
+            &chunks,
+            requested_workers,
+        )?;
+        (Some((layout, mode.target)), workers)
     } else {
-        (None, 2)
+        (None, requested_workers)
     };
 
     let render_started = Instant::now();
-    let Rendered {
-        channels: joined,
-        errors: mut engine_errors,
-        unsupported,
-    } = render_window(
-        join::Joiner::for_plans(&window, &chunks, channels, music_frames, tail_frames)?,
-        &chunks,
-        jobs,
-        workers,
-        |job| renderer.render(job, stems.as_ref()),
-        &|event| report_chunk(progress, event, 0, chunk_count),
-    )?;
-    debug_assert!(
-        unsupported.is_empty(),
-        "render_one fails on any chunk with unsupported signatures"
-    );
+    let report = |event| report_chunk(progress, event, 0, chunk_count);
+    let (joined, mut engine_errors, stem_output) = if let Some((layout, target)) = stem_plan {
+        // From here every failure drops `reserved`, which removes the set.
+        let mut reserved = target.reserve()?;
+        let errors = {
+            // Dropped on a failure before `reserved`, so the directory is empty when it goes.
+            let files = reserved.create_files(layout.ids().len(), frames, SAMPLE_RATE)?;
+            let mut joiner =
+                join::FileJoiner::new(&window, &chunks, music_frames, tail_frames, files)?;
+            let errors = render::render_chunks(
+                jobs,
+                &chunks,
+                workers,
+                |job| renderer.render(job, Some(&layout)),
+                &mut joiner,
+                &report,
+            )?;
+            reserved.hold(joiner.finish()?);
+            errors
+        };
+        let output = stems::StemOutput {
+            layout,
+            set: reserved,
+        };
+        (Vec::new(), errors, Some(output))
+    } else {
+        let Rendered {
+            channels,
+            errors,
+            unsupported,
+        } = render_window(
+            join::Joiner::for_plans(&window, &chunks, 2, music_frames, tail_frames)?,
+            &chunks,
+            jobs,
+            workers,
+            |job| renderer.render(job, None),
+            &report,
+        )?;
+        debug_assert!(
+            unsupported.is_empty(),
+            "render_one fails on any chunk with unsupported signatures"
+        );
+        (channels, errors, None)
+    };
     let (isolated_body, repeat_workers) = if let Some(repeat) =
         export.and_then(|export| export.repeat)
     {
@@ -155,7 +190,7 @@ pub(crate) fn render_planned(
     };
     let render_ms = ms_since(render_started);
 
-    let summary = Summary {
+    let mut summary = Summary {
         format: None,
         bytes: None,
         window,
@@ -174,6 +209,12 @@ pub(crate) fn render_planned(
         },
         warnings: render::warnings(&plan_errors, &engine_errors),
     };
+    if workers < requested_workers {
+        summary.warnings.push(format!(
+            "stem render: workers capped from {requested_workers} to {workers} to stay within \
+             the 512 MiB audio buffer budget"
+        ));
+    }
     Ok(PipelineAudio {
         audio: RenderedAudio {
             channels: joined,
@@ -191,7 +232,7 @@ pub(crate) fn render_planned(
             start_frame,
             isolated_body,
         }),
-        stems,
+        stems: stem_output,
     })
 }
 
@@ -222,8 +263,9 @@ fn render_window(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
+    use std::fs;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -234,6 +276,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::stems::{AUDIO_BUDGET_BYTES, StemMode, StemTarget, explicit_target};
     use crate::{StemGrouping, bench, testing};
 
     const CPS: f64 = 0.5;
@@ -260,7 +303,7 @@ mod tests {
 
     /// A chunk over bars `[from_bar, to_bar)` keeping `content` frames after a `head` of
     /// lookback, with `extra` frames (a tail) after them; its job carries `seed` and `values`.
-    fn chunk(
+    pub(crate) fn chunk(
         from_bar: u32,
         to_bar: u32,
         head: u64,
@@ -289,7 +332,7 @@ mod tests {
         }
     }
 
-    fn planned(
+    pub(crate) fn planned(
         window: (u32, u32),
         music_frames: u64,
         chunks: Vec<PlannedChunk>,
@@ -318,17 +361,22 @@ mod tests {
         marker as f32 + i as f32 * 1e-6
     }
 
-    fn ramp(marker: i32, range: std::ops::Range<usize>) -> Vec<f32> {
+    pub(crate) fn ramp(marker: i32, range: std::ops::Range<usize>) -> Vec<f32> {
         range.map(|i| at(marker, i)).collect()
     }
 
-    /// Returns each job's ramp on every channel and records the layout it was given.
+    /// Returns each job's ramp on every channel and records the layout it was given. With a
+    /// layout, channel `c` is the ramp plus `10 * c`, so every file of a set differs.
     #[derive(Default)]
-    struct Ramp {
-        calls: AtomicUsize,
+    pub(crate) struct Ramp {
+        pub(crate) calls: AtomicUsize,
         /// `(marker, stem count)` per call; `None` when no layout was passed.
-        seen: Mutex<Vec<(i32, Option<usize>)>>,
-        errors: Vec<EngineRenderError>,
+        pub(crate) seen: Mutex<Vec<(i32, Option<usize>)>>,
+        pub(crate) errors: Vec<EngineRenderError>,
+        /// The markers whose job fails.
+        pub(crate) fail: Vec<i32>,
+        /// `(marker, ms)`: how long the job of `marker` takes.
+        pub(crate) delays: Vec<(i32, u64)>,
     }
 
     impl ChunkRenderer for Ramp {
@@ -340,10 +388,27 @@ mod tests {
             self.calls.fetch_add(1, Ordering::SeqCst);
             let stem_count = stems.map(|layout| layout.ids().len());
             self.seen.lock().unwrap().push((job.seed, stem_count));
-            let channels = stem_count.map_or(2, |n| n * 2 + 2);
+            if let Some(&(_, ms)) = self.delays.iter().find(|(m, _)| *m == job.seed) {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+            if self.fail.contains(&job.seed) {
+                return Err(strudeland_engine::JobError::new(format!(
+                    "job {} failed",
+                    job.seed
+                )));
+            }
             let frames = job.frames as usize;
+            let channels = match stem_count {
+                None => vec![ramp(job.seed, 0..frames); 2],
+                Some(n) => (0..n * 2 + 2)
+                    .map(|c| {
+                        let lift = 10.0 * c as f32;
+                        (0..frames).map(|i| at(job.seed, i) + lift).collect()
+                    })
+                    .collect(),
+            };
             Ok(Rendered {
-                channels: vec![ramp(job.seed, 0..frames); channels],
+                channels,
                 errors: self.errors.clone(),
                 unsupported: Vec::new(),
             })
@@ -351,7 +416,7 @@ mod tests {
     }
 
     impl Ramp {
-        fn calls(&self) -> usize {
+        pub(crate) fn calls(&self) -> usize {
             self.calls.load(Ordering::SeqCst)
         }
     }
@@ -359,7 +424,7 @@ mod tests {
     fn run(
         plan: PlannedRender,
         jobs: usize,
-        mode: AudioMode,
+        mode: AudioMode<'_>,
         renderer: &Ramp,
     ) -> (Result<PipelineAudio, RenderError>, Vec<Progress>) {
         let events = RefCell::new(Vec::new());
@@ -616,52 +681,144 @@ mod tests {
         }
     }
 
-    #[test]
-    fn stems_pass_the_layout_and_respect_the_budget() {
+    fn stem_mode(target: &StemTarget, budget: u64) -> AudioMode<'_> {
+        AudioMode::Stems(StemMode {
+            grouping: StemGrouping::Orbit,
+            target,
+            budget,
+        })
+    }
+
+    /// `n` one-bar sine chunks of 1000 frames each, markers 1 to `n`.
+    pub(crate) fn sine_plan(n: u32) -> PlannedRender {
         let sine = [json!({ "s": "sine" })];
-        let plan = planned(
-            (0, 2),
-            2000,
-            vec![
-                chunk(0, 1, 0, 1000, 0, 1, &sine),
-                chunk(1, 2, 0, 1000, 0, 2, &sine),
-            ],
-            None,
-        );
+        let chunks = (0..n)
+            .map(|i| chunk(i, i + 1, 0, 1000, 0, i as i32 + 1, &sine))
+            .collect();
+        planned((0, n), u64::from(n) * 1000, chunks, None)
+    }
+
+    #[test]
+    fn stems_pass_the_layout_and_write_the_set() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = explicit_target(&tmp.path().join("set")).unwrap();
         let ramp_renderer = Ramp::default();
-        let mode = AudioMode::Stems(StemGrouping::Orbit);
-        let (result, _) = run(plan, 2, mode, &ramp_renderer);
+        let (result, _) = run(
+            sine_plan(2),
+            2,
+            stem_mode(&target, AUDIO_BUDGET_BYTES),
+            &ramp_renderer,
+        );
         let out = result.unwrap();
-        let layout = out.stems.unwrap();
-        assert_eq!(layout.ids().len(), 1);
+        let output = out.stems.unwrap();
+        assert_eq!(output.layout.ids().len(), 1);
         let seen = ramp_renderer.seen.lock().unwrap().clone();
         assert_eq!(seen.len(), 2);
         assert!(seen.iter().all(|(_, stems)| *stems == Some(1)), "{seen:?}");
-        assert_eq!(out.audio.channels.len(), 4);
+        // The window went to the set's two pending files, not to memory.
+        assert!(out.audio.channels.is_empty());
+        assert_eq!(out.audio.summary.frames, 2000);
+        assert_eq!(out.audio.summary.jobs, 2);
+        assert!(out.audio.summary.warnings.is_empty());
+        assert_eq!(fs::read_dir(target.path()).unwrap().count(), 2);
+        // Dropped unpublished, the set goes.
+        drop(output);
+        assert!(!target.path().exists());
+    }
 
-        for (frames, text) in [
+    #[test]
+    fn stem_budget_refusals_come_before_the_set_is_reserved() {
+        let sine = [json!({ "s": "sine" })];
+        for (music, content, text) in [
             (
                 1u64 << 29,
+                1000,
                 "encode failed: a stem WAV would exceed the RIFF size limit",
             ),
+            // One worker holds two 4-channel buffers of 2^25 frames: 1 GiB.
             (
-                1u64 << 26,
-                "render failed: stem audio exceeds the 512 MiB buffer limit; select a shorter \
-                 range or use fewer workers",
+                1u64 << 25,
+                1u64 << 25,
+                "render failed: one chunk of stem audio exceeds the 512 MiB buffer limit; use \
+                 fewer stem groups",
             ),
         ] {
             let plan = planned(
                 (0, 1),
-                frames,
-                vec![chunk(0, 1, 0, 1000, 0, 1, &sine)],
+                music,
+                vec![chunk(0, 1, 0, content, 0, 1, &sine)],
                 None,
             );
+            let tmp = tempfile::tempdir().unwrap();
+            let target = explicit_target(&tmp.path().join("set")).unwrap();
             let ramp_renderer = Ramp::default();
-            let mode = AudioMode::Stems(StemGrouping::Orbit);
+            let mode = stem_mode(&target, AUDIO_BUDGET_BYTES);
             let (result, _) = run(plan, 1, mode, &ramp_renderer);
             assert_eq!(render_err(result), text);
             assert_eq!(ramp_renderer.calls(), 0);
+            assert!(!target.path().exists(), "{text}");
         }
+    }
+
+    #[test]
+    fn stem_workers_are_capped_to_the_budget() {
+        // A 1000-frame chunk of 4 channels is 16 000 bytes, a worker's scratch 34 816 bytes and
+        // the interleave block 65 536: one worker needs 132 352 bytes, two 183 168.
+        let tmp = tempfile::tempdir().unwrap();
+        let target = explicit_target(&tmp.path().join("set")).unwrap();
+        let ramp_renderer = Ramp::default();
+        let (result, _) = run(sine_plan(4), 4, stem_mode(&target, 150_000), &ramp_renderer);
+        let out = result.unwrap();
+        assert_eq!(ramp_renderer.calls(), 4);
+        assert_eq!(out.audio.summary.jobs, 1);
+        assert_eq!(
+            out.audio.summary.warnings,
+            [
+                "stem render: workers capped from 4 to 1 to stay within the 512 MiB audio buffer \
+              budget"
+            ]
+        );
+        drop(out);
+
+        let (result, _) = run(
+            sine_plan(4),
+            4,
+            stem_mode(&target, 183_168),
+            &Ramp::default(),
+        );
+        let out = result.unwrap();
+        assert_eq!(out.audio.summary.jobs, 2);
+        assert_eq!(
+            out.audio.summary.warnings,
+            [
+                "stem render: workers capped from 4 to 2 to stay within the 512 MiB audio buffer \
+              budget"
+            ]
+        );
+        drop(out);
+
+        // Asked for no more than fits: no warning.
+        let (result, _) = run(
+            sine_plan(4),
+            2,
+            stem_mode(&target, 183_168),
+            &Ramp::default(),
+        );
+        let out = result.unwrap();
+        assert_eq!(out.audio.summary.jobs, 2);
+        assert!(out.audio.summary.warnings.is_empty());
+        drop(out);
+
+        // Not even one worker fits.
+        let ramp_renderer = Ramp::default();
+        let (result, _) = run(sine_plan(4), 4, stem_mode(&target, 132_351), &ramp_renderer);
+        assert_eq!(
+            render_err(result),
+            "render failed: one chunk of stem audio exceeds the 512 MiB buffer limit; use fewer \
+             stem groups"
+        );
+        assert_eq!(ramp_renderer.calls(), 0);
+        assert!(!target.path().exists());
     }
 
     #[test]

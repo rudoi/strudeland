@@ -41,8 +41,6 @@ pub mod testing;
 
 use std::time::Instant;
 
-use strudeland_engine::StemLayout;
-
 use pipeline_audio::{EngineChunks, PlanTiming, render_planned};
 
 pub use error::{ExitClass, RenderError, Unsupported};
@@ -84,22 +82,24 @@ struct LoopAudio {
     isolated_body: Option<Vec<Vec<f32>>>,
 }
 
-enum AudioMode {
+enum AudioMode<'a> {
     Standard,
     Preset(ExportPreset),
-    Stems(StemGrouping),
+    Stems(stems::StemMode<'a>),
 }
 
 struct PipelineAudio {
     audio: RenderedAudio,
     loop_audio: Option<LoopAudio>,
-    stems: Option<StemLayout>,
+    /// A stem render's layout and its reserved set, its files written; `audio.channels` is then
+    /// empty.
+    stems: Option<stems::StemOutput>,
 }
 
 fn render_audio_for(
     code: &str,
     opts: &RenderOptions,
-    mode: AudioMode,
+    mode: AudioMode<'_>,
     progress: &dyn Fn(Progress),
 ) -> Result<PipelineAudio, RenderError> {
     let started = Instant::now();

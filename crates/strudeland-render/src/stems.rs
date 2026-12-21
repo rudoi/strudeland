@@ -6,21 +6,22 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use strudeland_engine::{StemId, wav};
-use strudeland_host::{ChunkWindow, PlannedWindow};
-use strudeland_project::{Project, RenderSet, render_filename};
+use strudeland_engine::{StemId, StemLayout, wav};
+use strudeland_host::{ChunkWindow, PlannedRender, PlannedWindow};
+use strudeland_project::{PendingFile, Project, RenderSet, render_filename};
 
+use crate::join::INTERLEAVE_BLOCK_BYTES;
 use crate::output::{io_error, render_suffix};
+use crate::pipeline_audio::{ChunkRenderer, EngineChunks, PlanTiming, render_planned};
 use crate::{
     AudioMode, Format, LengthRequest, PipelineAudio, Progress, RenderError, RenderOptions, Summary,
-    ms_since, render_audio_for,
+    ms_since, plan, render,
 };
 
 const MAX_STEMS: usize = 128;
-const AUDIO_BUDGET_BYTES: u64 = 512 << 20;
+pub(crate) const AUDIO_BUDGET_BYTES: u64 = 512 << 20;
 const MANIFEST_NAME: &str = "stems.json";
 const MIX_NAME: &str = "mix.wav";
-const STEREO_WAV_HEADER_BYTES: usize = 44;
 
 /// How the musical outputs of a stem export are grouped.
 #[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,20 +106,131 @@ impl StemTarget {
         )
     }
 
-    fn reserve(&self) -> Result<RenderSet, RenderError> {
-        let set = match &self.destination {
-            Destination::Project(project) => project.create_render_set(&self.path),
+    /// Creates the set directory, and the project's `renders/` folder when it is missing. The
+    /// returned guard removes both again if it is dropped before publishing starts, including
+    /// when a check here fails after the directory was created.
+    pub(crate) fn reserve(&self) -> Result<ReservedSet, RenderError> {
+        let (set, created_renders) = match &self.destination {
+            Destination::Project(project) => project.reserve_render_set(&self.path),
             Destination::Explicit | Destination::ChosenFolder => {
                 self.check_parent()?;
-                RenderSet::reserve(&self.path)
+                RenderSet::reserve(&self.path).map(|set| (set, false))
             }
         }
         .map_err(|e| io_error(&self.path, e))?;
+        let reserved = ReservedSet {
+            path: self.path.clone(),
+            set: Some(set),
+            files: Vec::new(),
+            created_renders: match &self.destination {
+                Destination::Project(project) if created_renders => Some(project.clone()),
+                _ => None,
+            },
+        };
         if matches!(self.destination, Destination::ChosenFolder) {
+            // A failure drops `reserved`, which removes the directory again.
             check_directory(&self.path, true)?;
         }
-        Ok(set)
+        Ok(reserved)
     }
+}
+
+/// What a stem render asks of the pipeline: the grouping, the set to write and the audio buffer
+/// budget, in bytes, that the chunks in flight must fit.
+pub(crate) struct StemMode<'a> {
+    pub grouping: StemGrouping,
+    pub target: &'a StemTarget,
+    pub budget: u64,
+}
+
+/// A stem render's output before publishing: the layout and the reserved set.
+#[derive(Debug)]
+pub(crate) struct StemOutput {
+    pub layout: StemLayout,
+    pub set: ReservedSet,
+}
+
+/// A reserved stem set and its written, unpublished files, until publishing starts. Dropped
+/// before then, it discards the set: it drops the pending files (which removes their temporary
+/// files), removes the empty set directory and, when this render created it, the project's empty
+/// `renders/` folder.
+#[derive(Debug)]
+pub(crate) struct ReservedSet {
+    path: PathBuf,
+    /// `None` once publishing started.
+    set: Option<RenderSet>,
+    files: Vec<(PathBuf, PendingFile)>,
+    /// The project whose `renders/` folder this render created.
+    created_renders: Option<Project>,
+}
+
+impl ReservedSet {
+    /// Creates the set's pending files, `mix.wav` and then one `stem-NNN.wav` per stem, each a
+    /// stereo float WAV header sized for `frames` frames, with the path their errors name.
+    pub(crate) fn create_files(
+        &self,
+        stems: usize,
+        frames: u64,
+        sample_rate: u32,
+    ) -> Result<Vec<(PathBuf, PendingFile)>, RenderError> {
+        let set = self
+            .set
+            .as_ref()
+            .ok_or_else(|| RenderError::render("the stem set is already publishing"))?;
+        let data_len = u64::from(stereo_data_size(frames)?);
+        let header = usize::try_from(frames)
+            .ok()
+            .and_then(|frames| wav::header_f32(2, frames, sample_rate).ok())
+            .ok_or_else(|| RenderError::Encode("a stem WAV header cannot be written".into()))?;
+        file_names(stems)
+            .map(|name| {
+                let path = self.path.join(&name);
+                match set.create_pending(&name, &header, data_len) {
+                    Ok(file) => Ok((path, file)),
+                    Err(e) => Err(io_error(&path, e)),
+                }
+            })
+            .collect()
+    }
+
+    /// Keeps the written files until publishing.
+    pub(crate) fn hold(&mut self, files: Vec<(PathBuf, PendingFile)>) {
+        self.files = files;
+    }
+
+    /// Disarms the guard: from here a failure keeps what was published.
+    fn publishing(mut self) -> Result<(RenderSet, Vec<(PathBuf, PendingFile)>), RenderError> {
+        self.created_renders = None;
+        let files = std::mem::take(&mut self.files);
+        let set = self
+            .set
+            .take()
+            .ok_or_else(|| RenderError::render("the stem set is already publishing"))?;
+        Ok((set, files))
+    }
+}
+
+impl Drop for ReservedSet {
+    fn drop(&mut self) {
+        // The pending files hold the directory open: drop them before removing it.
+        self.files.clear();
+        if let Some(set) = self.set.take() {
+            set.discard();
+            if let Some(project) = self.created_renders.take() {
+                project.remove_empty_renders();
+            }
+        }
+    }
+}
+
+/// The set's WAV names in publication order: the mix, then each stem.
+fn file_names(stems: usize) -> impl Iterator<Item = String> {
+    std::iter::once(MIX_NAME.to_owned()).chain((1..=stems).map(stem_file_name))
+}
+
+/// The file of the stem at one-based `number`.
+fn stem_file_name(number: usize) -> String {
+    format!("stem-{number:03}.wav")
 }
 
 /// An explicit set directory (`--out`), which must name a directory.
@@ -224,44 +336,54 @@ fn stereo_data_size(frames: u64) -> Result<u32, RenderError> {
         .ok_or_else(|| RenderError::Encode("a stem WAV would exceed the RIFF size limit".into()))
 }
 
-/// Conservative peak for joined PCM, channel buffers in flight and the single WAV being encoded.
+/// Checks a stem render of `stem_count` stems over `frames` frames against `budget` bytes of
+/// audio buffers and returns its channel count and the worker count to use. The buffers are the
+/// chunks in flight (one per worker and the one the calling thread is writing, each as large as
+/// the largest chunk), each worker's scratch and one interleave block; the window itself goes to
+/// the files. `workers` is lowered to the largest count that fits, never below one. Refuses more
+/// than [`MAX_STEMS`] stems, a window whose WAV would pass the RIFF size limit, and a chunk that
+/// does not fit with one worker.
 pub(crate) fn validate_budget(
+    budget: u64,
     stem_count: usize,
     frames: u64,
     chunks: &[ChunkWindow],
     workers: usize,
-) -> Result<usize, RenderError> {
+) -> Result<(usize, usize), RenderError> {
     if stem_count > MAX_STEMS {
         return Err(RenderError::Render(format!(
             "the set has {stem_count} stems, above the limit of {MAX_STEMS}"
         )));
     }
     let channels = 2 * (1 + stem_count);
-    let err = || {
+    stereo_data_size(frames)?;
+    let refuse = || {
         RenderError::Render(
-        "stem audio exceeds the 512 MiB buffer limit; select a shorter range or use fewer workers".into(),
-    )
+            "one chunk of stem audio exceeds the 512 MiB buffer limit; use fewer stem groups"
+                .into(),
+        )
     };
-    let wav_size = stereo_data_size(frames)?;
     let chunk_frames = chunks.iter().map(|chunk| chunk.frames).max().unwrap_or(0);
-    let in_flight = chunk_frames
-        .checked_mul(workers as u64 + 1)
-        .ok_or_else(err)?;
-    let pcm = frames
-        .checked_add(in_flight)
-        .and_then(|f| f.checked_mul(channels as u64 * 4))
-        .ok_or_else(err)?;
-    // Include per-worker planar sums and the fixed stereo accumulator for shared FX.
-    let scratch =
-        workers as u64 * (channels as u64 * strudeland_engine::QUANTUM as u64 * 4 + (32 << 10));
-    let extra = scratch + u64::from(wav_size) + (1 << 16);
-    if pcm
-        .checked_add(extra)
-        .is_none_or(|bytes| bytes > AUDIO_BUDGET_BYTES)
-    {
-        return Err(err());
+    let chunk_bytes = chunk_frames
+        .checked_mul(channels as u64 * 4)
+        .ok_or_else(refuse)?;
+    // Per-worker planar sums and the fixed stereo accumulator for shared FX.
+    let scratch = channels as u64 * strudeland_engine::QUANTUM as u64 * 4 + (32 << 10);
+    let per_worker = chunk_bytes.checked_add(scratch).ok_or_else(refuse)?;
+    // The buffer the calling thread is writing, interleaved one block at a time.
+    let shared = chunk_bytes
+        .checked_add(INTERLEAVE_BLOCK_BYTES as u64)
+        .ok_or_else(refuse)?;
+    let fits = budget
+        .checked_sub(shared)
+        .map_or(0, |room| room / per_worker);
+    if fits == 0 {
+        return Err(refuse());
     }
-    Ok(channels)
+    let workers = workers
+        .max(1)
+        .min(usize::try_from(fits).unwrap_or(usize::MAX));
+    Ok((channels, workers))
 }
 
 #[derive(Serialize)]
@@ -316,9 +438,48 @@ pub(crate) fn render_stems(
 ) -> Result<StemExport, RenderError> {
     let started = Instant::now();
     target.check_available()?;
-    let PipelineAudio { audio, stems, .. } =
-        render_audio_for(code, opts, AudioMode::Stems(grouping), progress)?;
-    let layout = stems.ok_or_else(|| RenderError::Render("missing stem layout".into()))?;
+    render::validate_jobs(opts.jobs)?;
+    let (planned, plan_ms) = plan::plan(code, opts, None)?;
+    let mode = StemMode {
+        grouping,
+        target,
+        budget: AUDIO_BUDGET_BYTES,
+    };
+    render_planned_stems(
+        planned,
+        PlanTiming { started, plan_ms },
+        opts,
+        mode,
+        &EngineChunks,
+        progress,
+    )
+}
+
+/// [`render_stems`] after planning: renders the set's files through `renderer` as the chunks
+/// finish, then publishes them in order, `mix.wav`, each stem and `stems.json`. A failure before
+/// the first file is published removes the set; after that the published files stay.
+pub(crate) fn render_planned_stems(
+    planned: PlannedRender,
+    timing: PlanTiming,
+    opts: &RenderOptions,
+    mode: StemMode<'_>,
+    renderer: &dyn ChunkRenderer,
+    progress: &dyn Fn(Progress),
+) -> Result<StemExport, RenderError> {
+    let started = timing.started;
+    let (grouping, target) = (mode.grouping, mode.target);
+    let PipelineAudio { audio, stems, .. } = render_planned(
+        planned,
+        timing,
+        opts,
+        AudioMode::Stems(mode),
+        renderer,
+        progress,
+    )?;
+    let StemOutput {
+        layout,
+        set: reserved,
+    } = stems.ok_or_else(|| RenderError::Render("missing stem layout".into()))?;
     let mut summary = audio.summary;
     let manifest = Manifest {
         version: 1,
@@ -332,7 +493,7 @@ pub(crate) fn render_stems(
             .iter()
             .enumerate()
             .map(|(index, id)| ManifestStem {
-                file: format!("stem-{:03}.wav", index + 1),
+                file: stem_file_name(index + 1),
                 group: id.into(),
             })
             .collect(),
@@ -340,39 +501,38 @@ pub(crate) fn render_stems(
     let mut manifest_bytes = serde_json::to_vec_pretty(&manifest)
         .map_err(|e| RenderError::Encode(format!("stem manifest: {e}")))?;
     manifest_bytes.push(b'\n');
-    let capacity = stereo_data_size(summary.frames)?;
-    let mut bytes = Vec::with_capacity(capacity as usize + STEREO_WAV_HEADER_BYTES);
+    let wav_bytes = usize::try_from(summary.frames)
+        .ok()
+        .and_then(|frames| wav::file_size_f32(2, frames).ok())
+        .ok_or_else(|| RenderError::Encode("a stem WAV would exceed the RIFF size limit".into()))?;
+    let bytes_written = (manifest.stems.len() as u64 + 1)
+        .checked_mul(wav_bytes)
+        .and_then(|bytes| bytes.checked_add(manifest_bytes.len() as u64))
+        .ok_or_else(|| RenderError::Encode("the stem set size overflows".into()))?;
 
-    let set = target.reserve()?;
-    let mut files = Vec::with_capacity(manifest.stems.len() + 2);
-    let mut written = |name, bytes: &[u8]| -> Result<(), RenderError> {
-        let path = target.path().join(name);
-        set.create_file(name, bytes)
-            .map_err(|e| io_error(&path, e))?;
+    let (set, pending) = reserved.publishing()?;
+    let mut files = Vec::with_capacity(pending.len() + 1);
+    let mut written = |path: PathBuf| {
         let path = std::path::absolute(&path).unwrap_or(path);
         progress(Progress::Written { path: path.clone() });
         files.push(path);
-        Ok(())
     };
-    let mut bytes_written = manifest_bytes.len() as u64;
-    let mut encode_ms = 0.0;
-    let names = std::iter::once(MIX_NAME).chain(manifest.stems.iter().map(|s| s.file.as_str()));
-    for (name, channels) in names.zip(audio.channels.chunks_exact(2)) {
-        let encoding = Instant::now();
-        bytes.clear();
-        wav::write_f32(&mut bytes, channels, summary.sample_rate)
-            .map_err(|e| RenderError::Encode(format!("{name}: {e}")))?;
-        encode_ms += ms_since(encoding);
-        bytes_written += bytes.len() as u64;
-        written(name, &bytes)?;
+    for (path, file) in pending {
+        // Checked first so a moved set directory is reported at the directory.
+        set.check_current()
+            .map_err(|e| io_error(target.path(), e))?;
+        file.publish().map_err(|e| io_error(&path, e))?;
+        written(path);
     }
     progress(Progress::Encoded { pass: 1 });
-    written(MANIFEST_NAME, &manifest_bytes)?;
+    let path = target.path().join(MANIFEST_NAME);
+    set.create_file(MANIFEST_NAME, &manifest_bytes)
+        .map_err(|e| io_error(&path, e))?;
+    written(path);
     set.check_current()
         .map_err(|e| io_error(target.path(), e))?;
     summary.format = Some(Format::Wav);
     summary.bytes = Some(bytes_written);
-    summary.timings.encode_ms = encode_ms;
     summary.timings.total_ms = ms_since(started);
     let directory = std::path::absolute(target.path()).unwrap_or_else(|_| target.path().to_owned());
     Ok(StemExport {
@@ -384,22 +544,287 @@ pub(crate) fn render_stems(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
+    use strudeland_engine::EngineJob;
+    use strudeland_host::SAMPLE_RATE;
+
     use super::*;
+    use crate::bench;
+    use crate::join::Joiner;
+    use crate::pipeline_audio::tests::{Ramp, chunk, sine_plan};
+
+    fn chunk_of(frames: u64) -> ChunkWindow {
+        chunk(0, 1, 0, frames, 0, 1, &[]).plan
+    }
 
     #[test]
-    fn budget_refuses_too_many_groups_large_audio_and_oversized_riff() {
-        assert_eq!(validate_budget(7, 44_100, &[], 2).unwrap(), 16);
+    fn budget_counts_the_chunks_in_flight_and_caps_the_workers() {
+        let budget = AUDIO_BUDGET_BYTES;
+        // No chunk term: the window's length alone is never refused.
+        assert_eq!(validate_budget(budget, 7, 44_100, &[], 2).unwrap(), (16, 2));
+        assert_eq!(
+            validate_budget(budget, 128, 1 << 20, &[], 4).unwrap(),
+            (258, 4)
+        );
+        // 18 stems are 38 channels; a 1M-frame chunk is 152 MB: two workers hold three
+        // buffers, three would hold four.
+        let chunks = [chunk_of(1000), chunk_of(1_000_000), chunk_of(10)];
+        assert_eq!(
+            validate_budget(budget, 18, 1 << 24, &chunks, 4).unwrap(),
+            (38, 2)
+        );
+        assert_eq!(
+            validate_budget(budget, 18, 1 << 24, &chunks, 1).unwrap(),
+            (38, 1)
+        );
+        // 2M frames: one worker's two buffers are 608 MB.
+        let e = validate_budget(budget, 18, 1 << 24, &[chunk_of(2_000_000)], 1).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "render failed: one chunk of stem audio exceeds the 512 MiB buffer limit; use fewer \
+             stem groups"
+        );
+        let mut huge = chunk_of(1);
+        huge.frames = u64::MAX;
+        assert!(validate_budget(budget, 1, 1000, &[huge], 1).is_err());
+        assert_eq!(
+            validate_budget(budget, 129, 0, &[], 1)
+                .unwrap_err()
+                .to_string(),
+            "render failed: the set has 129 stems, above the limit of 128"
+        );
         assert!(matches!(
-            validate_budget(129, 0, &[], 1),
-            Err(RenderError::Render(_))
-        ));
-        assert!(matches!(
-            validate_budget(128, 1 << 20, &[], 4),
-            Err(RenderError::Render(_))
-        ));
-        assert!(matches!(
-            validate_budget(1, 1 << 29, &[], 1),
+            validate_budget(budget, 1, 1 << 29, &[], 1),
             Err(RenderError::Encode(_))
         ));
+    }
+
+    fn mode(target: &StemTarget) -> StemMode<'_> {
+        StemMode {
+            grouping: StemGrouping::Orbit,
+            target,
+            budget: AUDIO_BUDGET_BYTES,
+        }
+    }
+
+    fn render_set(
+        plan: PlannedRender,
+        workers: usize,
+        target: &StemTarget,
+        renderer: &Ramp,
+    ) -> (Result<StemExport, RenderError>, Vec<Progress>) {
+        let events = RefCell::new(Vec::new());
+        let result = render_planned_stems(
+            plan,
+            PlanTiming {
+                started: Instant::now(),
+                plan_ms: 0.0,
+            },
+            &bench::render_options(2, workers),
+            mode(target),
+            renderer,
+            &|event| events.borrow_mut().push(event),
+        );
+        (result, events.into_inner())
+    }
+
+    /// The files the in-memory path writes for `plan`'s chunks rendered by [`Ramp`]: the whole
+    /// window joined, then each stereo pair through `wav::write_f32`.
+    fn joined_files(plan: &PlannedRender) -> Vec<Vec<u8>> {
+        let jobs: Vec<EngineJob> = plan
+            .chunks
+            .iter()
+            .map(|c| EngineJob::from_json(&c.json).unwrap())
+            .collect();
+        let layout = StemLayout::for_jobs(&jobs, StemGrouping::Orbit.into());
+        let plans: Vec<ChunkWindow> = plan.chunks.iter().map(|c| c.plan.clone()).collect();
+        let channels = 2 * (1 + layout.ids().len());
+        let mut joiner =
+            Joiner::for_plans(&plan.window, &plans, channels, plan.music_frames, 0).unwrap();
+        let ramp = Ramp::default();
+        for (index, (job, window)) in jobs.iter().zip(&plans).enumerate() {
+            let rendered = ramp.render(job, Some(&layout)).unwrap();
+            joiner
+                .place_rendered(index, window, &rendered.channels)
+                .unwrap();
+        }
+        joiner
+            .finish()
+            .unwrap()
+            .chunks(2)
+            .map(|pair| {
+                let mut bytes = Vec::new();
+                wav::write_f32(&mut bytes, pair, SAMPLE_RATE).unwrap();
+                bytes
+            })
+            .collect()
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_streamed_set_has_the_bytes_of_the_joined_window() {
+        let expected = joined_files(&sine_plan(3));
+        assert_eq!(expected.len(), 2);
+        // In chunk order, with later chunks finishing first, and on one worker.
+        for (workers, delays) in [
+            (3, vec![]),
+            (3, vec![(1, 40), (2, 20)]),
+            (2, vec![(1, 30)]),
+            (1, vec![]),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let target = explicit_target(&tmp.path().join("set")).unwrap();
+            let ramp = Ramp {
+                delays,
+                ..Ramp::default()
+            };
+            let (result, events) = render_set(sine_plan(3), workers, &target, &ramp);
+            let export = result.unwrap();
+            let dir = std::path::absolute(target.path()).unwrap();
+            assert_eq!(export.directory, dir);
+            let files = [
+                dir.join("mix.wav"),
+                dir.join("stem-001.wav"),
+                dir.join("stems.json"),
+            ];
+            assert_eq!(export.files, files);
+            assert_eq!(names(&dir), ["mix.wav", "stem-001.wav", "stems.json"]);
+            assert!(fs::read(&files[0]).unwrap() == expected[0]);
+            assert!(fs::read(&files[1]).unwrap() == expected[1]);
+            assert_ne!(expected[0], expected[1]);
+
+            let manifest = fs::read(&files[2]).unwrap();
+            assert_eq!(manifest.last(), Some(&b'\n'));
+            let manifest: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+            assert_eq!(manifest["version"], 1);
+            assert_eq!(manifest["grouping"], "orbit");
+            assert_eq!(manifest["mix"], "mix.wav");
+            assert_eq!(manifest["frames"], 3000);
+            assert_eq!(manifest["sampleRate"], SAMPLE_RATE);
+            assert_eq!(manifest["window"]["toBar"], 3);
+            assert_eq!(manifest["stems"][0]["file"], "stem-001.wav");
+            assert_eq!(manifest["stems"][0]["kind"], "orbit");
+
+            let sizes: u64 = files.iter().map(|f| fs::metadata(f).unwrap().len()).sum();
+            let summary = &export.summary;
+            assert_eq!(summary.bytes, Some(sizes));
+            assert_eq!(summary.format, Some(Format::Wav));
+            assert_eq!(summary.frames, 3000);
+            assert_eq!(summary.jobs, workers);
+            assert_eq!(summary.timings.encode_ms, 0.0);
+
+            // Chunks in completion order, then the files in publication order.
+            let tail: Vec<_> = events
+                .iter()
+                .filter(|e| !matches!(e, Progress::ChunkRendered { .. } | Progress::Planned { .. }))
+                .cloned()
+                .collect();
+            assert_eq!(
+                tail,
+                [
+                    Progress::Written {
+                        path: files[0].clone()
+                    },
+                    Progress::Written {
+                        path: files[1].clone()
+                    },
+                    Progress::Encoded { pass: 1 },
+                    Progress::Written {
+                        path: files[2].clone()
+                    },
+                ]
+            );
+            let rendered = events
+                .iter()
+                .filter(|e| matches!(e, Progress::ChunkRendered { .. }))
+                .count();
+            assert_eq!(rendered, 3);
+        }
+    }
+
+    #[test]
+    fn a_failed_render_leaves_no_set_and_no_renders_folder_it_created() {
+        let failing = || Ramp {
+            fail: vec![2],
+            ..Ramp::default()
+        };
+        // An explicit directory, the first chunk written: nothing is left beside it.
+        let tmp = tempfile::tempdir().unwrap();
+        let target = explicit_target(&tmp.path().join("set")).unwrap();
+        let (result, events) = render_set(sine_plan(3), 1, &target, &failing());
+        assert!(events.contains(&Progress::ChunkRendered { index: 0, of: 3 }));
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "render failed: chunk 1: job 2 failed"
+        );
+        assert!(!events.iter().any(|e| matches!(e, Progress::Written { .. })));
+        assert!(names(tmp.path()).is_empty());
+
+        // A project without `renders/`: the render created it, and removes it.
+        let project = Project::create(&tmp.path().join("p"), "t").unwrap();
+        let renders = project.root().join("renders");
+        fs::remove_dir(&renders).unwrap();
+        let length = LengthRequest::Length { bars: 3 };
+        let target = project_target(&project, "song", &length).unwrap();
+        assert!(target.path().starts_with(&renders));
+        let (result, _) = render_set(sine_plan(3), 2, &target, &failing());
+        assert!(result.is_err());
+        assert!(!renders.exists());
+
+        // A project with `renders/`: it stays, empty.
+        fs::create_dir(&renders).unwrap();
+        let (result, _) = render_set(sine_plan(3), 2, &target, &failing());
+        assert!(result.is_err());
+        assert!(names(&renders).is_empty());
+
+        // The same project renders once the failure is gone.
+        let (result, _) = render_set(sine_plan(3), 2, &target, &Ramp::default());
+        assert_eq!(result.unwrap().files.len(), 3);
+        assert_eq!(
+            names(target.path()),
+            ["mix.wav", "stem-001.wav", "stems.json"]
+        );
+    }
+
+    #[test]
+    fn a_failed_render_keeps_another_set_in_a_renders_folder_it_created() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = Project::create(&tmp.path().join("p"), "t").unwrap();
+        let renders = project.root().join("renders");
+        fs::remove_dir(&renders).unwrap();
+        let target = project_target(&project, "song", &LengthRequest::Length { bars: 3 }).unwrap();
+        let ramp = Ramp {
+            fail: vec![3],
+            ..Ramp::default()
+        };
+        let other = renders.join("other.wav");
+        // Another render's file, written while this one runs, keeps the folder.
+        let wrote = std::cell::Cell::new(false);
+        let result = render_planned_stems(
+            sine_plan(3),
+            PlanTiming {
+                started: Instant::now(),
+                plan_ms: 0.0,
+            },
+            &bench::render_options(2, 1),
+            mode(&target),
+            &ramp,
+            &|event| {
+                if matches!(event, Progress::ChunkRendered { .. }) && !wrote.replace(true) {
+                    fs::write(&other, b"other").unwrap();
+                }
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(names(&renders), ["other.wav"]);
     }
 }
