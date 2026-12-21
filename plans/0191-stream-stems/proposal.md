@@ -181,8 +181,8 @@ Out:
 - A render that is killed, or interrupted with Ctrl-C, now leaves the reserved directory and its
   large `.strudeland.tmp-<pid>-<n>` files, where today it leaves nothing, and a retry to the same
   path fails with "already exists". The CLI has no signal handling and the release profile aborts
-  on panic, which skips `Drop`. The skill text says to delete the directory and retry. A cleanup
-  on SIGINT is a follow-up.
+  on panic, which skips `Drop`. The skill text says to delete the directory and retry. Cleaning up
+  after an interrupted render is task #192.
 - Disk writes now happen during the render. The temporary files are sized up front, which on APFS
   is sparse, so a full disk shows at write time and fails the render, which is then discarded.
 - The set directory exists while the render runs. A second export to the same directory fails at
