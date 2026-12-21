@@ -798,6 +798,8 @@ mod tests {
         );
     }
 
+    // Windows refuses to rename a directory the set holds open.
+    #[cfg(unix)]
     #[test]
     fn a_failure_on_the_first_publish_removes_the_set_it_reserved() {
         let tmp = tempfile::tempdir().unwrap();
