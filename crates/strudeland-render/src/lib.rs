@@ -7,7 +7,8 @@
 //! 3. **Render**: the chunk jobs render in parallel on a scoped worker pool, one engine per
 //!    worker ([`strudeland_engine::render`]).
 //! 4. **Join**: each chunk's lookback head and overlap tail are dropped and the contents are
-//!    copied sample-exactly into the window as the chunks finish ([`join`]).
+//!    copied sample-exactly into the window, or into a stem set's files, as the chunks finish
+//!    ([`join`]).
 //! 5. **Finish**: level, encode, verify and correct each file cut ([`finish`], [`render_export`]).
 //!
 //! Nothing here may panic on data from the song, the plan or a file: the release profile is

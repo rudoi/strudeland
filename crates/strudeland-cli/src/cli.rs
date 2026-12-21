@@ -195,7 +195,8 @@ pub struct RenderArgs {
         value_parser = clap::value_parser!(i32).range(-1..=510)
     )]
     pub quality: Option<i32>,
-    /// Worker threads (1-64; default min(cores, 4)).
+    /// Worker threads (1-64; default min(cores, 4)). A stem render may use fewer to fit its
+    /// memory budget.
     #[arg(long, value_name = "N", value_parser = parse_jobs)]
     pub jobs: Option<usize>,
     /// Seconds to wait for planning the song (default 120).
