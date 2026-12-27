@@ -8,3 +8,4 @@ declare module 'superdough/helpers.mjs';
 declare module 'superdough/worklets.mjs';
 declare module 'superdough/logger.mjs';
 declare module 'superdough/synth.mjs';
+declare module 'superdough/util.mjs';

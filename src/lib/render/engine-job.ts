@@ -11,6 +11,7 @@ import type { HapMutation, RenderRequest } from './contract';
 import {
   bucketByBar,
   channelPlan,
+  chunkHapTiming,
   eventSources,
   matchesMutation,
   orbitCreationOrder,
@@ -20,8 +21,9 @@ import {
   type Selected,
   type WindowPlan,
 } from './plan';
-import { hapTiming, type RenderTiming } from './timing';
+import type { RenderTiming } from './timing';
 import { eventsFromValues, type RenderEvent } from './schedule';
+import { recordingOf, type DeclaredRecordings, type RecordingBank } from '../strudel/recordings';
 
 export const ENGINE_JOB_SCHEMA = 2;
 /** Largest `frames` the engine accepts (2^31). */
@@ -94,6 +96,10 @@ export interface EngineJob {
   pauses: EnginePause[];
   /** Interned control maps, `_` keys removed. */
   values: Record<string, EngineValue>[];
+  /** The recordings the haps play: the sound's name (lower case, any `bank` in front) to stems
+   *  in `recordings/`, as a list or by note name. Names are sorted; the notes keep the song's
+   *  order, which decides between two that are equally close. Absent when no hap plays one. */
+  samples?: Record<string, RecordingBank>;
   provenance?: Provenance;
 }
 
@@ -309,12 +315,13 @@ export function planEngineJob(
   cps: number,
   seed: number,
   timing?: RenderTiming,
+  recordings?: DeclaredRecordings,
 ): PlannedJob {
   const layout = channelPlan(
     chunkSelected.map((s) => s.value),
     req.mode,
   );
-  const events = eventsFromValues(eventSources(chunkSelected), cps, timing);
+  const events = eventsFromValues(eventSources(chunkSelected), cps, timing, recordings);
   const orbits = orbitCreationOrder(chunkSelected, scheduleSelected, layout.multiChannelOrbits).map(
     (o) => ({ orbit: orbitNumber({ orbit: o.orbit }), channels: o.channels }),
   );
@@ -337,17 +344,13 @@ export function planEngineJob(
     return i;
   };
 
+  const samples = new Map<string, RecordingBank>();
   const pauses: EnginePause[] = suspendSec.map((at, j) => ({
     suspendSec: at,
     haps: (buckets[j] ?? []).map((s) => {
-      const time = hapTiming(
-        s.onsetCycle,
-        Number(s.hap.duration),
-        plan.c0,
-        cps,
-        timing,
-        plan.bufferStartSec,
-      );
+      const played = recordingOf(s.value, recordings);
+      if (played !== null) samples.set(played.name, played.bank);
+      const time = chunkHapTiming(s, req, plan, cps, timing, played !== null);
       return {
         t: time.t,
         duration: time.duration,
@@ -369,6 +372,9 @@ export function planEngineJob(
     orbits,
     pauses,
     values,
+    ...(samples.size > 0
+      ? { samples: Object.fromEntries([...samples].sort(([a], [b]) => (a < b ? -1 : 1))) }
+      : {}),
   };
   return { job, events, stemPairs: layout.pairs };
 }
@@ -419,9 +425,10 @@ const JOB_FIELDS = [
   'orbits',
   'pauses',
   'values',
+  'samples',
   'provenance',
 ];
-const REQUIRED_JOB_FIELDS = JOB_FIELDS.filter((f) => f !== 'provenance');
+const REQUIRED_JOB_FIELDS = JOB_FIELDS.filter((f) => f !== 'samples' && f !== 'provenance');
 
 /** Missing and unknown fields of `x` (the engine denies unknown fields). */
 function fieldErrors(x: Record<string, unknown>, where: string, known: string[], required = known) {
@@ -439,8 +446,9 @@ function fieldErrors(x: Record<string, unknown>, where: string, known: string[],
  * increasing `suspendSec` whose quantized frames strictly increase and (after the first) lie
  * before `frames`; every hap with finite `t >= 0`, finite `duration >= 0`, finite `cycle`, `v` an
  * index into `values` and `event` an unsigned integer; every orbit finite with non-empty
- * channels, all integers `>= 0`; `values` objects with valid `$num`/`$unsupported`/`$set` wrappers; no
- * missing or unknown fields. Collects every violation.
+ * channels, all integers `>= 0`; `values` objects with valid `$num`/`$unsupported`/`$set` wrappers;
+ * `samples`, when present, an object of non-empty stem lists, or of non-empty objects of such
+ * lists; no missing or unknown fields. Collects every violation.
  */
 export function validateEngineJob(x: unknown): { job: EngineJob | null; errors: string[] } {
   if (!isRecord(x)) return { job: null, errors: ['job: not an object'] };
@@ -544,7 +552,22 @@ export function validateEngineJob(x: unknown): { job: EngineJob | null; errors: 
     });
   }
 
+  if (Object.hasOwn(x, 'samples')) errors.push(...samplesErrors(x.samples));
+
   return { job: errors.length === 0 ? (x as unknown as EngineJob) : null, errors };
+}
+
+const isStemList = (x: unknown): boolean =>
+  Array.isArray(x) && x.length > 0 && x.every((stem) => typeof stem === 'string');
+
+function samplesErrors(samples: unknown): string[] {
+  if (!isRecord(samples)) return ['samples: not an object'];
+  return Object.entries(samples).flatMap(([name, bank]) => {
+    const lists = isRecord(bank) ? Object.values(bank) : [bank];
+    return lists.length > 0 && lists.every(isStemList)
+      ? []
+      : [`samples.${name}: expected non-empty lists of stems`];
+  });
 }
 
 function hapErrors(h: unknown, where: string, nValues: number): string[] {

@@ -36,6 +36,7 @@ export const PLANNER_FILES = [
   'src/lib/render/page-job.ts',
   'src/lib/render/timing.ts',
   'src/lib/strudel/timing.ts',
+  'src/lib/strudel/recordings.ts',
 ] as const;
 /** A corpus fixture's case name is this prefix plus the fixture name (its ref files start with
  *  it too); every other case name is a micro case. */

@@ -3054,11 +3054,11 @@
         return quote + str + quote;
       }
       function escapeString(str) {
-        var result = "", i3, len, code, singleQuotes = 0, doubleQuotes = 0, single, quote;
+        var result = "", i3, len, code, singleQuotes2 = 0, doubleQuotes = 0, single, quote;
         for (i3 = 0, len = str.length;i3 < len; ++i3) {
           code = str.charCodeAt(i3);
           if (code === 39) {
-            ++singleQuotes;
+            ++singleQuotes2;
           } else if (code === 34) {
             ++doubleQuotes;
           } else if (code === 47 && json) {
@@ -3072,9 +3072,9 @@
           }
           result += String.fromCharCode(code);
         }
-        single = !(quotes === "double" || quotes === "auto" && doubleQuotes < singleQuotes);
+        single = !(quotes === "double" || quotes === "auto" && doubleQuotes < singleQuotes2);
         quote = single ? "'" : '"';
-        if (!(single ? singleQuotes : doubleQuotes)) {
+        if (!(single ? singleQuotes2 : doubleQuotes)) {
           return quote + result + quote;
         }
         str = result;
@@ -12278,6 +12278,17 @@
     }
     return buckets;
   }
+  var FRAME_EPSILON = 0.000001;
+  function chunkHapTiming(s, req, plan, cps, timing, isRecording) {
+    const time = hapTiming(s.onsetCycle, Number(s.hap.duration), plan.c0, cps, timing, plan.bufferStartSec);
+    if (!isRecording)
+      return time;
+    const { sampleRate, fromBar } = req;
+    const onset = timing ? time.phaseSec * sampleRate : s.onsetCycle * sampleRate / cps;
+    const from = timing ? timing.frameAt(fromBar, sampleRate) : Math.round(fromBar * sampleRate / cps);
+    const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
+    return { ...time, t: Math.max(0, frame) / sampleRate };
+  }
   function orbitCreationOrder(chunk, full, multiChannelOrbits) {
     const firstUse = new Map;
     for (const s of [...full, ...chunk]) {
@@ -18173,6 +18184,211 @@ Defaulting to 2020, but this will stop working in the future.`);
     };
   }
 
+  // src/lib/strudel/recordings.ts
+  var PREFIX = "recording:";
+  var RENDER_RATE = 44100;
+  var BUILT_IN_SOUNDS = new Set([
+    ...["triangle", "square", "sawtooth", "sine", "tri", "sqr", "saw", "sin", "user", "one"],
+    ...["supersaw", "pulse", "bus", "sbd", "bytebeat", "white", "pink", "brown", "crackle"],
+    ...["zzfx", "z_sine", "z_sawtooth", "z_triangle", "z_square", "z_tan", "z_noise"],
+    ...["-", "~", "_"]
+  ]);
+  var soundName = (name) => name.toLowerCase().replace(/\s+/g, "_");
+  var isObject = (x) => x !== null && typeof x === "object";
+  var isAddress = (x) => typeof x === "string" && x.startsWith(PREFIX);
+  var singleQuotes = (name, stem) => `recording: use single quotes, samples({ ${name}: 'recording:${stem}' })`;
+  var nameTheSound = (stem) => `recording: name the sound, samples({ name: 'recording:${stem}' })`;
+  function patternAddress(x) {
+    if (!isObject(x) || typeof x.queryArc !== "function")
+      return null;
+    try {
+      const text = x.queryArc(0, 1).map(({ value }) => Array.isArray(value) ? value.join(":") : String(value)).join(" ");
+      return isAddress(text) ? text : null;
+    } catch {
+      return null;
+    }
+  }
+  function leavesOf(value) {
+    if (Array.isArray(value))
+      return value;
+    if (!isObject(value) || typeof value.queryArc === "function")
+      return [value];
+    return Object.entries(value).flatMap(([k, v]) => k.startsWith("_") ? [] : v);
+  }
+  function namesRecordings(map) {
+    const values = isObject(map) && typeof map.queryArc !== "function" ? Object.entries(map).flatMap(([key, value]) => key === "_base" ? [] : leavesOf(value)) : [map];
+    return values.some((x) => isAddress(x) || patternAddress(x) !== null);
+  }
+  var stemsOf = (addresses) => (Array.isArray(addresses) ? addresses : [addresses]).map((a) => a.slice(PREFIX.length));
+  function parseEntry(key, value) {
+    const leaves = leavesOf(value);
+    for (const leaf of leaves) {
+      const address = patternAddress(leaf);
+      if (address !== null)
+        throw new Error(singleQuotes(key, address.slice(PREFIX.length)));
+    }
+    if (!leaves.some(isAddress))
+      return null;
+    if (!leaves.every(isAddress)) {
+      throw new Error(`recording: '${key}' mixes recordings and URLs, use two names`);
+    }
+    const name = soundName(key);
+    if (name === "")
+      throw new Error(nameTheSound(stemsOf(leaves)[0]));
+    if (BUILT_IN_SOUNDS.has(name) || name.startsWith("wt_")) {
+      throw new Error(`recording: '${key}' is a built-in sound, choose another name`);
+    }
+    if (!isObject(value) || Array.isArray(value))
+      return stemsOf(value);
+    const byNote = Object.entries(value).filter(([note]) => !note.startsWith("_")).map(([note, addresses]) => [note, stemsOf(addresses)]);
+    return Object.fromEntries(byNote.filter(([, stems]) => stems.length > 0));
+  }
+  var bankStems = (bank) => Object.values(bank).flat();
+  function checkStem(stem, infos) {
+    if (infos === null) {
+      throw new Error(`recording '${stem}': this song is not in a project, so it has no recordings folder`);
+    }
+    const info = Object.hasOwn(infos, stem) ? infos[stem] : undefined;
+    if (info === undefined) {
+      throw new Error(`recording '${stem}' not found: this project has no recordings/${stem}.wav`);
+    }
+    if ("error" in info)
+      throw new Error(`recording '${stem}' cannot be read: ${info.error}`);
+  }
+  function parseSampleMap(map, infos) {
+    const banks = new Map;
+    const address = isAddress(map) ? map : patternAddress(map);
+    if (address !== null)
+      throw new Error(nameTheSound(address.slice(PREFIX.length)));
+    if (!namesRecordings(map))
+      return { banks, rest: map };
+    const rest = [];
+    for (const [key, value] of Object.entries(map)) {
+      const bank = key === "_base" ? null : parseEntry(key, value);
+      if (bank === null)
+        rest.push([key, value]);
+      else
+        banks.set(soundName(key), bank);
+    }
+    for (const bank of banks.values())
+      for (const stem of bankStems(bank))
+        checkStem(stem, infos);
+    const hasSounds = rest.some(([key]) => key !== "_base");
+    return { banks, rest: hasSounds ? Object.fromEntries(rest) : null };
+  }
+  function snapshotRecordings(infos, register) {
+    const banks = new Map;
+    return {
+      infos: () => infos ?? null,
+      declare(added) {
+        for (const [name, bank] of added)
+          banks.set(name, bank);
+        return register?.(added);
+      },
+      release(names) {
+        for (const name of names)
+          banks.delete(name);
+      },
+      declared: () => ({ banks, infos: infos ?? {} })
+    };
+  }
+  function recordingScope(source, original) {
+    const samples = async (map, ...args) => {
+      const infos = namesRecordings(map) ? await source.infos() : null;
+      const { banks, rest } = parseSampleMap(map, infos);
+      let result;
+      if (rest !== null) {
+        result = original.samples(rest, ...args);
+        if (isObject(rest))
+          source.release(Object.keys(rest).map(soundName));
+      }
+      if (banks.size > 0) {
+        await result;
+        await source.declare(banks);
+      }
+      return result;
+    };
+    const getDuration = (name, n = 0) => {
+      const recordings = source.declared();
+      const played = recordingOf({ s: name }, recordings);
+      if (played === null)
+        return original.getDuration(name, n);
+      const sample = resolveSample({ s: name, n }, played.bank);
+      return Promise.resolve(sample ? bufferSeconds(sample.stem, recordings.infos) : 0);
+    };
+    return { samples, getDuration, getDur: getDuration };
+  }
+  function recordingOf(value, recordings) {
+    if (recordings === undefined || recordings.banks.size === 0)
+      return null;
+    if (!isObject(value) || value.source || typeof value.s !== "string")
+      return null;
+    const s = value.bank && value.s ? `${String(value.bank)}_${value.s}` : value.s;
+    const name = s.toLowerCase();
+    const bank = recordings.banks.get(name);
+    return bank === undefined ? null : { name, bank };
+  }
+  var CHROMAS = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+  var ACCIDENTALS = { "#": 1, b: -1, s: 1, f: -1 };
+  function noteToMidi(note) {
+    const m = /^([a-gA-G])([#bsf]*)(-?[0-9]*)$/.exec(note);
+    if (!m)
+      throw new Error(`not a note: "${note}"`);
+    const offset2 = [...m[2]].reduce((sum, c) => sum + ACCIDENTALS[c], 0);
+    return ((m[3] ? Number(m[3]) : 3) + 1) * 12 + CHROMAS[m[1].toLowerCase()] + offset2;
+  }
+  function soundIndex(n, count) {
+    const rounded = Math.round(Number.isNaN(Number(n)) ? 0 : n);
+    return (rounded % count + count) % count;
+  }
+  function resolveSample(value, bank) {
+    try {
+      const { n = 0, note, freq } = value;
+      let midi = 36;
+      if (typeof freq === "number")
+        midi = 12 * Math.log(freq / 440) / Math.LN2 + 69;
+      else if (typeof note === "string")
+        midi = noteToMidi(note);
+      else if (typeof note === "number")
+        midi = note;
+      let transpose = midi - 36;
+      let stems;
+      if (Array.isArray(bank)) {
+        stems = bank;
+      } else {
+        const byNote = bank;
+        const distance = (key) => noteToMidi(key) - midi;
+        const closest = Object.keys(byNote).reduce((best, key) => Math.abs(distance(key)) < Math.abs(distance(best)) ? key : best);
+        transpose = -distance(closest);
+        stems = byNote[closest];
+      }
+      const index = soundIndex(n, stems.length);
+      const stem = stems[index];
+      return stem === undefined ? null : { stem, index, transpose };
+    } catch {
+      return null;
+    }
+  }
+  var decodedFrames = (frames, sampleRate) => sampleRate === RENDER_RATE ? frames : Math.trunc(frames / (sampleRate / RENDER_RATE));
+  function bufferSeconds(stem, infos) {
+    const info = Object.hasOwn(infos, stem) ? infos[stem] : undefined;
+    if (info === undefined || "error" in info)
+      return 0;
+    return decodedFrames(info.frames, info.sampleRate) / RENDER_RATE;
+  }
+  function sliceSeconds(value, bank, infos) {
+    const sample = resolveSample(value, bank);
+    if (sample === null)
+      return 0;
+    const { speed = 1, begin = 0, end = 1, unit } = value;
+    const duration = bufferSeconds(sample.stem, infos);
+    let rate = Math.abs(speed) * Math.pow(2, sample.transpose / 12);
+    if (unit === "c")
+      rate = rate * duration;
+    const seconds = (end - begin) * (duration / Math.fround(rate));
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  }
+
   // src/lib/render/schedule.ts
   function num(x) {
     let n;
@@ -18184,14 +18400,14 @@ Defaulting to 2020, but this will stop working in the future.`);
       return null;
     return Number.isFinite(n) ? n : null;
   }
-  var CHROMAS = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+  var CHROMAS2 = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   var NOTE_RE = /^([a-g])([#bs]*)(-?\d+)?$/i;
   function noteNameToMidi(name) {
     const m = NOTE_RE.exec(name.trim());
     if (!m)
       return null;
     const [, pc, acc, oct] = m;
-    let semi = CHROMAS[pc.toLowerCase()];
+    let semi = CHROMAS2[pc.toLowerCase()];
     for (const ch of acc)
       semi += ch === "b" ? -1 : 1;
     const octave = oct === undefined ? 3 : Number(oct);
@@ -18209,13 +18425,13 @@ Defaulting to 2020, but this will stop working in the future.`);
     }
     return null;
   }
-  var isObject = (x) => x !== null && typeof x === "object";
-  var fxEntries = (v) => Array.isArray(v.FX) ? v.FX.filter(isObject) : [];
+  var isObject2 = (x) => x !== null && typeof x === "object";
+  var fxEntries = (v) => Array.isArray(v.FX) ? v.FX.filter(isObject2) : [];
   function modIds(x) {
-    if (!isObject(x))
+    if (!isObject2(x))
       return [];
     const ids = x.__ids;
-    if (!isObject(ids) || typeof ids[Symbol.iterator] !== "function") {
+    if (!isObject2(ids) || typeof ids[Symbol.iterator] !== "function") {
       return [];
     }
     try {
@@ -18233,13 +18449,13 @@ Defaulting to 2020, but this will stop working in the future.`);
   }
   var isPropertyKey = (x) => typeof x === "string" || typeof x === "number" || typeof x === "symbol";
   function* modConfigs(mod2) {
-    if (!isObject(mod2))
+    if (!isObject2(mod2))
       return;
     for (const id of modIds(mod2)) {
       if (!isPropertyKey(id))
         continue;
       const config = mod2[id];
-      if (isObject(config))
+      if (isObject2(config))
         yield config;
     }
   }
@@ -18329,7 +18545,14 @@ Defaulting to 2020, but this will stop working in the future.`);
     const doubled = v.ftype === "24db" || typeof v.ftype === "number" && (v.ftype % 3 + 3) % 3 >= 2;
     return Math.min(FILTER_MAX_TAIL_SEC, implicitSeconds + seconds * (doubled ? 2 : 1));
   }
-  function toEvent(src, cps, engineTiming = false, timing) {
+  function voiceSec(v, hapSec, recordings) {
+    const played = recordingOf(v, recordings);
+    if (played === null || v.clip != null || v.loop != null || v.release != null)
+      return hapSec;
+    const slice = sliceSeconds(v, played.bank, recordings.infos);
+    return fxEntries(v).length > 0 ? Math.max(slice, hapSec) : slice;
+  }
+  function toEvent(src, cps, engineTiming = false, timing, recordings) {
     const raw = src.value;
     let v;
     if (typeof raw === "string")
@@ -18345,7 +18568,7 @@ Defaulting to 2020, but this will stop working in the future.`);
     const time = hapTiming(src.wholeBeginCycles, src.wholeDurCycles, 0, cps, timing);
     return {
       tSec: time.phaseSec ?? time.t,
-      durSec: time.duration,
+      durSec: voiceSec(v, time.duration, recordings),
       bar: Math.floor(src.wholeBeginCycles),
       s: typeof v.s === "string" ? v.s : "",
       orbit: timingNum(v.orbit ?? undefined) ?? 1,
@@ -18377,16 +18600,16 @@ Defaulting to 2020, but this will stop working in the future.`);
       busReads: busReadsOf(v)
     };
   }
-  function eventsFromValues(sources, cps, timing) {
+  function eventsFromValues(sources, cps, timing, recordings) {
     if (!Number.isFinite(cps) || cps <= 0)
       throw new RangeError(`invalid cps ${cps}`);
-    return sources.map((s) => toEvent(s, cps, false, timing)).sort((a, b) => a.tSec - b.tSec);
+    return sources.map((s) => toEvent(s, cps, false, timing, recordings)).sort((a, b) => a.tSec - b.tSec);
   }
-  function exportTimingEvent(value, onset, duration, cps, timing) {
+  function exportTimingEvent(value, onset, duration, cps, timing, recordings) {
     const src = { value, wholeBeginCycles: onset, wholeDurCycles: duration };
     const djf = Math.fround(engineNum(value.djf ?? undefined) ?? 0.5);
     return {
-      ...toEvent(src, cps, true, timing),
+      ...toEvent(src, cps, true, timing, recordings),
       filterTailSec: exportFilterTailSec(value),
       djFilter: djf < 0.49 || djf > 0.51
     };
@@ -18482,9 +18705,9 @@ Defaulting to 2020, but this will stop working in the future.`);
       return out;
     });
   }
-  function planEngineJob(chunkSelected, scheduleSelected, plan, req, cps, seed, timing) {
+  function planEngineJob(chunkSelected, scheduleSelected, plan, req, cps, seed, timing, recordings) {
     const layout = channelPlan(chunkSelected.map((s) => s.value), req.mode);
-    const events = eventsFromValues(eventSources(chunkSelected), cps, timing);
+    const events = eventsFromValues(eventSources(chunkSelected), cps, timing, recordings);
     const orbits = orbitCreationOrder(chunkSelected, scheduleSelected, layout.multiChannelOrbits).map((o) => ({ orbit: orbitNumber({ orbit: o.orbit }), channels: o.channels }));
     const nBars = plan.c1 - plan.c0;
     const { suspendSec } = pauseSchedule(nBars, cps, req.sampleRate, timing, plan.c0);
@@ -18502,10 +18725,14 @@ Defaulting to 2020, but this will stop working in the future.`);
       }
       return i2;
     };
+    const samples = new Map;
     const pauses = suspendSec.map((at2, j) => ({
       suspendSec: at2,
       haps: (buckets[j] ?? []).map((s) => {
-        const time = hapTiming(s.onsetCycle, Number(s.hap.duration), plan.c0, cps, timing, plan.bufferStartSec);
+        const played = recordingOf(s.value, recordings);
+        if (played !== null)
+          samples.set(played.name, played.bank);
+        const time = chunkHapTiming(s, req, plan, cps, timing, played !== null);
         return {
           t: time.t,
           duration: time.duration,
@@ -18525,7 +18752,8 @@ Defaulting to 2020, but this will stop working in the future.`);
       channels: { count: layout.channels, multiChannelOrbits: layout.multiChannelOrbits },
       orbits,
       pauses,
-      values
+      values,
+      ...samples.size > 0 ? { samples: Object.fromEntries([...samples].sort(([a], [b]) => a < b ? -1 : 1)) } : {}
     };
     return { job, events, stemPairs: layout.pairs };
   }
@@ -18540,9 +18768,10 @@ Defaulting to 2020, but this will stop working in the future.`);
     "orbits",
     "pauses",
     "values",
+    "samples",
     "provenance"
   ];
-  var REQUIRED_JOB_FIELDS = JOB_FIELDS.filter((f) => f !== "provenance");
+  var REQUIRED_JOB_FIELDS = JOB_FIELDS.filter((f) => f !== "samples" && f !== "provenance");
 
   // src/lib/render/page-job.ts
   function dedupeErrors(errors) {
@@ -18610,7 +18839,14 @@ Defaulting to 2020, but this will stop working in the future.`);
     return asPlanError(() => {
       const state = rt.state();
       const structure = state.structure ?? header.structure;
-      return { meta: header.meta, structure, cps: state.cps, seed: state.seed ?? 0 };
+      const recordings = rt.recordings?.();
+      return {
+        meta: header.meta,
+        structure,
+        cps: state.cps,
+        seed: state.seed ?? 0,
+        ...recordings ? { recordings } : {}
+      };
     });
   }
   async function evaluateSong(rt, code, layout, onPhase) {
@@ -18632,7 +18868,7 @@ Defaulting to 2020, but this will stop working in the future.`);
   function planWindow(ctx, request, lookbackSec, schedule, captured, scheduleStart = 0, tailFrames = 0) {
     const plan = windowPlan(request, ctx.cps, lookbackSec, tailFrames, ctx.timing, scheduleStart);
     const chunk = plan.c0 === scheduleStart ? schedule : ctx.frozenSchedule ? { selected: onsetsFrom(schedule.selected, plan.c0), errors: [] } : selectHaps(ctx.query(plan.c0, plan.c1));
-    const planned = planEngineJob(chunk.selected, schedule.selected, plan, request, ctx.cps, ctx.seed, ctx.timing);
+    const planned = planEngineJob(chunk.selected, schedule.selected, plan, request, ctx.cps, ctx.seed, ctx.timing, ctx.recordings);
     const errors = dedupeErrors([...schedule.errors, ...chunk.errors, ...captured]);
     return pageJob(planned, { errors, plan, cps: ctx.cps, structure: ctx.structure });
   }
@@ -18832,7 +19068,7 @@ Defaulting to 2020, but this will stop working in the future.`);
     validateRenderRequest(request);
     const loops = request.length.kind === "clip" ? request.length.loops : undefined;
     const song = await evaluateState(rt, code, onPhase);
-    const { cps, seed } = song;
+    const { cps, seed, recordings } = song;
     return asPlanError(() => {
       const structure = loopsApplied(song.structure, loops);
       const { window: window2, loopStartBar } = exportWindow(request, structure);
@@ -18854,7 +19090,8 @@ Defaulting to 2020, but this will stop working in the future.`);
         seed,
         structure: song.structure,
         frozenSchedule,
-        timing
+        timing,
+        recordings
       };
       const base = {
         code,
@@ -18871,8 +19108,8 @@ Defaulting to 2020, but this will stop working in the future.`);
       let lookbackSec = 0;
       function planPass(full2, start, scheduleStart2, keepTail) {
         const chunks = [];
-        const events = !request.preset || request.includeEvents && start === fromBar ? eventsFromValues(eventSources(full2.selected), cps, timing) : [];
-        const exportEvents = request.preset ? full2.selected.map((s) => exportTimingEvent(s.value, s.onsetCycle, Number(s.hap.duration), cps, timing)) : undefined;
+        const events = !request.preset || request.includeEvents && start === fromBar ? eventsFromValues(eventSources(full2.selected), cps, timing, recordings) : [];
+        const exportEvents = request.preset ? full2.selected.map((s) => exportTimingEvent(s.value, s.onsetCycle, Number(s.hap.duration), cps, timing, recordings)) : undefined;
         const decay = exportEvents ? exportDecay(exportEvents, secondsAt(toBar)) : undefined;
         const history = decay?.lookbackSec ?? lookbackSeconds(events);
         lookbackSec = Math.max(lookbackSec, history);
@@ -19301,7 +19538,7 @@ Defaulting to 2020, but this will stop working in the future.`);
     nrpv: () => nrpv,
     nrpnn: () => nrpnn,
     nothing: () => nothing,
-    noteToMidi: () => noteToMidi,
+    noteToMidi: () => noteToMidi2,
     note: () => note,
     noise: () => noise,
     never: () => never,
@@ -21002,7 +21239,7 @@ Defaulting to 2020, but this will stop working in the future.`);
   var getAccidentalsOffset = (accidentals) => {
     return accidentals?.split("").reduce((o, char) => o + accs[char], 0) || 0;
   };
-  var noteToMidi = (note, defaultOctave = 3) => {
+  var noteToMidi2 = (note, defaultOctave = 3) => {
     const [pc, acc, oct = defaultOctave] = tokenizeNote(note);
     if (!pc) {
       throw new Error('not a note: "' + note + '"');
@@ -21026,7 +21263,7 @@ Defaulting to 2020, but this will stop working in the future.`);
       return freqToMidi(freq);
     }
     if (typeof note === "string") {
-      return noteToMidi(note);
+      return noteToMidi2(note);
     }
     if (typeof note === "number") {
       return note;
@@ -21086,7 +21323,7 @@ Defaulting to 2020, but this will stop working in the future.`);
     if (typeof value === "number" && context.type !== "frequency") {
       value = midiToFreq2(value);
     } else if (typeof value === "string" && isNote(value)) {
-      value = midiToFreq2(noteToMidi(value));
+      value = midiToFreq2(noteToMidi2(value));
     } else if (typeof value !== "number") {
       throw new Error("not a note or frequency: " + value);
     }
@@ -21128,7 +21365,7 @@ Defaulting to 2020, but this will stop working in the future.`);
       return asNumber;
     }
     if (isNote(numOrString)) {
-      return noteToMidi(numOrString);
+      return noteToMidi2(numOrString);
     }
     throw new Error(`cannot parse as numeral: "${numOrString}"`);
   }
@@ -30437,7 +30674,7 @@ Please check with "npm ls @strudel/core".`);
     note2 = note2 ?? n2;
     if (typeof note2 === "string") {
       try {
-        return noteToMidi(note2);
+        return noteToMidi2(note2);
       } catch (err) {
         return 0;
       }
@@ -30945,7 +31182,7 @@ Please check with "npm ls @strudel/core".`);
       return x2;
     }
     if (typeof x2 === "string") {
-      return noteToMidi(x2, defaultOctave);
+      return noteToMidi2(x2, defaultOctave);
     }
   };
   var midi2note2 = (midi, sharp = false) => {
@@ -30954,7 +31191,7 @@ Please check with "npm ls @strudel/core".`);
     return pc + oct2;
   };
   function scaleStep(notes, offset3, octaves2 = 1) {
-    notes = notes.map((note2) => typeof note2 === "string" ? noteToMidi(note2) : note2);
+    notes = notes.map((note2) => typeof note2 === "string" ? noteToMidi2(note2) : note2);
     const octOffset = Math.floor(offset3 / notes.length) * octaves2 * 12;
     offset3 = _mod(offset3, notes.length);
     return notes[offset3] + octOffset;
@@ -31166,13 +31403,13 @@ Please check with "npm ls @strudel/core".`);
   }
   var scaleToMidisAndNotes = {};
   function _getNearestScaleNote(scaleName, note2, preferHigher = true) {
-    let noteMidi = typeof note2 === "string" ? noteToMidi(note2) : note2;
+    let noteMidi = typeof note2 === "string" ? noteToMidi2(note2) : note2;
     if (scaleToMidisAndNotes[scaleName] === undefined) {
       const { intervals, tonic } = getScale(scaleName);
       const { pc } = import_tonal2.Note.get(tonic);
       const expandedIntervals = intervals.concat("8P");
       const sNotes = expandedIntervals.map((interval) => import_tonal2.Note.transpose(pc + "0", interval));
-      const sMidi = sNotes.map(noteToMidi);
+      const sMidi = sNotes.map(noteToMidi2);
       scaleToMidisAndNotes[scaleName] = [sMidi, sNotes];
     }
     const [scaleMidis, scaleNotes] = scaleToMidisAndNotes[scaleName];
@@ -31190,8 +31427,8 @@ Please check with "npm ls @strudel/core".`);
     return pat.withHaps((haps) => {
       haps = haps.map((hap2) => {
         let hVal = hap2.value;
-        const isObject2 = typeof hVal === "object";
-        hVal = isObject2 ? hVal : { n: hVal };
+        const isObject3 = typeof hVal === "object";
+        hVal = isObject3 ? hVal : { n: hVal };
         const { note: note2, n: n2, value, ...otherValues } = hVal;
         const noteOrStep = note2 ?? n2 ?? value;
         if (noteOrStep === undefined) {
@@ -31217,7 +31454,7 @@ Please check with "npm ls @strudel/core".`);
             return;
           }
         }
-        hap2.value = isObject2 ? { ...otherValues, note: scaleNote } : scaleNote;
+        hap2.value = isObject3 ? { ...otherValues, note: scaleNote } : scaleNote;
         return hap2.setContext({ ...hap2.context, scale: scale3 });
       });
       return removeUndefineds(haps);
@@ -32079,8 +32316,9 @@ Please check with "npm ls @strudel/core".`);
     }
     return stubs;
   }
-  async function hostPrebake() {
-    await evalScope(exports_core, exports_mini, exports_tonal, exports_draw, { song }, shims, superdoughStubs());
+  async function hostPrebake(recordings = snapshotRecordings(null)) {
+    const stubs = superdoughStubs();
+    await evalScope(exports_core, exports_mini, exports_tonal, exports_draw, { song }, shims, stubs, recordingScope(recordings, { samples: stubs.samples, getDuration: stubs.getDuration }));
     registerInstrumentOperation();
   }
 
@@ -32106,15 +32344,15 @@ Please check with "npm ls @strudel/core".`);
     error: e.message,
     ...e.problem === undefined ? {} : { length: e.problem }
   } : { ok: false, kind: "plan", error: errorMessage(e) };
-  function hostRuntime() {
+  function hostRuntime(recordings) {
     return createRuntime({
       backends: { superdough: createHostBackend() },
-      prebake: hostPrebake,
+      prebake: () => hostPrebake(recordings),
       setInterval: () => 0,
       clearInterval: () => {}
     });
   }
-  function hostAdapter(runtime, instruments) {
+  function hostAdapter(runtime, instruments, recordings) {
     let rejected = null;
     return {
       evaluate: async (code, opts) => {
@@ -32131,7 +32369,8 @@ Please check with "npm ls @strudel/core".`);
         const s2 = current3(runtime.store);
         return { structure: s2.structure, cps: s2.cps, seed: s2.seed };
       },
-      query: (from, to, segments) => runtime.query(from, to, segments)
+      query: (from, to, segments) => runtime.query(from, to, segments),
+      ...recordings ? { recordings: () => recordings.declared() } : {}
     };
   }
   function captureConsole(captured) {
@@ -32182,8 +32421,9 @@ Please check with "npm ls @strudel/core".`);
     const request = parseRequest(requestJson);
     const captured = [];
     const restore = captureConsole(captured);
+    const recordings = snapshotRecordings(request.recordings);
     try {
-      const planned = await planRender(hostAdapter(hostRuntime(), request.instruments), code, request, captured, mark);
+      const planned = await planRender(hostAdapter(hostRuntime(recordings), request.instruments, recordings), code, request, captured, mark);
       g.__strudelandRender = asciiJson(planned);
       return "ok";
     } finally {
@@ -32199,7 +32439,7 @@ Please check with "npm ls @strudel/core".`);
     if (layout !== "clip" && layout !== "linear") {
       throw new PlanJobError("plan", `bad request: unknown layout ${String(layout)}`);
     }
-    const rt = hostAdapter(hostRuntime());
+    const rt = hostAdapter(hostRuntime(snapshotRecordings(null)));
     const { cps: cps2, segments, timing } = await evaluateSong(rt, code, layout);
     const { selected } = selectHaps(querySong(rt, segments)(from, to));
     return JSON.stringify(eventsFromValues(eventSources(selected), cps2, timing));

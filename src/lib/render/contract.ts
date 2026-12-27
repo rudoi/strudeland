@@ -5,6 +5,7 @@
  */
 
 import type { InstrumentSnapshot } from '../strudel/instruments';
+import type { RecordingInfos } from '../strudel/recordings';
 import type { SongStructure } from '../strudel/structure';
 import type { AssembledWindow } from './chunks';
 import type { UnsupportedSignature } from './engine-job';
@@ -44,11 +45,16 @@ export interface RenderRequest {
   mutation?: HapMutation;
   /** Sample-pack base URL or manifest path forwarded to the renderer; opaque to gates. */
   samples?: Record<string, string>;
+  /** The recordings of the song's project, by stem. Absent: the song is in no project. */
+  recordings?: RecordingInfos;
 }
 
 /** Whole-render wire input. Evaluation captures pins before shared planning begins. */
 export interface RenderPlanInput extends RenderPlanRequest {
   instruments?: InstrumentSnapshot;
+  /** The recordings of the song's project, by stem: empty when it has none, absent when the song
+   *  is in no project. */
+  recordings?: RecordingInfos;
 }
 
 /** `unsupported`: a hap uses a sound or control the renderer does not implement (the Rust

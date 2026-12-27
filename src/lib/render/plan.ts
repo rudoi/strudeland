@@ -17,7 +17,7 @@ import {
 import type { EventSource, RenderEvent } from './schedule';
 import { orbitPair } from './gates/stems';
 import { STEMS_MAX_PAIRS } from './thresholds';
-import { historyStart, renderWindowFrames, type RenderTiming } from './timing';
+import { hapTiming, historyStart, renderWindowFrames, type RenderTiming } from './timing';
 
 /** Pause this long before each bar line to schedule the next bar (see `pauseSchedule`). */
 export const LEAD_SEC = 0.05;
@@ -262,6 +262,45 @@ export function bucketByBar(
     if (j >= 0 && j < nBars) buckets[j]!.push(s);
   }
   return buckets;
+}
+
+/** Below this part of a frame, a start after a frame counts as on it: layout times carry rounding
+ *  errors, far smaller than this over the longest render. */
+const FRAME_EPSILON = 1e-6;
+
+/**
+ * When a selected hap starts in its chunk, and its duration and tempo (`hapTiming`).
+ *
+ * A recording starts on a whole frame: the first at or after its time, counted from the start of
+ * the song. A chunk begins on a rounded frame of its own, so without this the same take would
+ * start a frame or two apart, and at another fraction of a frame, in the chunks on both sides of
+ * a seam. Rounding to the nearest frame instead could put a start before frame 0. Every other
+ * sound keeps its exact time.
+ */
+export function chunkHapTiming(
+  s: Selected,
+  req: RenderRequest,
+  plan: WindowPlan,
+  cps: number,
+  timing: RenderTiming | undefined,
+  isRecording: boolean,
+): ReturnType<typeof hapTiming> {
+  const time = hapTiming(
+    s.onsetCycle,
+    Number(s.hap.duration),
+    plan.c0,
+    cps,
+    timing,
+    plan.bufferStartSec,
+  );
+  if (!isRecording) return time;
+  const { sampleRate, fromBar } = req;
+  const onset = timing ? time.phaseSec! * sampleRate : (s.onsetCycle * sampleRate) / cps;
+  const from = timing
+    ? timing.frameAt(fromBar, sampleRate)
+    : Math.round((fromBar * sampleRate) / cps);
+  const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
+  return { ...time, t: Math.max(0, frame) / sampleRate };
 }
 
 export interface OrbitCreation {

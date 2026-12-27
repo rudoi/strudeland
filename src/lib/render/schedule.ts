@@ -6,11 +6,13 @@
 import { SAMPLE_RATE } from './contract';
 import { LOOKBACK_MARGIN_SEC } from './thresholds';
 import { hapTiming, type RenderTiming } from './timing';
+import { recordingOf, sliceSeconds, type DeclaredRecordings } from '../strudel/recordings';
 
 export interface RenderEvent {
   /** Onset in layout seconds. */
   tSec: number;
-  /** Whole duration in seconds (not the clipped hap part). */
+  /** Whole duration in seconds (not the clipped hap part). For a recording that plays its slice
+   *  to the end, how long that takes (`voiceSec`). */
   durSec: number;
   /** floor(whole.begin) (layout bar). */
   bar: number;
@@ -256,11 +258,27 @@ function exportFilterTailSec(v: Record<string, unknown>): number {
   return Math.min(FILTER_MAX_TAIL_SEC, implicitSeconds + seconds * (doubled ? 2 : 1));
 }
 
+/** How long a hap's voice sounds before its release. Superdough's sampler plays the whole slice
+ *  when `clip`, `loop` and `release` are all unset, however long the hap is; every other voice
+ *  follows the hap. The effects of an `FX` entry live until the hap ends, so there it is the
+ *  longer of the two. */
+function voiceSec(
+  v: Record<string, unknown>,
+  hapSec: number,
+  recordings: DeclaredRecordings | undefined,
+): number {
+  const played = recordingOf(v, recordings);
+  if (played === null || v.clip != null || v.loop != null || v.release != null) return hapSec;
+  const slice = sliceSeconds(v, played.bank, recordings!.infos);
+  return fxEntries(v).length > 0 ? Math.max(slice, hapSec) : slice;
+}
+
 function toEvent(
   src: EventSource,
   cps: number,
   engineTiming = false,
   timing?: RenderTiming,
+  recordings?: DeclaredRecordings,
 ): RenderEvent {
   const raw: unknown = src.value;
   let v: Record<string, unknown>;
@@ -276,7 +294,7 @@ function toEvent(
 
   return {
     tSec: time.phaseSec ?? time.t,
-    durSec: time.duration,
+    durSec: voiceSec(v, time.duration, recordings),
     bar: Math.floor(src.wholeBeginCycles),
     s: typeof v.s === 'string' ? v.s : '',
     orbit: timingNum(v.orbit ?? undefined) ?? 1,
@@ -325,9 +343,12 @@ export function eventsFromValues(
   sources: EventSource[],
   cps: number,
   timing?: RenderTiming,
+  recordings?: DeclaredRecordings,
 ): RenderEvent[] {
   if (!Number.isFinite(cps) || cps <= 0) throw new RangeError(`invalid cps ${cps}`);
-  return sources.map((s) => toEvent(s, cps, false, timing)).sort((a, b) => a.tSec - b.tSec);
+  return sources
+    .map((s) => toEvent(s, cps, false, timing, recordings))
+    .sort((a, b) => a.tSec - b.tSec);
 }
 
 /** The export's lifetime model follows the engine duration and numeric coercions. Keep the
@@ -338,11 +359,12 @@ export function exportTimingEvent(
   duration: number,
   cps: number,
   timing?: RenderTiming,
+  recordings?: DeclaredRecordings,
 ) {
   const src = { value, wholeBeginCycles: onset, wholeDurCycles: duration };
   const djf = Math.fround(engineNum(value.djf ?? undefined) ?? 0.5);
   return {
-    ...toEvent(src, cps, true, timing),
+    ...toEvent(src, cps, true, timing, recordings),
     filterTailSec: exportFilterTailSec(value),
     djFilter: djf < 0.49 || djf > 0.51,
   };

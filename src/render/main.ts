@@ -12,6 +12,7 @@ import {
   createOfflineBackend,
   defaultDeps,
   registerCorpusSamples,
+  registerRecordings,
   renderOffline,
   type OfflineOutput,
 } from '../lib/audio/offline';
@@ -30,6 +31,7 @@ import { lookbackSeconds } from '../lib/render/lookback';
 import { pageJobInfo } from '../lib/render/page-job';
 import { eventsFromValues } from '../lib/render/schedule';
 import { prebake } from '../lib/strudel/prebake';
+import { snapshotRecordings } from '../lib/strudel/recordings';
 import { createRuntime } from '../lib/strudel/runtime';
 import { loggedError } from '../lib/render/logged-errors';
 import {
@@ -130,7 +132,13 @@ async function run(args: StartArgs): Promise<void> {
   phase = 'init';
   const uninstallCapture = installErrorCapture();
   try {
-    const runtime = createRuntime({ backends: { superdough: createOfflineBackend() }, prebake });
+    const recordings = snapshotRecordings(args.request.recordings, (banks) =>
+      registerRecordings(banks, new URL('/recordings/', location.href).href),
+    );
+    const runtime = createRuntime({
+      backends: { superdough: createOfflineBackend() },
+      prebake: () => prebake(recordings),
+    });
     await registerCorpusSamples(
       (kind === 'plan' ? args.samples : args.request.samples) ?? {},
       samplesBase,
@@ -148,6 +156,7 @@ async function run(args: StartArgs): Promise<void> {
         return { structure: s.structure, cps: s.cps, seed: s.seed };
       },
       query: (from, to, segments) => runtime.query(from, to, segments),
+      recordings: () => recordings.declared(),
     };
     const onPhase = (p: Phase): void => {
       phase = p;
@@ -176,19 +185,15 @@ async function run(args: StartArgs): Promise<void> {
       return;
     }
 
-    const { structure, cps, seed, segments, timing } = await evaluateSong(
-      rt,
-      request.code,
-      request.layout,
-      onPhase,
-    );
+    const song = await evaluateSong(rt, request.code, request.layout, onPhase);
+    const { structure, cps, seed, segments, timing } = song;
     const c1 = request.toBar + request.overlapBars;
     const query = querySong(rt, segments);
 
     // The full schedule [0, c1), selected once: the schedule result, the 'auto' lookback, and
     // every orbit the render must create up front (decision 14).
     const { selected, errors: selectErrors } = selectHaps(query(0, c1));
-    const events = eventsFromValues(eventSources(selected), cps, timing);
+    const events = eventsFromValues(eventSources(selected), cps, timing, song.recordings);
     if (kind === 'schedule') {
       scheduleResult = { events, cps, structure, errors: dedupeErrors(selectErrors) };
       phase = 'done';
@@ -212,6 +217,7 @@ async function run(args: StartArgs): Promise<void> {
         req: request,
         plan,
         timing,
+        recordings: song.recordings,
         scheduleSelected: selected,
         onPhase: (p) => (phase = p),
       },

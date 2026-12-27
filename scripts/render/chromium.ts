@@ -1,6 +1,7 @@
 /**
  * Headless Chromium for the render page: a local static server (`dist-render/` and the corpus
- * samples) and one fresh page per render. Imports Playwright: never import this from a test.
+ * samples and recordings) and one fresh page per render. Imports Playwright: never import this
+ * from a test.
  */
 
 import { existsSync } from 'node:fs';
@@ -24,7 +25,11 @@ const ARGS = [
 
 const ROOT = resolve(import.meta.dir, '../..');
 const DIST_DIR = resolve(ROOT, 'dist-render');
-const SAMPLES_DIR = resolve(ROOT, 'tests/render/corpus/samples');
+/** Folders of the corpus the server offers, by their path. */
+const CORPUS_DIRS = ['samples', 'recordings'].map((name) => ({
+  path: `/${name}/`,
+  dir: resolve(ROOT, 'tests/render/corpus', name),
+}));
 
 /** A page with the render page loaded, and the errors its listeners collect. */
 export interface RenderPage {
@@ -66,8 +71,9 @@ export class Chromium {
       port: 0,
       async fetch(req) {
         const path = new URL(req.url).pathname;
-        const file = path.startsWith('/samples/')
-          ? resolveStatic(SAMPLES_DIR, path.slice('/samples'.length))
+        const corpus = CORPUS_DIRS.find((d) => path.startsWith(d.path));
+        const file = corpus
+          ? resolveStatic(corpus.dir, path.slice(corpus.path.length))
           : resolveStatic(DIST_DIR, path === '/' ? '/index.html' : path);
         if (file === null) return new Response('not found', { status: 404 });
         const f = Bun.file(file);

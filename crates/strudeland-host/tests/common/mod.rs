@@ -28,6 +28,7 @@ pub fn single_chunk(
 ) -> RenderPlanRequest {
     RenderPlanRequest {
         instruments: Default::default(),
+        recordings: None,
         length: LengthRequest::Window {
             from_bar,
             to_bar,

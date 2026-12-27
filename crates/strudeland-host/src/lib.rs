@@ -29,5 +29,5 @@ pub use planned::{
 };
 pub use request::{
     ExportPreset, Layout, LengthRequest, LookbackSec, MAX_BARS, MAX_TIMEOUT_SEC, Mode,
-    RenderPlanRequest, SAMPLE_RATE, SingleChunk, timeout_from_secs,
+    RecordingInfo, RecordingInfos, RenderPlanRequest, SAMPLE_RATE, SingleChunk, timeout_from_secs,
 };

@@ -17,6 +17,7 @@ use strudeland_render::render_audio;
 fn single(plan: &ChunkWindow) -> RenderPlanRequest {
     RenderPlanRequest {
         instruments: Default::default(),
+        recordings: None,
         preset: None,
         length: LengthRequest::Window {
             from_bar: plan.from_bar,
@@ -55,6 +56,7 @@ fn batch_and_per_chunk_renders_join_bit_identically() {
             &code,
             &RenderPlanRequest {
                 instruments: Default::default(),
+                recordings: None,
                 preset: None,
                 length,
                 include_events: None,

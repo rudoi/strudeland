@@ -17,6 +17,7 @@ fn plan_request(length: LengthRequest) -> RenderPlanRequest {
     RenderPlanRequest {
         length,
         instruments: Default::default(),
+        recordings: None,
         preset: None,
         include_events: None,
         chunk: None,

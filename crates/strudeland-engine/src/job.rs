@@ -36,6 +36,10 @@ pub struct EngineJob {
     pub pauses: Vec<Pause>,
     /// Interned control maps (`_` keys removed by the planner).
     pub values: Vec<ValueMap>,
+    /// The recordings the haps play, by the name of their sound (lower case, any `bank` in
+    /// front). Empty when no hap plays one.
+    #[serde(default)]
+    pub samples: BTreeMap<String, SampleStems>,
     /// Where a reference job came from; read and ignored.
     #[serde(default)]
     pub provenance: Option<serde_json::Value>,
@@ -89,6 +93,52 @@ pub struct HapRef {
 
 fn optional_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
     f64::deserialize(deserializer).map(Some)
+}
+
+/// The recordings of one sound, as stems in the project's `recordings/`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum SampleStems {
+    /// Picked by `n`.
+    List(Vec<String>),
+    /// Picked by the closest note, then by `n`. In the song's order: of two notes that are
+    /// equally close the first one plays.
+    ByNote(#[serde(deserialize_with = "stems_by_note")] Vec<(String, Vec<String>)>),
+}
+
+impl SampleStems {
+    /// The stem lists, one for [`List`](SampleStems::List) and one per note otherwise.
+    pub fn lists(&self) -> impl Iterator<Item = &[String]> {
+        let (list, by_note) = match self {
+            SampleStems::List(stems) => (Some(stems.as_slice()), [].as_slice()),
+            SampleStems::ByNote(notes) => (None, notes.as_slice()),
+        };
+        list.into_iter()
+            .chain(by_note.iter().map(|(_, stems)| stems.as_slice()))
+    }
+}
+
+/// An object as its members in the order they are written.
+fn stems_by_note<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<(String, Vec<String>)>, D::Error> {
+    struct Members;
+    impl<'de> de::Visitor<'de> for Members {
+        type Value = Vec<(String, Vec<String>)>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object of stem lists")
+        }
+
+        fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut members = Vec::new();
+            while let Some(member) = map.next_entry()? {
+                members.push(member);
+            }
+            Ok(members)
+        }
+    }
+    deserializer.deserialize_map(Members)
 }
 
 /// A control map with sorted keys.
@@ -364,6 +414,11 @@ impl EngineJob {
                 errors.push(format!("orbits[{i}].channels: expected integers >= 0"));
             }
         }
+        for (name, stems) in &self.samples {
+            if stems.lists().next().is_none() || stems.lists().any(<[String]>::is_empty) {
+                errors.push(format!("samples.{name}: expected non-empty lists of stems"));
+            }
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -432,6 +487,28 @@ mod tests {
         assert_eq!(job.values[0]["s"], Value::Str("sine".into()));
         assert_eq!(job.values[0]["note"], Value::Num(60.0));
         assert!(job.provenance.is_none());
+        assert!(job.samples.is_empty());
+    }
+
+    #[test]
+    fn samples_keep_the_order_of_their_notes() {
+        let text = minimal().to_string().replacen(
+            '{',
+            r#"{"samples":{"take":["a","b c"],"keys":{"e4":["high"],"c3":["low","low 2"]}},"#,
+            1,
+        );
+        let job = EngineJob::from_json(&text).unwrap();
+        let stems = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(job.samples["take"], SampleStems::List(stems(&["a", "b c"])));
+        assert_eq!(
+            job.samples["keys"],
+            SampleStems::ByNote(vec![
+                ("e4".into(), stems(&["high"])),
+                ("c3".into(), stems(&["low", "low 2"])),
+            ])
+        );
+        let lists: Vec<_> = job.samples["keys"].lists().collect();
+        assert_eq!(lists, [stems(&["high"]), stems(&["low", "low 2"])]);
     }
 
     #[test]

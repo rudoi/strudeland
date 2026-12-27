@@ -7,6 +7,7 @@
 
 import { errorMessage } from '../errors';
 import { readSongHeader, type Meta, type SongHeader } from '../project/song-header';
+import type { DeclaredRecordings } from '../strudel/recordings';
 import type { EvaluateOptions } from '../strudel/runtime';
 import {
   authoredLoop,
@@ -19,6 +20,7 @@ import { locate, type Segment } from '../strudel/transport';
 import {
   SAMPLE_RATE,
   type RenderError,
+  type RenderPlanInput,
   type RenderMode,
   type RenderRequest,
   type SegmentLayout,
@@ -47,6 +49,8 @@ export interface PlannerRuntime {
   state(): { structure: SongStructure | null; cps: number; seed: number | undefined };
   /** Haps of [from, to) on `segments`; null before a successful evaluate. */
   query(from: number, to: number, segments: readonly Segment[]): any[] | null;
+  /** The recordings the last evaluate declared; absent when the runtime knows none. */
+  recordings?(): DeclaredRecordings;
 }
 
 export type PlanJobPhase = 'evaluating' | 'querying';
@@ -129,6 +133,7 @@ export interface EvaluatedSong {
   seed: number;
   segments: readonly Segment[];
   timing?: RenderTiming;
+  recordings?: DeclaredRecordings;
 }
 
 /** Wraps any failure of `body` that is not already a `PlanJobError` as kind 'plan'. */
@@ -163,7 +168,14 @@ async function evaluateState(
   return asPlanError(() => {
     const state = rt.state();
     const structure = state.structure ?? header.structure;
-    return { meta: header.meta, structure, cps: state.cps, seed: state.seed ?? 0 };
+    const recordings = rt.recordings?.();
+    return {
+      meta: header.meta,
+      structure,
+      cps: state.cps,
+      seed: state.seed ?? 0,
+      ...(recordings ? { recordings } : {}),
+    };
   });
 }
 
@@ -207,6 +219,7 @@ interface WindowContext {
   seed: number;
   structure: SongStructure;
   timing?: RenderTiming;
+  recordings?: DeclaredRecordings;
   /** Loop passes all use the same authored events. */
   frozenSchedule?: boolean;
 }
@@ -246,6 +259,7 @@ function planWindow(
     ctx.cps,
     ctx.seed,
     ctx.timing,
+    ctx.recordings,
   );
   const errors = dedupeErrors([...schedule.errors, ...chunk.errors, ...captured]);
   return pageJob(planned, { errors, plan, cps: ctx.cps, structure: ctx.structure });
@@ -280,10 +294,11 @@ export interface RenderPlanRequest {
   chunk?: SingleChunk;
 }
 
-/** The single-chunk request for a harness `RenderRequest`: its window, overlap, lookback and
- *  mode (`sampleRate` is always `SAMPLE_RATE`; `code` travels beside the request). */
-export function singleChunkRequest(req: RenderRequest): RenderPlanRequest {
+/** The single-chunk request for a harness `RenderRequest`: its window, overlap, lookback, mode
+ *  and recordings (`sampleRate` is always `SAMPLE_RATE`; `code` travels beside the request). */
+export function singleChunkRequest(req: RenderRequest): RenderPlanInput {
   return {
+    ...(req.recordings === undefined ? {} : { recordings: req.recordings }),
     length: { kind: 'window', fromBar: req.fromBar, toBar: req.toBar, layout: req.layout },
     chunk: { overlapBars: req.overlapBars, lookbackSec: req.lookbackSec, mode: req.mode },
   };
@@ -644,7 +659,7 @@ export async function planRender(
   validateRenderRequest(request);
   const loops = request.length.kind === 'clip' ? request.length.loops : undefined;
   const song = await evaluateState(rt, code, onPhase);
-  const { cps, seed } = song;
+  const { cps, seed, recordings } = song;
   return asPlanError(() => {
     // The window, the clip segments and the reported structure all come from one structure.
     const structure = loopsApplied(song.structure, loops);
@@ -668,6 +683,7 @@ export async function planRender(
       structure: song.structure,
       frozenSchedule,
       timing,
+      recordings,
     };
     const base: RenderRequest = {
       code,
@@ -692,11 +708,18 @@ export async function planRender(
       const chunks: RenderPass['chunks'] = [];
       const events =
         !request.preset || (request.includeEvents && start === fromBar)
-          ? eventsFromValues(eventSources(full.selected), cps, timing)
+          ? eventsFromValues(eventSources(full.selected), cps, timing, recordings)
           : [];
       const exportEvents = request.preset
         ? full.selected.map((s) =>
-            exportTimingEvent(s.value, s.onsetCycle, Number(s.hap.duration), cps, timing),
+            exportTimingEvent(
+              s.value,
+              s.onsetCycle,
+              Number(s.hap.duration),
+              cps,
+              timing,
+              recordings,
+            ),
           )
         : undefined;
       const decay = exportEvents ? exportDecay(exportEvents, secondsAt(toBar)) : undefined;

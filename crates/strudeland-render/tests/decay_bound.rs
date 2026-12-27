@@ -46,6 +46,7 @@ fn plan(host: &Host, voice: &str) -> PlannedRender {
     let request = RenderPlanRequest {
         length: LengthRequest::Length { bars: 1 },
         instruments: Default::default(),
+        recordings: None,
         preset: Some(ExportPreset::OneShot),
         include_events: None,
         chunk: None,
