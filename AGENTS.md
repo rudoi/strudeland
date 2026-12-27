@@ -159,7 +159,7 @@ the V8 download the host brings.
   outcome. The project session's `guardShutdown` shares the unsaved prompt with window close.
   An approved native exit holds the export permit through Tauri shutdown.
 - `crates/strudeland-project/` the project folder library (layout, `project.json`, path scoping,
-  atomic writes, templates) and the owner of the app data dir and its documents: `AppData`
+  atomic writes, templates; `RenderSet` and `PendingFile` for render sets whose files are written over time under temporary names, published at the end, and discarded on failure) and the owner of the app data dir and its documents: `AppData`
   (`app_data.rs`) locates the dir without Tauri and holds the one load and save, with one
   bad-file policy (a missing, unreadable, corrupt or wrong-schema file gives the defaults, stays
   in place and is reported to the caller to log), for `prefs.json` (app preferences),
@@ -287,7 +287,7 @@ the V8 download the host brings.
   library: `plan` (host to jobs, refusal of unsupported material, its sections named from the
   plan's `sections`; the only V8 caller) and
   `render_planned` (in `pipeline_audio`: a plan to joined audio through an injected chunk renderer),
-  `render` (the worker pool), `join` (sample-exact joiner), `finish` (the one finishing loop: the
+  `render` (the worker pool), `join` (the sample-exact joiners: `Joiner` assembles the window in memory, `FileJoiner` writes a stem set's pending files as chunks finish), `finish` (the one finishing loop: the
   `Leveling` switch between Limited and RepeatSafeStatic, through the `Codec` seam), `splice` (the
   loop splice and its file cuts), `level/` (`loudness.rs`, `true_peak.rs`, `limiter.rs`), `encode/`
   (`wav`, `mp3`, `ogg`, `opus`, `verify` decoders, `EncodeRequest` with the explicit MP3 flush),
@@ -297,7 +297,7 @@ the V8 download the host brings.
   table, preview, the replace policies, ordered publish and the partial write, the dialog
   wording of the planner's length problems (`wording.rs`, `dialog_text`), behind the
   `Pipeline` seam; `testing::FakePipeline` is its fake),
-  `stems` (directory and buffer limits, pre-master float WAV sets and manifest), `output`
+  `stems` (directory and buffer limits, pre-master float WAV sets and manifest; the 512 MiB budget counts the chunks in flight and caps the workers with a warning, and a failed render before publishing removes its set), `output`
   (the suffixes, `OutputTarget` and the atomic write; `export/` resolves destinations), `options`, `summary` (progress and the summary), `bench`, and the `strudeland-render` harness
   binary (`render`, `bench`); its README has the formats, defaults and licences, and
   `tests/vectors/` is written by `render:vectors`. `crates/strudeland-cli/src/render.rs` is

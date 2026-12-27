@@ -22,7 +22,8 @@ passes and stems share this snapshot. Standalone sources use an empty snapshot.
    sample-exactly (a port of `assembleWindow`; `render:vectors` checks it), and the joiner checks
    that they add up to the plan's `musicFrames`. It recomputes no frame count. The
    window is allocated up front and each chunk is copied in as it finishes and then freed, so the
-   render holds the window and the chunks in flight, not every chunk at once.
+   render holds the window and the chunks in flight, not every chunk at once. A stem render joins
+   into the set's files instead (`FileJoiner`) and holds only the chunks in flight.
 4. **Level** (`level/`): `loudness` (BS.1770-4 integrated loudness, a port of
    `src/lib/render/loudness.ts`), `true_peak` (4x oversampling with the Annex 2 filter),
    `limiter` (a true-peak lookahead limiter, exponential release of 50 ms); `prepare` checks and
@@ -70,10 +71,23 @@ filter can put negative contributions in it. A bus reader's sound belongs to the
 group. The catalog includes lookback events, so a group can have a silent file.
 
 `stems.json` identifies the files and records the window, frame count, and sample rate. The
-manifest is written last. If a write fails, already-published files are reported and remain
-in the chosen directory. An existing destination is refused. A set is limited to 128 stems
-and a 512 MiB audio buffer budget. Shorter ranges or fewer parallel workers reduce memory
-pressure on large exports.
+export creates the new directory first and writes each file under a temporary name
+(`.strudeland.tmp-*`) while the chunks render. The window is never held in memory. A failure
+before publishing starts removes the directory and, when this render created it, an empty
+`renders/` folder. After that, `mix.wav` and the stems are published in order and the manifest
+last. If a publish fails, already-published files are reported and remain in the chosen
+directory. A render that is killed or interrupted cannot clean up and leaves the directory with
+its large temporary files, so delete the directory before you retry. An existing destination
+is refused.
+
+A set is limited to 128 stems. The audio buffer budget is 512 MiB and counts the chunks in
+flight: one per worker, one for the file writer, each as large as the largest chunk, plus each
+worker's scratch space and one interleave block. `--jobs` is a ceiling for a stem render. When
+the budget cannot hold that many workers, the render lowers the count (never below one) and adds
+the warning `stem render: workers capped from N to M to stay within the 512 MiB audio buffer
+budget`. When one chunk cannot fit with a single worker, the render is refused with `one chunk
+of stem audio exceeds the 512 MiB buffer limit; use fewer stem groups`. Fewer stem groups lower
+the memory a chunk needs.
 
 ## Game audio presets
 
