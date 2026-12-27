@@ -110,6 +110,24 @@ $: s("bd ~ sd ~")
 Playing or rendering a song evaluates its JavaScript. Review songs from other people before
 running them, and stop playback before applying changes you haven’t reviewed.
 
+### Recordings in songs
+
+A song can play the WAV files in its project's `recordings/` folder. Give the recording a sound
+name, then use it like any other sample:
+
+```js
+samples({ guitar: 'recording:my-guitar' })
+$: s('guitar').slow(16).clip(1)
+```
+
+`recording:` is followed by the file name without `.wav`. Use single quotes, because Strudel turns
+double-quoted strings into patterns. The app, audio export and `strudeland render` read the same
+files, and the song keeps working when you move or rename the project folder. If a
+recording is missing, the song is not played or exported, and a message names the file.
+
+Recordings play live on the default engine. A song with `engine: 'rust'` in its `meta` skips them
+while it plays, but exports include them. Exports do not support `cut` on a recording yet.
+
 ### Sharing voice memos
 
 New projects ignore local recordings in Git. For an existing project, add these lines to its
@@ -121,7 +139,8 @@ root `.gitignore`.
 ```
 
 Previously tracked files stay in Git until you remove them from the index. Earlier commits may
-still contain them. Review recordings and their timing sidecars before sharing a project.
+still contain them. Review recordings and their timing sidecars before sharing a project. A song that
+plays an ignored recording needs that WAV file sent along with it.
 
 ## Instrument library
 

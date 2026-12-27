@@ -11,6 +11,11 @@ stops after the join and `finish` levels and encodes a joined buffer.
 Callers pass the project's validated pins in `RenderOptions.instruments`. All chunks, loop
 passes and stems share this snapshot. Standalone sources use an empty snapshot.
 
+`RenderOptions.recordings` holds the project's recordings the same way (`recordings`): the planner
+gets their WAV headers, and only the recordings a planned job names are read and decoded. A file
+that changed since the snapshot fails the render. A folder that cannot be read fails only songs
+that name a recording. The harness binary takes the folder as `--recordings DIR`.
+
 1. **Plan** (`plan`): `Host::plan_render` evaluates the song once and plans every chunk's engine
    job (the length request is the song's clip, a section, the first N bars or an explicit window).
    Material the engine cannot play (samples, zzfx, sbd, bytebeat, kabelsalat) is refused here, with

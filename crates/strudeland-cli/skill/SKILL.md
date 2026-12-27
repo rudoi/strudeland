@@ -510,7 +510,9 @@ SONG **as it is on disk**, not the app's editor buffer: unsaved edits are not re
 - `samples({ take: 'recording:NAME' })` (single quotes) plays the memo NAME of the song's own
   project with `s('take')`. A memo that is missing or cannot be read fails the render with exit 1
   and writes nothing, as does one that changes during the render (`recording 'NAME' changed while
-  rendering, render again`). A song outside a project has no recordings.
+  rendering, render again`). A song outside a project has no recordings. `strudeland memo list`
+  prints the names. `cut` on a memo is not supported yet and fails the render. The app plays memos
+  on superdough only: with `meta.engine: 'rust'` it skips them while the song plays live.
 - Unsupported sounds fail the whole render with exit 1, nothing written, listing each as
   `s=... keys=... first at bar N` (other samples, zzfx, sbd, bytebeat and kabelsalat are not supported
   yet). Fix or remove those sounds, or render another part of the song.
