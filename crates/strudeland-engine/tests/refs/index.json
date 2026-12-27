@@ -617,6 +617,46 @@
       "sha256": "9a58cd8766c4ced8b313d694013858664974262e782751bfc7cd9085e0fba636",
       "bytes": 22166
     },
+    "fixture-recording-long--mix-0.job.json": {
+      "sha256": "5e127ffdb832d0c56080040732036bdd58edab10f69e7a52a199d288ebb9bf35",
+      "bytes": 1188
+    },
+    "fixture-recording-long--mix-0.ref.json": {
+      "sha256": "610b3c5079a4894cc6532a88548bb9d74c5e9a58a81041077d7ccf039f1e3e13",
+      "bytes": 17110
+    },
+    "fixture-recording-long--mix-1.job.json": {
+      "sha256": "b2983df0fea60894856e5baa8069b2b1649ba49845f6dbee5791d6396736eefc",
+      "bytes": 1490
+    },
+    "fixture-recording-long--mix-1.ref.json": {
+      "sha256": "4047d8ac6a4f9f30e0d4307f62e471614c675634103ee7c592f6b73c760caafe",
+      "bytes": 25396
+    },
+    "fixture-recording-long--mix-2.job.json": {
+      "sha256": "9890bbc2021bc99f7528a78072076a47848d962cb1a03f8ac2a8bf73f6bb432e",
+      "bytes": 1107
+    },
+    "fixture-recording-long--mix-2.ref.json": {
+      "sha256": "5e6104427d40c2ab0e2817a818b0ef63d3f5b9c712a085f202ef8a3bd2760e6d",
+      "bytes": 15152
+    },
+    "fixture-recording-shots--mix-0.job.json": {
+      "sha256": "ea81b44afbf85dd48034a991f100e16a5a8f06b31c576d86b2f04d6429efc12e",
+      "bytes": 5015
+    },
+    "fixture-recording-shots--mix-0.ref.json": {
+      "sha256": "ffce8db3a6e4ae80a12523f854a4f9e1217d7b5a58fac5fd1c8885b2c5edbe4f",
+      "bytes": 22089
+    },
+    "fixture-recording-shots--stems-0.job.json": {
+      "sha256": "2028192ac41f2891dfc61b24a1d69cc20ffd07bfaf727f3488504c378dcfec61",
+      "bytes": 5019
+    },
+    "fixture-recording-shots--stems-0.ref.json": {
+      "sha256": "2cdf47a2af37c315fde32295d427f265977abda6c36033d6923a963cb1b5ab3a",
+      "bytes": 130825
+    },
     "fixture-reverb-change--mix-0.job.json": {
       "sha256": "2b3b2a835edacb99c5888f4cb0f7af0287a14c3384f765863a6722de9ad615d0",
       "bytes": 5311
@@ -2963,6 +3003,54 @@
         "fixture-pad-seam--mix-0.ref.json",
         "fixture-pad-seam--mix-1.ref.json",
         "fixture-pad-seam--mix-2.ref.json"
+      ],
+      "wav": null,
+      "data": null
+    },
+    "fixture-recording-long": {
+      "kind": "fixture",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "363d7abcec1acf2b063c82328956edc97d64fee45f3a4526052fe9f195def22f",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "fd5a0622b401085d451daeda9e4ec475e993a7b66bc20891693143bea2e8ca6e",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "fixture-recording-long--mix-0.job.json",
+        "fixture-recording-long--mix-1.job.json",
+        "fixture-recording-long--mix-2.job.json"
+      ],
+      "envelopes": [
+        "fixture-recording-long--mix-0.ref.json",
+        "fixture-recording-long--mix-1.ref.json",
+        "fixture-recording-long--mix-2.ref.json"
+      ],
+      "wav": null,
+      "data": null
+    },
+    "fixture-recording-shots": {
+      "kind": "fixture",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "e9e0ad55a3a67453425dead565cea3c4055615590592082739c52df6efaf339b",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "fd5a0622b401085d451daeda9e4ec475e993a7b66bc20891693143bea2e8ca6e",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "fixture-recording-shots--mix-0.job.json",
+        "fixture-recording-shots--stems-0.job.json"
+      ],
+      "envelopes": [
+        "fixture-recording-shots--mix-0.ref.json",
+        "fixture-recording-shots--stems-0.ref.json"
       ],
       "wav": null,
       "data": null
