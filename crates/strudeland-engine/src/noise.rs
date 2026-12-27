@@ -1,6 +1,3 @@
-// Port of Blink (Chromium 156.0.8078.4) modules/webaudio/audio_buffer_source_handler.cc.
-// Copyright 2012 The Chromium Authors. BSD-3-Clause; see LICENSE-chromium.
-
 //! Superdough's noise buffers (`noise.mjs`: white, pink, brown, crackle) and the looping
 //! `AudioBufferSourceNode` that plays them.
 //!
@@ -10,24 +7,21 @@
 //! are cached for the run (they depend only on the audio seed, the type and the sample rate);
 //! crackle is regenerated for every voice from the voice seed.
 //!
-//! Playback follows `AudioBufferSourceHandler::RenderFromBuffer` at playback rate 1 with loop on
-//! over the whole buffer: the source starts on `TimeToSampleFrame(start, RoundUp)` and, when the
-//! true start time lies before that frame (a negative `start_frame_offset`), the read index skips
-//! the fraction (`virtual_read_index += |offset|`), which leaves it fractional, so every later
-//! frame takes the linear-interpolation path (`(1 - f) * s[i] + f * s[i + 1]` in double); an
-//! integral read index takes the copying fast path. Both wrap at the buffer end.
+//! They play in a loop over the whole buffer at rate 1 ([`crate::buffer_source`]): a source whose
+//! true start lies before its first frame reads the buffer at a fraction of a frame for good, and
+//! so interpolates; one that starts on a frame copies samples.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::QUANTUM;
+use crate::buffer_source::BufferSource;
 use crate::js::{HashPart, make_random, random_from_seed};
-use crate::osc::{Schedule, ScheduleError};
+#[cfg(test)]
+use crate::osc::Schedule;
+use crate::osc::ScheduleError;
 
 /// Frames of every noise buffer: `2 * sampleRate`.
 pub const NOISE_FRAMES: usize = 2 * crate::SAMPLE_RATE as usize;
-
-/// The loop start frame (`loopStart` is never set, so the loop is the whole buffer).
-const LOOP_START: f64 = 0.0;
 
 /// `getNoiseOscillator`'s `density` default (crackle hit probability `density * 0.01`).
 pub const DEFAULT_DENSITY: f64 = 0.02;
@@ -132,9 +126,9 @@ pub fn noise_buffer(kind: NoiseKind, audio_seed: i32, density: f64, voice_seed: 
 #[derive(Debug, Clone)]
 pub struct NoiseCache {
     audio_seed: i32,
-    white: Option<Rc<[f32]>>,
-    pink: Option<Rc<[f32]>>,
-    brown: Option<Rc<[f32]>>,
+    white: Option<Arc<[f32]>>,
+    pink: Option<Arc<[f32]>>,
+    brown: Option<Arc<[f32]>>,
 }
 
 impl NoiseCache {
@@ -149,7 +143,7 @@ impl NoiseCache {
 
     /// `getNoiseBuffer(type, density, voiceSeed)`: the cached buffer for white/pink/brown (the
     /// density and voice seed are ignored), a fresh buffer for crackle.
-    pub fn get(&mut self, kind: NoiseKind, density: f64, voice_seed: u32) -> Rc<[f32]> {
+    pub fn get(&mut self, kind: NoiseKind, density: f64, voice_seed: u32) -> Arc<[f32]> {
         let slot = match kind {
             NoiseKind::White => &mut self.white,
             NoiseKind::Pink => &mut self.pink,
@@ -177,142 +171,47 @@ impl NoiseCache {
 /// A looping `AudioBufferSourceNode` over a whole mono noise buffer at playback rate 1 (detune
 /// 0, loop points unset), as `getNoiseOscillator` and the FM noise modulators build it.
 #[derive(Debug, Clone)]
-pub struct NoiseSource {
-    buffer: Rc<[f32]>,
-    schedule: Schedule,
-    /// `virtual_read_index_`: the read position in the buffer (fractional after a sub-frame
-    /// start).
-    virtual_read_index: f64,
-}
+pub struct NoiseSource(BufferSource);
 
 impl NoiseSource {
     /// A source over `buffer` (`o.buffer = ...; o.loop = true`). `buffer` must not be empty.
-    pub fn new(buffer: Rc<[f32]>) -> NoiseSource {
-        NoiseSource {
-            buffer,
-            schedule: Schedule::new(),
-            virtual_read_index: 0.0,
-        }
+    pub fn new(buffer: Arc<[f32]>) -> NoiseSource {
+        let mut source = BufferSource::new(vec![buffer]);
+        source.set_loop(0.0, 0.0);
+        NoiseSource(source)
     }
 
     /// `start(when)` at context frame `now` (`start()` is `start(0)`).
     pub fn start(&mut self, when: f64, now: u64) -> Result<(), ScheduleError> {
-        self.schedule.start(when, now)
+        self.0.start(when, 0.0, now)
     }
 
     /// `stop(when)`.
     pub fn stop(&mut self, when: f64) -> Result<(), ScheduleError> {
-        self.schedule.stop(when)
+        self.0.stop(when)
     }
 
     #[cfg(test)]
     pub fn schedule(&self) -> &Schedule {
-        &self.schedule
+        self.0.schedule()
     }
 
     #[cfg(test)]
     pub fn buffer(&self) -> &[f32] {
-        &self.buffer
+        &self.0.channels()[0]
     }
 
     /// The read position after the last processed quantum.
     #[cfg(test)]
     pub fn read_index(&self) -> f64 {
-        self.virtual_read_index
+        self.0.read_index()
     }
 
-    /// `AudioBufferSourceHandler::Process` for the quantum at `quantum_start` into `out`
-    /// (overwritten; zero where the source is silent). Returns whether the output bus carries
-    /// signal (the source plays in this quantum).
+    /// The quantum at `quantum_start` into `out` (overwritten; zero where the source is silent).
+    /// Returns whether the output bus carries signal (the source plays in this quantum).
     pub fn process(&mut self, quantum_start: u64, out: &mut [f32; QUANTUM]) -> bool {
-        out.fill(0.0);
-        let Some(p) = self.schedule.update(quantum_start) else {
-            return false;
-        };
-        self.render_from_buffer(
-            &mut out[p.offset..p.offset + p.frames],
-            p.start_frame_offset,
-        );
-        true
-    }
-
-    /// `RenderFromBuffer` at rate 1, looping over `[0, length)`.
-    fn render_from_buffer(&mut self, dst: &mut [f32], start_time_offset: f64) {
-        let length = self.buffer.len() as f64;
-        let mut vri = self.virtual_read_index;
-        // Forward loop clamping (never reached: the read index wraps as it is advanced).
-        if vri >= length {
-            vri = 0.0f64.min(length - 1.0);
-            self.virtual_read_index = vri;
-        }
-        // Forward start-time adjustment: skip the part of the first frame before the start.
-        if start_time_offset < 0.0 {
-            vri += (start_time_offset * 1.0).abs();
-        }
-        self.virtual_read_index = if vri == vri.floor() {
-            self.fast_path(dst, vri)
-        } else {
-            self.interpolated_path(dst, vri)
-        };
-    }
-
-    /// `ProcessFastPath`: copies whole frames, wrapping at the buffer end.
-    fn fast_path(&self, dst: &mut [f32], vri: f64) -> f64 {
-        let end = self.buffer.len();
-        let mut read = vri as usize;
-        let mut write = 0;
-        let mut remaining = dst.len();
-        while remaining > 0 {
-            let this_time = end.saturating_sub(read).min(remaining);
-            dst[write..write + this_time].copy_from_slice(&self.buffer[read..read + this_time]);
-            write += this_time;
-            read += this_time;
-            remaining -= this_time;
-            if read >= end {
-                // `end - delta + fmod(overflow, delta)` with no overflow at rate 1.
-                read = 0;
-            }
-        }
-        read as f64
-    }
-
-    /// `ProcessInterpolatedPath` at rate 1 with loop on: linear interpolation in double, the
-    /// sample after the last one being the first.
-    fn interpolated_path(&self, dst: &mut [f32], mut vri: f64) -> f64 {
-        let end = self.buffer.len() as f64;
-        let max_index = self.buffer.len() - 1;
-        for d in dst.iter_mut() {
-            let read = vri as usize;
-            let factor = vri - read as f64;
-            let mut read2 = read + 1;
-            if (read as f64) < end && read2 as f64 >= end {
-                let wrapped = vri + 1.0 - end;
-                read2 = if wrapped >= 0.0 { wrapped as usize } else { 0 };
-            } else if read2 >= self.buffer.len() {
-                read2 = read;
-            }
-            let read = read.min(max_index);
-            let read2 = read2.min(max_index);
-            let sample = if read == read2 && read >= 1 {
-                let s1 = f64::from(self.buffer[read - 1]);
-                let s2 = f64::from(self.buffer[read]);
-                s2 + (s2 - s1) * factor
-            } else {
-                let s1 = f64::from(self.buffer[read]);
-                let s2 = f64::from(self.buffer[read2]);
-                (1.0 - factor) * s1 + factor * s2
-            };
-            *d = sample as f32;
-            vri += 1.0;
-            if vri >= end {
-                // `virtual_end_frame - virtual_delta_frames + fmod(overflow, delta)`, the loop
-                // spanning the whole buffer.
-                let delta = end - LOOP_START;
-                let overflow = vri - end;
-                vri = end - delta + overflow % delta;
-            }
-        }
-        vri
+        self.0
+            .process(quantum_start, std::slice::from_mut(out), None)
     }
 }
 
@@ -482,18 +381,18 @@ mod tests {
         let a = cache.get(NoiseKind::Pink, 0.02, 1);
         assert!(cache.is_cached(NoiseKind::Pink));
         let b = cache.get(NoiseKind::Pink, 2.0, 2);
-        assert!(Rc::ptr_eq(&a, &b));
+        assert!(Arc::ptr_eq(&a, &b));
         assert_eq!(&*a, &noise_buffer(NoiseKind::Pink, 3, 0.0, 0)[..]);
         let c1 = cache.get(NoiseKind::Crackle, 2.0, 5);
         let c2 = cache.get(NoiseKind::Crackle, 2.0, 5);
-        assert!(!Rc::ptr_eq(&c1, &c2));
+        assert!(!Arc::ptr_eq(&c1, &c2));
         assert_eq!(c1, c2);
         assert!(!cache.is_cached(NoiseKind::Crackle));
         assert!(!cache.is_cached(NoiseKind::White));
         assert!(!cache.is_cached(NoiseKind::Brown));
     }
 
-    fn ramp(n: usize) -> Rc<[f32]> {
+    fn ramp(n: usize) -> Arc<[f32]> {
         (0..n).map(|i| i as f32).collect::<Vec<_>>().into()
     }
 
@@ -588,7 +487,7 @@ mod tests {
 
     #[test]
     fn the_interpolated_path_loops_through_the_first_sample() {
-        let buf: Rc<[f32]> = vec![1.0f32, 2.0, 3.0, 4.0].into();
+        let buf: Arc<[f32]> = vec![1.0f32, 2.0, 3.0, 4.0].into();
         let mut s = NoiseSource::new(buf);
         // Position 0.5 at frame 1.
         s.start(0.5 / 44100.0, 0).unwrap();
@@ -602,7 +501,7 @@ mod tests {
 
     #[test]
     fn a_one_frame_buffer_loops_on_itself() {
-        let buf: Rc<[f32]> = vec![0.25f32].into();
+        let buf: Arc<[f32]> = vec![0.25f32].into();
         let mut s = NoiseSource::new(buf.clone());
         s.start(0.0, 0).unwrap();
         let out = run(&mut s, 1);

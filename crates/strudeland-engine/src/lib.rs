@@ -4,6 +4,7 @@
 
 pub(crate) mod adsr;
 pub(crate) mod biquad;
+pub(crate) mod buffer_source;
 pub(crate) mod bus;
 pub(crate) mod capability;
 pub(crate) mod chain;

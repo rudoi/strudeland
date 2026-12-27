@@ -45,7 +45,7 @@ and `tests/licence.rs` enforces it. Ported:
 | `osc` | `modules/webaudio/oscillator_handler.cc` (`Process`, the a-rate and k-rate paths, `DoInterpolation`), `modules/webaudio/cpu/arm/oscillator_kernel_neon.cc` (`ProcessKRateVector`, `ProcessARateVectorKernel`), `modules/webaudio/audio_scheduled_source_handler.cc` (`UpdateSchedulingInfo`, `start`/`stop`), `modules/webaudio/constant_source_handler.cc` |
 | `biquad` | `platform/audio/biquad.cc` (`SetLowpassParams`, `SetHighpassParams`, `SetBandpassParams`, `SetNotchParams` for the phaser, `SetNormalizedCoefficients`, `Process`, the macOS `ProcessFast`, `TailFrame`), `modules/webaudio/biquad_filter_handler.cc` (`Process`, `ProcessOnlyAudioParams`, `NormalizeFrequency`, `HasConstantValues`, the tail time), `modules/webaudio/biquad_filter_node.cc` (param ranges), `modules/webaudio/audio_handler.cc` (`ProcessIfNecessary`, `PropagatesSilence`) |
 | `panner` | `platform/audio/stereo_panner.cc` (`PanWithSampleAccurateValues`, `PanToTargetValue`), `modules/webaudio/stereo_panner_handler.cc`, `modules/webaudio/stereo_panner_node.cc` |
-| `noise` | `modules/webaudio/audio_buffer_source_handler.cc` (`Process`, `RenderFromBuffer` at rate 1 with loop on: the start-time skip, `ProcessFastPath`, `ProcessInterpolatedPath`) |
+| `buffer_source` | `modules/webaudio/audio_buffer_source_handler.cc` (`StartSource`, `ClampGrainParameters`, `UpdateEffectiveLoopPoints`, `ComputePlaybackRate`, `RenderFromBuffer`, `ProcessFastPath`, `ProcessInterpolatedPath`; not the backwards branches nor a start duration, which superdough does not use) |
 | `sample` | `media/base/audio_sample_types.h` (integers to `f32`), `platform/audio/audio_bus.cc` (`TryCreateBySampleRateConverting`) |
 | `resample` | `media/base/sinc_resampler.cc` (the 32-tap kernel, the block structure, `Convolve_NEON`), `platform/audio/audio_bus.cc` (the read callback). `media/` is at the root of the Chromium tree |
 | `orbit` | `modules/webaudio/audio_node_input.cc` (`SumAllConnections`), `modules/webaudio/audio_summing_junction.cc`, `platform/audio/audio_bus.cc` (`SumFrom`, `SumFromByUpMixing`), `platform/audio/audio_channel.cc` (`SumFrom`: copy into silence, add otherwise), `modules/webaudio/channel_splitter_handler.cc`, `modules/webaudio/channel_merger_handler.cc` |
@@ -161,8 +161,8 @@ between runs); the engine does not model it.
 
 Noise buffers (`noise.rs`) are generated as `noise.mjs` does, bit for bit (float32 stores, the
 brown recurrence and pink's second rounding read back); white, pink and brown are cached for the
-run from the job's seed, crackle is rebuilt per voice from its voice seed. They play through a
-port of Blink's `AudioBufferSourceNode`: the source starts on `TimeToSampleFrame(t, RoundUp)`, and
+run from the job's seed, crackle is rebuilt per voice from its voice seed. They play through the
+port of Blink's `AudioBufferSourceNode` (`buffer_source.rs`): the source starts on `TimeToSampleFrame(t, RoundUp)`, and
 when `t` lies before that frame Blink skips the fraction (`virtual_read_index += |offset|`), which
 leaves the read index fractional for good, so the source then interpolates linearly between
 samples (in double, looping through the first sample); an on-frame start (or one that the 1/1024
