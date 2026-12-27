@@ -465,6 +465,24 @@ fn an_unreadable_recording_gives_its_reason() {
 }
 
 #[test]
+fn a_refused_recording_is_named_as_its_bank_names_it() {
+    let f = Fixture::new();
+    f.record("take", &take(6, 1_000));
+    // The engine refuses the duck before it joins the bank and the sound to one name.
+    for (name, sound) in [("take", "s('take')"), ("vox_take", "s('take').bank('vox')")] {
+        let code = format!(
+            "const meta = {{ bpm: 120, meter: '4/4' }};
+samples({{ {name}: 'recording:take' }});
+$: {sound}.orbit(1).duckorbit(1).duckdepth(-0.5)"
+        );
+        let message = refusal(f.export(&code, LENGTH_1, What::Mix(None)));
+        let start = format!("the recording '{name}' cannot be played in bar 1: ");
+        assert!(message.contains(&start), "{message}");
+        assert!(!f.renders().exists(), "{name}");
+    }
+}
+
+#[test]
 fn a_take_that_is_cut_off_or_holds_no_numbers_is_refused_by_name() {
     let f = Fixture::new();
     f.record("take", &take(14, 10_000));

@@ -154,13 +154,13 @@ fn resolve(
     Ok((Prepared { request, targets }, preview))
 }
 
-/// Refuses a mix file that would replace a file the project is made of.
 /// Whether nothing is at `path`, not even a link that leads nowhere.
 fn is_free(path: &Path) -> bool {
     path.symlink_metadata()
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
+/// Refuses a mix file that would replace a file the project is made of.
 fn refuse_source(path: &Path, song: &Path) -> Result<(), Error> {
     match SourceFile::at(path, song) {
         Ok(None) => Ok(()),

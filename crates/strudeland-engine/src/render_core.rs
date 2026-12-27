@@ -32,8 +32,8 @@ pub(crate) struct HapTag {
     bar: Option<i64>,
     t: f64,
     s: String,
-    /// Whether `s` is a recording.
-    recording: bool,
+    /// The recording it plays, by the name the song gave it (with the `bank` prefix).
+    recording: Option<String>,
 }
 
 impl HapTag {
@@ -43,13 +43,16 @@ impl HapTag {
             bar,
             t,
             s: sound_name(value.get("s")),
-            recording: false,
+            recording: None,
         }
     }
 
-    /// The tag of a hap that plays one of `samples`, if it does.
-    fn among(mut self, samples: &Samples) -> HapTag {
-        self.recording = samples.names().contains_key(&self.s.to_lowercase());
+    /// The tag of a hap that plays one of `samples`, if it does. `prepared` is the hap's value
+    /// after `prepare_value`, whose `s` carries the `bank` prefix.
+    fn among(mut self, prepared: Option<&crate::job::ValueMap>, samples: &Samples) -> HapTag {
+        self.recording = prepared
+            .map(|value| sound_name(value.get("s")))
+            .filter(|s| samples.names().contains_key(&s.to_lowercase()));
         self
     }
 
@@ -60,7 +63,7 @@ impl HapTag {
     /// The render error `detail` of this hap: its message, of kind `kind`, in its bar.
     pub(crate) fn error(&self, kind: ErrorKind, detail: &str) -> RenderError {
         RenderError {
-            recording: self.recording.then(|| self.s.clone()),
+            recording: self.recording.clone(),
             ..RenderError::new(kind, self.message(detail), self.bar)
         }
     }
@@ -415,7 +418,9 @@ impl Core {
                 self.push_log(missing_duck_target(&target));
             }
             if let Err(e) = ducked {
-                let tag = HapTag::new(bar, t, value).among(&self.samples);
+                // The message keeps the sound as written: the duck runs before the `bank` rewrite.
+                let prepared = prepare_value(value, duration);
+                let tag = HapTag::new(bar, t, value).among(prepared.as_ref(), &self.samples);
                 self.errors.push(tag.error(ErrorKind::Hap, &e.to_string()));
                 return;
             }
@@ -430,7 +435,7 @@ impl Core {
         #[cfg(test)]
         self.seeds.push(seed);
         // The tag of the mutated value (its `s` carries the `bank` prefix).
-        let tag = HapTag::new(bar, t, &value).among(&self.samples);
+        let tag = HapTag::new(bar, t, &value).among(Some(&value), &self.samples);
         let orbit = match self.orbits.find(&value) {
             Ok(k) => k,
             Err(detail) => {
