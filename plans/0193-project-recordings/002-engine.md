@@ -7,6 +7,12 @@ take has no seam. Stages 3 to 5 do not start until the seam measurement passes.
 
 ## Implementation
 
+0. Planner fix first: a recording that follows its hap (`clip`, `loop` or `release` set) counts in
+   `RenderEvent.durSec` for `Number(hap.duration)`, which includes `clip` and `duration`, in plain
+   renders as in preset exports. Today `eventSources` passes only the written length, so a take
+   with `clip(4)` would lose its end at a seam. Synths keep the written length here, so no existing
+   plan changes; their case is a task of its own. The references go stale with this edit and are
+   regenerated once, at the end of this stage.
 1. `src/resample.rs`, port of `media/base/sinc_resampler.cc` with the block structure, the types
    and the NEON lane order in the notes. `src/sample.rs`: WAV parsing and Chromium's scaling,
    `SampleBuffer { channels: Vec<Arc<[f32]>>, frames }` and `SampleBank` from stem to buffer. Both
