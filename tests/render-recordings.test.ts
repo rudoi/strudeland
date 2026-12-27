@@ -63,6 +63,8 @@ function checkPlacement(cps: number, timing: RenderTiming | undefined, bars: num
         const frame = blinkFrame(t);
         // On a whole frame, as Blink reads the time back.
         if (Math.abs(t * SR - frame) > 1e-6) throw new Error(`t ${t} is not on a frame`);
+        // Above it, an envelope would begin one sample late.
+        if (t * SR > frame) throw new Error(`t ${t} reads back above its frame`);
         const known = frames.get(s.onsetCycle) ?? origin + frame;
         frames.set(s.onsetCycle, known);
         if (origin + frame !== known || t < 0) {
@@ -81,6 +83,35 @@ function checkPlacement(cps: number, timing: RenderTiming | undefined, bars: num
   }
   return checks;
 }
+
+test('a source moved by whole frames never reads back above its frame', () => {
+  const r = req({ fromBar: 0, toBar: 64 });
+  const cps = cpsOf(148, '7/8');
+  const plan = windowPlan(r, cps, 0);
+  for (const nudge of [0.03, -0.03, 0.01]) {
+    let last = 0;
+    for (let k = 1; k < 64 * 16; k++) {
+      const [s] = selectHaps([hap(k / 16, k / 16 + 1, { s: 'take', nudge })]).selected;
+      const { t } = chunkHapTiming(s!, r, plan, cps, undefined, true);
+      const start = (t + nudge) * SR;
+      expect(start - Math.round(start)).toBeLessThanOrEqual(0);
+      expect(t).toBeGreaterThan(last);
+      last = t;
+    }
+  }
+});
+
+test('a take with vibrato starts at the same part of a frame wherever it is', () => {
+  const r = req({ fromBar: 0, toBar: 64 });
+  const cps = cpsOf(148, '7/8');
+  const plan = windowPlan(r, cps, 0);
+  const parts = Array.from({ length: 63 }, (_, k) => {
+    const [s] = selectHaps([hap(k + 1, k + 2, { s: 'take', vib: 5 })]).selected;
+    const { t } = chunkHapTiming(s!, r, plan, cps, undefined, true);
+    return Math.round((t * SR - Math.round(t * SR)) * 2 ** 26) / 4;
+  });
+  expect(new Set(parts)).toEqual(new Set([-1]));
+});
 
 describe('placement of a recording', () => {
   test('constant meter: the same frame in every chunk', () => {

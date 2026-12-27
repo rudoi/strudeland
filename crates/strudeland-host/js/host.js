@@ -12544,6 +12544,15 @@
   }
   var FRAME_EPSILON = 0.000001;
   var ONSET_LEAD_FRAMES = 2 ** -24;
+  function recordingSec(frame, value, sampleRate) {
+    const sec = frame / sampleRate;
+    const nudge = nudgeSec(value);
+    const above = (at) => {
+      const over = at * sampleRate - Math.round(at * sampleRate);
+      return over > 0 && over < FRAME_EPSILON;
+    };
+    return Number(value.vib) > 0 || above(sec) || above(sec + nudge) ? Math.max(0, frame - ONSET_LEAD_FRAMES) / sampleRate : sec;
+  }
   function chunkHapTiming(s, req, plan, cps, timing, isRecording) {
     const time = hapTiming(s.onsetCycle, Number(s.hap.duration), plan.c0, cps, timing, plan.bufferStartSec);
     const { sampleRate, fromBar } = req;
@@ -12554,7 +12563,7 @@
     const onset = timing ? time.phaseSec * sampleRate : s.onsetCycle * sampleRate / cps;
     const from = songFrame(fromBar, req, cps, timing);
     const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
-    return { ...time, t: Math.max(0, frame - ONSET_LEAD_FRAMES) / sampleRate };
+    return { ...time, t: recordingSec(Math.max(0, frame), s.value, sampleRate) };
   }
   function orbitCreationOrder(chunk, full, multiChannelOrbits) {
     const firstUse = new Map;

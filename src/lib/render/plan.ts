@@ -382,11 +382,28 @@ export function bucketByBar(
 /** Below this part of a frame, a start after a frame counts as on it: layout times carry rounding
  *  errors, far smaller than this over the longest render. */
 const FRAME_EPSILON = 1e-6;
-/** How far before its frame a recording's onset is written, in frames. `frame / sampleRate` times
- *  the rate can come out just above the frame, and an envelope would then begin one sample late,
- *  in one chunk and not in the next. Far above that rounding (below 1e-8 frames in a chunk of ten
+/** How far before its frame a recording's onset is written, in frames, where that is needed
+ *  (`recordingSec`). Far above that rounding (below 1e-8 frames in a chunk of ten
  *  minutes), and far too little to hear in where the source is read. */
 const ONSET_LEAD_FRAMES = 2 ** -24;
+
+/** The time of a recording's onset at `frame`. Multiplied by the rate again, the time of about one
+ *  frame in fourteen comes out just above the frame, and an envelope would then begin one sample
+ *  late, in one chunk and not in the next. So does a source that starts `nudge` seconds from
+ *  there on a whole frame. A take with vibrato always gets the lead, so that its oscillator starts
+ *  at the same part of a frame in every chunk: a last bit of its phase would change the pitch, and
+ *  add up to another place in the take. */
+function recordingSec(frame: number, value: any, sampleRate: number): number {
+  const sec = frame / sampleRate;
+  const nudge = nudgeSec(value);
+  const above = (at: number) => {
+    const over = at * sampleRate - Math.round(at * sampleRate);
+    return over > 0 && over < FRAME_EPSILON;
+  };
+  return Number(value.vib) > 0 || above(sec) || above(sec + nudge)
+    ? Math.max(0, frame - ONSET_LEAD_FRAMES) / sampleRate
+    : sec;
+}
 
 /**
  * When a selected hap starts in its chunk, and its duration and tempo (`hapTiming`).
@@ -422,7 +439,7 @@ export function chunkHapTiming(
   const onset = timing ? time.phaseSec! * sampleRate : (s.onsetCycle * sampleRate) / cps;
   const from = songFrame(fromBar, req, cps, timing);
   const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
-  return { ...time, t: Math.max(0, frame - ONSET_LEAD_FRAMES) / sampleRate };
+  return { ...time, t: recordingSec(Math.max(0, frame), s.value, sampleRate) };
 }
 
 export interface OrbitCreation {
