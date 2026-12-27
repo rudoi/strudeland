@@ -323,7 +323,11 @@ describe('planRender', () => {
 
 describe('seams inside a recording that moves', () => {
   /** A song of the given haps, at 120 BPM in 4/4 (two seconds a bar) unless `cps` says so. */
-  const song = (haps: any[], cps = 0.5, recordings: DeclaredRecordings = TAKES): PlannerRuntime => ({
+  const song = (
+    haps: any[],
+    cps = 0.5,
+    recordings: DeclaredRecordings = TAKES,
+  ): PlannerRuntime => ({
     evaluate: async () => true,
     evalError: () => null,
     state: () => ({ structure: null, cps, seed: 0 }),

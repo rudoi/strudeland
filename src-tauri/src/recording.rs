@@ -641,7 +641,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use std::sync::Arc;
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, Instant, SystemTime};
 
     use serde_json::json;
     use strudeland_project::{AppData, ProjectError};

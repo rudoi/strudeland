@@ -14,8 +14,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::ProjectError;
 use crate::project::{
-    MAX_STEM_LEN, Placed, Project, ScopedDirectory, atomic_create_bytes, atomic_write_bytes, check_dir,
-    has_exact_name, is_case_only_rename, is_new_stem, is_valid_stem, link_noclobber,
+    MAX_STEM_LEN, Placed, Project, ScopedDirectory, atomic_create_bytes, atomic_write_bytes,
+    check_dir, has_exact_name, is_case_only_rename, is_new_stem, is_valid_stem, link_noclobber,
     move_noreplace, redirects,
 };
 
@@ -1018,10 +1018,7 @@ fn open_recordings_dir(dir: &Path, name: &str) -> Result<ScopedDirectory, Projec
 }
 
 /// Opens `<stem>.wav` in the held folder: a regular file, or the errors of [`wav_meta`].
-fn open_listed(
-    folder: &ScopedDirectory,
-    stem: &str,
-) -> Result<(File, fs::Metadata), ProjectError> {
+fn open_listed(folder: &ScopedDirectory, stem: &str) -> Result<(File, fs::Metadata), ProjectError> {
     let name = wav_name(stem);
     let not_found = || ProjectError::RecordingNotFound(stem.to_string());
     let outside = || ProjectError::PathOutsideProject(format!("{RECORDINGS_DIR}/{name}"));

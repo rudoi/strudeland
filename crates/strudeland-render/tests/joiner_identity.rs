@@ -29,6 +29,7 @@ fn single(plan: &ChunkWindow) -> RenderPlanRequest {
             overlap_bars: 0,
             lookback_sec: LookbackSec::Seconds(plan.lookback_sec),
             mode: Mode::Mix,
+            end_bar: None,
         }),
         timeout_sec: None,
     }

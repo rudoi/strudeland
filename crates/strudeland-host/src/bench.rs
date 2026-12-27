@@ -338,6 +338,7 @@ pub fn request(bars: u32) -> RenderPlanRequest {
             overlap_bars: 0,
             lookback_sec: LookbackSec::Seconds(0.0),
             mode: Mode::Mix,
+            end_bar: None,
         }),
         timeout_sec: None,
     }

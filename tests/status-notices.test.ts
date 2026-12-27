@@ -8,7 +8,13 @@ import {
 } from '../src/lib/status-notices';
 
 const quiet: StatusNoticesInput = {
-  runtime: { evalError: null, outputError: null, tempoOverride: false, recordingWarnings: [], engineWarnings: [] },
+  runtime: {
+    evalError: null,
+    outputError: null,
+    tempoOverride: false,
+    recordingWarnings: [],
+    engineWarnings: [],
+  },
   session: { error: null, metaError: null, notice: null },
   prefs: { error: null },
   control: { status: 'off', path: null, detail: null },

@@ -435,7 +435,8 @@ describe('chunkRequest', () => {
     });
     expect(base.fromBar).toBe(0);
     // The chunk that reaches the end of the window has nothing after it.
-    for (const toBar of [9, 10]) expect('endBar' in chunkRequest({ ...base, toBar }, p)).toBe(false);
+    for (const toBar of [9, 10])
+      expect('endBar' in chunkRequest({ ...base, toBar }, p)).toBe(false);
   });
 });
 

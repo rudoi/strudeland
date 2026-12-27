@@ -159,17 +159,9 @@ fn an_export_never_replaces_a_file_of_the_project() {
             ReplacePolicy::Always,
             ReplacePolicy::CreateNew { approved: true },
         ] {
-            let prepared =
-                prepare(mix(&song, None), Destination::Explicit(out.clone())).unwrap();
+            let prepared = prepare(mix(&song, None), Destination::Explicit(out.clone())).unwrap();
             let mut fake = fake_render(b"new");
-            let result = prepared.run(
-                &mut fake,
-                "code",
-                policy,
-                None,
-                Default::default(),
-                &|_| {},
-            );
+            let result = prepared.run(&mut fake, "code", policy, None, Default::default(), &|_| {});
             assert!(fake.seen.is_empty(), "refused before rendering");
             assert!(matches!(
                 failed(result),

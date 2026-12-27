@@ -447,7 +447,9 @@ impl EngineJob {
                 errors.push(format!("samples.{name}: expected non-empty lists of stems"));
             }
             for stem in stems.lists().flatten().filter(|stem| !is_stem(stem)) {
-                errors.push(format!("samples.{name}: {stem:?} is no name of a recording"));
+                errors.push(format!(
+                    "samples.{name}: {stem:?} is no name of a recording"
+                ));
             }
         }
         if errors.is_empty() {
