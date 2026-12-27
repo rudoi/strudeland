@@ -18,7 +18,7 @@ use crate::coerce::js_to_number_full;
 use crate::job::{JobError, SampleNames, SampleStems, Value};
 use crate::jsmath;
 use crate::params::{ControlError, SampleParams, VoiceParams, note_to_midi};
-use crate::resample::resample;
+use crate::resample::{resample, resampled_frames};
 use crate::reverb::js_round;
 use crate::voice::sound_name;
 
@@ -85,6 +85,15 @@ impl SampleBuffer {
             resample(&source, rate, SAMPLE_RATE_F64).into()
         };
         Ok(SampleBuffer::of((0..wav.channels).map(decoded).collect()))
+    }
+
+    /// The bytes that decoding a file of `frames` frames at `sample_rate` keeps in memory.
+    pub fn decoded_bytes(frames: u64, sample_rate: u32, channels: u16) -> u64 {
+        let frames = usize::try_from(frames).unwrap_or(usize::MAX);
+        let frames = resampled_frames(frames, f64::from(sample_rate), SAMPLE_RATE_F64);
+        (frames as u64)
+            .saturating_mul(u64::from(channels))
+            .saturating_mul(4)
     }
 
     pub fn channels(&self) -> &[Arc<[f32]>] {
@@ -501,6 +510,49 @@ mod tests {
         let size_at = file.len() - data.len() - 4;
         file[size_at..size_at + 4].fill(0xff);
         assert_eq!(decoded(&file), [[-1.0, 1.0]]);
+    }
+
+    #[test]
+    fn decoded_bytes_are_known_before_decoding() {
+        for (rate, channels) in [(3000, 1), (44100, 2), (48000, 2), (96000, 1)] {
+            let file = wav(
+                &fmt(1, channels, rate, 16),
+                &[],
+                &vec![0; usize::from(channels) * 2 * 1001],
+            );
+            let held: usize = decoded(&file).iter().map(|c| c.len() * 4).sum();
+            assert_eq!(
+                SampleBuffer::decoded_bytes(1001, rate, channels),
+                held as u64,
+                "{rate}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_cut_off_is_refused() {
+        let file = wav(&fmt(1, 2, 44100, 16), &[], &[0; 40]);
+        for (cut, frames) in [(1, 9), (4, 9), (14, 6), (39, 0)] {
+            let reason = refusal(&file[..file.len() - cut]);
+            let want = match frames {
+                0 => "no audio in the file".to_string(),
+                n => format!("the file is cut off: {n} of 10 frames are there"),
+            };
+            assert_eq!(reason, want, "{cut} bytes");
+        }
+    }
+
+    #[test]
+    fn samples_that_are_not_finite_are_refused() {
+        for rate in [44100, 48000] {
+            for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                let data = bytes(&[0.5, 0.5, 0.5, bad].map(f32::to_le_bytes));
+                assert_eq!(
+                    refusal(&wav(&fmt(3, 2, rate, 32), &[], &data)),
+                    "the file has samples that are not finite numbers"
+                );
+            }
+        }
     }
 
     #[test]

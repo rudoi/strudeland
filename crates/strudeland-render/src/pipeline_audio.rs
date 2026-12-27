@@ -103,15 +103,31 @@ pub(crate) fn render_planned(
     let frames = music_frames
         .checked_add(tail_frames)
         .ok_or_else(|| RenderError::render("joined frame count overflows"))?;
+    let all_jobs = || jobs.iter().chain(&repeat_jobs);
+    let recorded = recordings::decoded_bytes(opts.recordings.as_ref(), all_jobs())?;
     let (stem_plan, workers) = if let AudioMode::Stems(mode) = mode {
         let layout = StemLayout::for_jobs(&jobs, mode.grouping.into());
-        let workers = stems::validate_budget(
-            mode.budget,
-            layout.ids().len(),
-            frames,
-            &chunks,
-            requested_workers,
-        )?;
+        let validate = |budget| {
+            stems::validate_budget(
+                budget,
+                layout.ids().len(),
+                frames,
+                &chunks,
+                requested_workers,
+            )
+        };
+        let workers = match validate(mode.budget.saturating_sub(recorded)) {
+            // It would fit without the recordings, so they are what to change.
+            Err(_) if recorded > 0 && validate(mode.budget).is_ok() => {
+                return Err(RenderError::Recording(format!(
+                    "the recordings of this song take {} MiB once decoded, which leaves too \
+                     little of the 512 MiB audio buffer budget for the stems; use shorter files \
+                     or fewer stem groups",
+                    recorded.div_ceil(1 << 20)
+                )));
+            }
+            result => result?,
+        };
         (Some((layout, mode.target)), workers)
     } else {
         (None, requested_workers)
@@ -119,7 +135,7 @@ pub(crate) fn render_planned(
 
     let render_started = Instant::now();
     // Before a stem set is reserved, so a recording that cannot be used leaves no folder.
-    let bank = recordings::load(opts.recordings.as_ref(), jobs.iter().chain(&repeat_jobs))?;
+    let bank = recordings::load(opts.recordings.as_ref(), all_jobs())?;
     let report = |event| report_chunk(progress, event, 0, chunk_count);
     let (joined, mut engine_errors, stem_output) = if let Some((layout, target)) = stem_plan {
         // From here every failure drops `reserved`, which removes the set.
@@ -838,6 +854,49 @@ pub(crate) mod tests {
         assert!(takes.iter().all(|t| *t == takes[0]), "{takes:?}");
     }
 
+    /// Files of a few MiB whose decoded audio does not fit: refused from the headers, by name.
+    #[test]
+    fn recordings_that_decode_to_too_much_are_refused_before_they_are_read() {
+        let take = |speed: f64| [json!({ "s": "take", "speed": speed })];
+        let run_take = |frames: u64, speed: f64, mode: AudioMode<'_>| {
+            let (_tmp, project, mut opts) = with_recordings(1);
+            let snapshot = opts.recordings.as_mut().unwrap().as_mut().unwrap();
+            let header = snapshot.entries.get_mut("take").unwrap().as_mut().unwrap();
+            (header.frames, header.sample_rate, header.size) = (frames, 3_000, frames * 2);
+            // So a read would say that it changed.
+            fs::remove_file(project.recording_wav_path("take")).unwrap();
+            let chunks = vec![playing_take(chunk(0, 1, 0, 1000, 0, 1, &take(speed)))];
+            let ramp = Ramp::default();
+            let (result, _) = run_with(planned((0, 1), 1000, chunks, None), &opts, mode, &ramp);
+            assert_eq!(ramp.calls(), 0);
+            render_err(result)
+        };
+        // 64 MiB of 16-bit audio at 3 kHz is 1.84 GiB of floats at 44.1 kHz.
+        let long = run_take(32 << 20, 1.0, AudioMode::Standard);
+        assert_eq!(
+            long,
+            "recording 'take' is too long to render: decoded it needs 2074 MiB, above the 512 MiB \
+             limit for audio buffers"
+        );
+        // Four million frames are 236 MiB, and twice that for a take that plays backwards.
+        let read = "recording 'take' changed while rendering, render again";
+        assert_eq!(run_take(4 << 20, 1.0, AudioMode::Standard), read);
+        let backwards = run_take(5 << 20, -1.0, AudioMode::Standard);
+        assert!(backwards.contains("too long to render"), "{backwards}");
+
+        // The stems get what the recordings leave.
+        let tmp = tempfile::tempdir().unwrap();
+        let target = explicit_target(&tmp.path().join("set")).unwrap();
+        let little = run_take(4 << 20, 1.0, stem_mode(&target, 240 << 20));
+        assert_eq!(little, read);
+        let none = run_take(4 << 20, 1.0, stem_mode(&target, 200 << 20));
+        assert!(
+            none.starts_with("the recordings of this song take 236 MiB once decoded"),
+            "{none}"
+        );
+        assert!(!target.path().exists());
+    }
+
     #[test]
     fn a_recording_that_cannot_be_used_stops_the_render_before_the_set_is_reserved() {
         let take = [json!({ "s": "take" })];
@@ -850,7 +909,7 @@ pub(crate) mod tests {
         let edits: [(Edit, &str); 3] = [
             (|path| fs::remove_file(path).unwrap(), CHANGED),
             (|path| fs::write(path, b"another take").unwrap(), CHANGED),
-            // The same size and time, so only the decoder can tell.
+            // The same size and time: the change time still tells.
             (
                 |path| {
                     let meta = fs::metadata(path).unwrap();
@@ -858,7 +917,7 @@ pub(crate) mod tests {
                     let file = fs::File::options().write(true).open(path).unwrap();
                     file.set_modified(meta.modified().unwrap()).unwrap();
                 },
-                "recording 'take' cannot be read: not a RIFF/WAVE file",
+                CHANGED,
             ),
         ];
         for (edit, text) in edits {
