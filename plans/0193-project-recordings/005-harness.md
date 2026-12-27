@@ -15,8 +15,13 @@
 ## Validation
 
 `render:check` on superdough, then `--engine rust` with `--planner page`, `host` and `batch`, and
-`host:parity` in all three forms. A known defect (placement switched off) in `mutations.ts` that
-the seam gate must catch on `recording-long`, if stage 2 showed the gate can see it.
+`host:parity` in all three forms.
+
+The seam gate cannot catch a wrong placement: it compares levels in bands, and stage 2 measured at
+most 0.07 dB there with the placement off. So there is no mutation for it. Instead a check compares
+samples on both sides of each seam of `recording-long`, as `recording-seams.probe.ts` does, and
+fails above -120 dB. Stage 2 measured -218 dB or better with the placement on and -11 to -37 dB
+with it off in the 7/8 song.
 
 ## The real song
 
