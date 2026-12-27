@@ -30,10 +30,11 @@ pub use project::{
 pub use recents::{MAX_RECENTS, RECENTS_FILE, RecentProject, Recents};
 pub use recording_input::RecordingInput;
 pub use recordings::{
-    ClockOffsetSample, HostNs, OffsetNs, RECORDINGS_DIR, RecordingEntry, RecoveredRecording,
-    RepairReport, RepairSkip, SIDECAR_SCHEMA, Sidecar, SidecarApp, SidecarBacking,
-    SidecarClockOffsets, SidecarInput, SidecarOutput, SidecarTempo, SidecarTiming, WavInfo,
-    format_rfc3339_utc, is_recording_file_name, read_wav_header, recording_dir_entries,
+    ClockOffsetSample, HostNs, OffsetNs, RECORDINGS_DIR, RecordingEntry, RecordingHeader,
+    RecordingSnapshot, RecoveredRecording, RepairReport, RepairSkip, SIDECAR_SCHEMA, Sidecar,
+    SidecarApp, SidecarBacking, SidecarClockOffsets, SidecarInput, SidecarOutput, SidecarTempo,
+    SidecarTiming, WavInfo, format_rfc3339_utc, is_recording_file_name, read_wav_header,
+    recording_dir_entries,
 };
 pub use template::{MAIN_SONG, new_song};
 

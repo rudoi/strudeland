@@ -4,7 +4,7 @@
 //! A memo is `recordings/<stem>.wav` plus an optional `recordings/<stem>.json` sidecar. During a
 //! take the audio goes to `recordings/.<stem>.wav.partial`, which is never listed.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -454,8 +454,46 @@ pub struct WavInfo {
     pub block_align: u16,
 }
 
-/// The chunk layout up to the first data byte.
+/// The recordings a song can name, as [`Project::recording_snapshot`] found them. It holds no
+/// audio, so a render that reads a WAV later compares its size and time with the header here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordingSnapshot {
+    /// The project root the WAVs are read from.
+    pub root: PathBuf,
+    /// By stem: the header, or why the recording cannot be used, in words for the user.
+    pub entries: BTreeMap<String, Result<RecordingHeader, String>>,
+}
+
+/// The header of a recording a song can play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordingHeader {
+    pub frames: u64,
+    pub sample_rate: u32,
+    /// 1 or 2.
+    pub channels: u16,
+    /// Bytes of the WAV.
+    pub size: u64,
+    /// The WAV's mtime, the Unix epoch when unavailable.
+    pub modified: SystemTime,
+}
+
+/// Format tag of integer PCM.
+const TAG_PCM: u16 = 1;
+/// Format tag of float PCM.
+const TAG_FLOAT: u16 = 3;
+/// Format tag of an extensible header, whose sub-format GUID holds the real tag.
+const TAG_EXTENSIBLE: u16 = 0xFFFE;
+/// The sub-format GUID after its first two bytes (the tag), for every plain wave format.
+const SUBFORMAT_TAIL: [u8; 14] = [
+    0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+];
+
+/// The `fmt ` chunk and where the audio is.
 struct RiffLayout {
+    /// The format tag, an extensible header's replaced by its sub-format's when that is a plain
+    /// wave format.
+    tag: u16,
+    bits: u16,
     channels: u16,
     sample_rate: u32,
     block_align: u16,
@@ -482,7 +520,7 @@ fn walk_riff(file: &mut File, file_len: u64) -> Result<RiffLayout, &'static str>
         return Err("not a RIFF/WAVE file");
     }
     let mut offset = 12u64;
-    let mut fmt: Option<(u16, u32, u16)> = None;
+    let mut fmt: Option<RiffLayout> = None;
     for _ in 0..MAX_CHUNKS {
         let mut header = [0u8; 8];
         if !read(offset, &mut header) {
@@ -495,21 +533,33 @@ fn walk_riff(file: &mut File, file_len: u64) -> Result<RiffLayout, &'static str>
                 if !read(offset + 8, &mut body) {
                     return Err("truncated fmt chunk");
                 }
-                let channels = u16::from_le_bytes([body[2], body[3]]);
-                let rate = u32::from_le_bytes(body[4..8].try_into().expect("4 bytes"));
-                let block_align = u16::from_le_bytes([body[12], body[13]]);
-                fmt = Some((channels, rate, block_align));
+                let mut tag = u16::from_le_bytes([body[0], body[1]]);
+                let mut guid = [0u8; 16];
+                if tag == TAG_EXTENSIBLE
+                    && size >= 40
+                    && read(offset + 8 + 24, &mut guid)
+                    && guid[2..] == SUBFORMAT_TAIL
+                {
+                    tag = u16::from_le_bytes([guid[0], guid[1]]);
+                }
+                fmt = Some(RiffLayout {
+                    tag,
+                    bits: u16::from_le_bytes([body[14], body[15]]),
+                    channels: u16::from_le_bytes([body[2], body[3]]),
+                    sample_rate: u32::from_le_bytes(body[4..8].try_into().expect("4 bytes")),
+                    block_align: u16::from_le_bytes([body[12], body[13]]),
+                    data_start: 0,
+                    data_size: 0,
+                });
             }
             b"data" => {
-                let Some((channels, sample_rate, block_align)) = fmt else {
+                let Some(fmt) = fmt else {
                     return Err("no fmt chunk before data");
                 };
                 return Ok(RiffLayout {
-                    channels,
-                    sample_rate,
-                    block_align,
                     data_start: offset + 8,
                     data_size: size,
+                    ..fmt
                 });
             }
             _ => {}
@@ -530,13 +580,65 @@ pub fn read_wav_header(path: &Path) -> Option<WavInfo> {
     if layout.channels == 0 || layout.sample_rate == 0 || layout.block_align == 0 {
         return None;
     }
-    let avail = file_len - layout.data_start;
-    let bytes = u64::from(layout.data_size).min(avail);
     Some(WavInfo {
-        frames: bytes / u64::from(layout.block_align),
+        frames: layout.frames(file_len),
         sample_rate: layout.sample_rate,
         channels: layout.channels,
         block_align: layout.block_align,
+    })
+}
+
+impl RiffLayout {
+    /// The whole frames in the file, for a `block_align` above 0.
+    fn frames(&self, file_len: u64) -> u64 {
+        let avail = file_len - self.data_start;
+        u64::from(self.data_size).min(avail) / u64::from(self.block_align)
+    }
+}
+
+/// The header of a WAV a song can play: 16 or 24-bit integer or 32-bit float PCM with one or two
+/// channels and some audio. The error is the reason in words. Never reads the audio.
+fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, String> {
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let file_len = file.metadata().map_err(|e| e.to_string())?.len();
+    let layout = walk_riff(&mut file, file_len)?;
+    match (layout.tag, layout.bits) {
+        (TAG_PCM, 16 | 24) | (TAG_FLOAT, 32) => {}
+        (TAG_PCM, bits) => {
+            return Err(format!(
+                "{bits}-bit integer samples (use 16 or 24-bit integer or 32-bit float)"
+            ));
+        }
+        (TAG_FLOAT, bits) => {
+            return Err(format!(
+                "{bits}-bit float samples (use 16 or 24-bit integer or 32-bit float)"
+            ));
+        }
+        (tag, _) => {
+            return Err(format!(
+                "WAV format {tag} (use 16 or 24-bit integer or 32-bit float)"
+            ));
+        }
+    }
+    if !(1..=2).contains(&layout.channels) {
+        return Err(format!("{} channels (use one or two)", layout.channels));
+    }
+    if layout.sample_rate == 0 {
+        return Err("a sample rate of 0".into());
+    }
+    if layout.block_align != layout.channels * (layout.bits / 8) {
+        return Err("a frame size that does not match its format".into());
+    }
+    let frames = layout.frames(file_len);
+    if frames == 0 {
+        return Err("no audio in the file".into());
+    }
+    Ok(RecordingHeader {
+        frames,
+        sample_rate: layout.sample_rate,
+        channels: layout.channels,
+        size: meta.len(),
+        modified: meta.modified().unwrap_or(UNIX_EPOCH),
     })
 }
 
@@ -720,6 +822,9 @@ pub fn recording_dir_entries(root: &Path) -> Result<Option<fs::ReadDir>, Project
     }
 }
 
+/// A listed WAV: its stem, path and metadata.
+type ListedWav = (String, PathBuf, fs::Metadata);
+
 impl Project {
     fn recordings_dir(&self) -> PathBuf {
         self.root().join(RECORDINGS_DIR)
@@ -777,12 +882,38 @@ impl Project {
     /// without a WAV are not listed. Each entry's sidecar is read once; a bad sidecar never fails
     /// the listing. A missing `recordings/` gives an empty vec.
     pub fn recordings(&self) -> Result<Vec<RecordingEntry>, ProjectError> {
-        let Some(entries) = recording_dir_entries(self.root())? else {
-            return Ok(Vec::new());
-        };
-        let dir = self.recordings_dir();
+        let (wavs, sidecars) = self.listed_wavs()?;
+        Ok(wavs
+            .into_iter()
+            .map(|(stem, path, meta)| self.entry(&stem, &path, &meta, Some(&sidecars)))
+            .collect())
+    }
+
+    /// The recordings a song can name: the WAVs [`recordings`](Project::recordings) lists, each
+    /// with its header or the reason it cannot be played. Reads headers only.
+    pub fn recording_snapshot(&self) -> Result<RecordingSnapshot, ProjectError> {
+        let (wavs, _) = self.listed_wavs()?;
+        Ok(RecordingSnapshot {
+            root: self.root().to_path_buf(),
+            entries: wavs
+                .into_iter()
+                .map(|(stem, path, meta)| {
+                    let header = playable_header(&path, &meta);
+                    (stem, header)
+                })
+                .collect(),
+        })
+    }
+
+    /// The WAVs of [`recordings`](Project::recordings) in its order, and the names of the JSON
+    /// files beside them.
+    fn listed_wavs(&self) -> Result<(Vec<ListedWav>, HashSet<String>), ProjectError> {
         let mut wavs = Vec::new();
         let mut sidecars = HashSet::new();
+        let Some(entries) = recording_dir_entries(self.root())? else {
+            return Ok((wavs, sidecars));
+        };
+        let dir = self.recordings_dir();
         for entry in entries {
             let entry = entry.map_err(|e| ProjectError::io(&dir, e))?;
             let Ok(name) = entry.file_name().into_string() else {
@@ -807,12 +938,8 @@ impl Project {
             }
             wavs.push((stem.to_owned(), entry.path(), meta));
         }
-        let mut out: Vec<_> = wavs
-            .into_iter()
-            .map(|(stem, path, meta)| self.entry(&stem, &path, &meta, Some(&sidecars)))
-            .collect();
-        out.sort_by(|a, b| a.stem.as_bytes().cmp(b.stem.as_bytes()));
-        Ok(out)
+        wavs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        Ok((wavs, sidecars))
     }
 
     fn entry(
@@ -2759,6 +2886,155 @@ mod tests {
         }
     }
 
+    // --- snapshot ---
+
+    /// `wav(..)` with a format tag and bit depth in its header (the sub-format's for an
+    /// extensible one).
+    fn tagged(fmt_len: u32, tag: u16, bits: u16, channels: u16, data: &[u8]) -> Vec<u8> {
+        let block = channels * (bits / 8);
+        let mut out = wav(fmt_len, false, channels, 44_100, block, None, data);
+        out[34..36].copy_from_slice(&bits.to_le_bytes());
+        if fmt_len == 40 {
+            out[44..46].copy_from_slice(&tag.to_le_bytes());
+            out[46..60].copy_from_slice(&SUBFORMAT_TAIL);
+        } else {
+            out[20..22].copy_from_slice(&tag.to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn snapshot_reads_every_playable_format() {
+        let (_t, p) = new_project();
+        let cases = [
+            ("i16", 16, TAG_PCM, 16, 1),
+            ("i24", 16, TAG_PCM, 24, 2),
+            ("f32", 16, TAG_FLOAT, 32, 2),
+            ("ext i16", 40, TAG_PCM, 16, 2),
+            ("ext i24", 40, TAG_PCM, 24, 1),
+            ("ext f32", 40, TAG_FLOAT, 32, 1),
+        ];
+        for (stem, fmt_len, tag, bits, channels) in cases {
+            let data = vec![0u8; usize::from(channels * (bits / 8)) * 3];
+            put(
+                &p,
+                &format!("{stem}.wav"),
+                &tagged(fmt_len, tag, bits, channels, &data),
+            );
+        }
+        let snapshot = p.recording_snapshot().unwrap();
+        assert_eq!(snapshot.root, p.root());
+        assert_eq!(snapshot.entries.len(), cases.len());
+        for (stem, _, _, _, channels) in cases {
+            let meta = fs::metadata(p.recording_wav_path(stem)).unwrap();
+            assert_eq!(
+                snapshot.entries[stem],
+                Ok(RecordingHeader {
+                    frames: 3,
+                    sample_rate: 44_100,
+                    channels,
+                    size: meta.len(),
+                    modified: meta.modified().unwrap(),
+                }),
+                "{stem}"
+            );
+        }
+    }
+
+    #[test]
+    fn snapshot_says_why_a_recording_cannot_be_played() {
+        let (_t, p) = new_project();
+        let mut wrong_block = tagged(16, TAG_PCM, 16, 2, &[0; 12]);
+        wrong_block[32..34].copy_from_slice(&6u16.to_le_bytes());
+        let mut no_rate = tagged(16, TAG_PCM, 16, 1, &[0; 4]);
+        no_rate[24..28].copy_from_slice(&0u32.to_le_bytes());
+        let mut other_guid = tagged(40, TAG_PCM, 16, 1, &[0; 4]);
+        other_guid[59] = 0;
+        let cases: [(&str, Vec<u8>, &str); 11] = [
+            (
+                "8 bit",
+                tagged(16, TAG_PCM, 8, 1, &[0; 4]),
+                "8-bit integer samples (use 16 or 24-bit integer or 32-bit float)",
+            ),
+            (
+                "32 bit",
+                tagged(40, TAG_PCM, 32, 1, &[0; 4]),
+                "32-bit integer samples (use 16 or 24-bit integer or 32-bit float)",
+            ),
+            (
+                "f64",
+                tagged(16, TAG_FLOAT, 64, 1, &[0; 8]),
+                "64-bit float samples (use 16 or 24-bit integer or 32-bit float)",
+            ),
+            (
+                "alaw",
+                tagged(16, 6, 8, 1, &[0; 4]),
+                "WAV format 6 (use 16 or 24-bit integer or 32-bit float)",
+            ),
+            (
+                "guid",
+                other_guid,
+                "WAV format 65534 (use 16 or 24-bit integer or 32-bit float)",
+            ),
+            (
+                "three",
+                tagged(16, TAG_PCM, 16, 3, &[0; 6]),
+                "3 channels (use one or two)",
+            ),
+            (
+                "none",
+                tagged(16, TAG_PCM, 16, 0, &[0; 6]),
+                "0 channels (use one or two)",
+            ),
+            ("rate", no_rate, "a sample rate of 0"),
+            (
+                "block",
+                wrong_block,
+                "a frame size that does not match its format",
+            ),
+            (
+                "empty",
+                tagged(16, TAG_PCM, 16, 1, &[]),
+                "no audio in the file",
+            ),
+            ("text", b"hello".to_vec(), "not a RIFF/WAVE file"),
+        ];
+        for (stem, bytes, _) in &cases {
+            put(&p, &format!("{stem}.wav"), bytes);
+        }
+        put(&p, "good.wav", &tagged(16, TAG_PCM, 16, 1, &[0; 4]));
+        let snapshot = p.recording_snapshot().unwrap();
+        for (stem, _, reason) in &cases {
+            assert_eq!(snapshot.entries[*stem], Err(reason.to_string()), "{stem}");
+        }
+        assert!(snapshot.entries["good"].is_ok());
+        assert_eq!(snapshot.entries.len(), cases.len() + 1);
+    }
+
+    #[test]
+    fn snapshot_lists_what_the_listing_lists() {
+        let (tmp, p) = new_project();
+        let good = tagged(16, TAG_PCM, 16, 1, &[0; 4]);
+        for name in ["b.wav", "a.wav", "bad.name.wav", ".c.wav.partial", "d.json"] {
+            put(&p, name, &good);
+        }
+        fs::create_dir(rec(&p).join("dir.wav")).unwrap();
+        let target = tmp.path().join("t.wav");
+        fs::write(&target, &good).unwrap();
+        test_symlink!(&target, rec(&p).join("link.wav")).unwrap();
+        let snapshot = p.recording_snapshot().unwrap();
+        let found: Vec<&String> = snapshot.entries.keys().collect();
+        assert_eq!(found, ["a", "b"]);
+        assert_eq!(stems(&p), ["a", "b"]);
+    }
+
+    #[test]
+    fn snapshot_without_recordings_dir_is_empty() {
+        let (_t, p) = new_project();
+        fs::remove_dir_all(rec(&p)).unwrap();
+        assert!(p.recording_snapshot().unwrap().entries.is_empty());
+    }
+
     // --- symlinks ---
 
     #[test]
@@ -2777,6 +3053,7 @@ mod tests {
             );
         };
         outside(p.recordings().map(drop));
+        outside(p.recording_snapshot().map(drop));
         outside(p.default_recording_stem(None).map(drop));
         outside(p.recording_partial_path("x").map(drop));
         outside(p.read_recording_bytes("m").map(drop));
