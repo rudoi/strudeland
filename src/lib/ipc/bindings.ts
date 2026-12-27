@@ -36,6 +36,7 @@ export const COMMANDS = {
   recording_start: ['root', 'songStem', 'fields'],
   recording_stop: ['root', 'sidecar'],
   recording_list: ['root'],
+  recording_snapshot: ['root'],
   recording_rename: ['root', 'stem', 'newStem'],
   recording_delete: ['root', 'stem'],
   recording_read: ['root', 'stem'],
@@ -87,6 +88,7 @@ export interface CommandArgs {
   recording_start: { root: string; songStem?: string | null; fields: unknown };
   recording_stop: { root?: string | null; sidecar?: unknown | null };
   recording_list: { root: string };
+  recording_snapshot: { root: string };
   recording_rename: { root: string; stem: string; newStem: string };
   recording_delete: { root: string; stem: string };
   recording_read: { root: string; stem: string };

@@ -191,6 +191,13 @@ describe('createTauriRecordingApi', () => {
         )
       ).calls,
     ).toEqual([{ cmd: 'recording_list', args: { root: '/p' } }]);
+    const files = { bad: { error: 'no audio in the file' } };
+    const snapshot = await invoked(
+      (api) => api.snapshot('/p'),
+      () => files,
+    );
+    expect(snapshot.calls).toEqual([{ cmd: 'recording_snapshot', args: { root: '/p' } }]);
+    expect(snapshot.result).toEqual(files);
     const r = await invoked(
       (api) => api.rename('/p', 'a-01', 'take'),
       () => 'take',

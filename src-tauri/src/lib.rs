@@ -94,6 +94,7 @@ pub fn run() {
             recording::recording_start,
             recording::recording_stop,
             recording::recording_list,
+            recording::recording_snapshot,
             recording::recording_rename,
             recording::recording_delete,
             recording::recording_read,

@@ -8,12 +8,14 @@
 //! events), and holds the `#[tauri::command]` wrappers, which only resolve paths and move the
 //! work onto a blocking thread; the state mutex is only held there, never across an `.await`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 use strudeland_project::{
-    AppData, HostNs, Project, RecordingEntry, SidecarBacking, SidecarClockOffsets, SidecarOutput,
-    SidecarTempo,
+    AppData, HostNs, Project, RecordingEntry, RecordingHeader, SidecarBacking, SidecarClockOffsets,
+    SidecarOutput, SidecarTempo,
 };
 use strudeland_record::takes::{
     Devices, Platform, Selection, Sink, TakeError, TakeEvent, TakeStart, TakeStatus, TakeStop,
@@ -252,6 +254,43 @@ impl From<TakeEvent> for StateEvent {
     }
 }
 
+/// What a song can play under one stem: the WAV's header, or the reason it cannot be played, in
+/// the words an export uses.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum SongRecording {
+    #[serde(rename_all = "camelCase")]
+    Header {
+        frames: u64,
+        sample_rate: u32,
+        channels: u16,
+        /// Bytes of the WAV.
+        size: u64,
+        modified_ms: u64,
+    },
+    Unreadable {
+        error: String,
+    },
+}
+
+impl From<Result<RecordingHeader, String>> for SongRecording {
+    fn from(entry: Result<RecordingHeader, String>) -> Self {
+        match entry {
+            Ok(header) => SongRecording::Header {
+                frames: header.frames,
+                sample_rate: header.sample_rate,
+                channels: header.channels,
+                size: header.size,
+                modified_ms: header
+                    .modified
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
+            },
+            Err(error) => SongRecording::Unreadable { error },
+        }
+    }
+}
+
 // --- the memo library ---
 
 pub fn list(projects: &ProjectState, root: &str) -> Result<Vec<RecordingEntry>, CommandError> {
@@ -259,6 +298,19 @@ pub fn list(projects: &ProjectState, root: &str) -> Result<Vec<RecordingEntry>, 
         .current_for(root)?
         .recordings()
         .map_err(CommandError::for_memos)
+}
+
+/// The recordings a song of the open project can name, by stem, as an export finds them.
+pub fn snapshot(
+    projects: &ProjectState,
+    root: &str,
+) -> Result<BTreeMap<String, SongRecording>, CommandError> {
+    let snapshot = projects
+        .current_for(root)?
+        .recording_snapshot()
+        .map_err(CommandError::for_memos)?;
+    let entries = snapshot.entries.into_iter();
+    Ok(entries.map(|(stem, e)| (stem, e.into())).collect())
 }
 
 pub fn rename(
@@ -528,6 +580,14 @@ pub async fn recording_list(
     root: String,
 ) -> Result<Vec<RecordingEntry>, CommandError> {
     blocking(app, move |_, projects| list(projects, &root)).await
+}
+
+#[tauri::command]
+pub async fn recording_snapshot(
+    app: AppHandle,
+    root: String,
+) -> Result<BTreeMap<String, SongRecording>, CommandError> {
+    blocking(app, move |_, projects| snapshot(projects, &root)).await
 }
 
 #[tauri::command]
@@ -1014,6 +1074,57 @@ mod tests {
     }
 
     #[test]
+    fn a_song_sees_the_recordings_an_export_sees() {
+        let rig = rig();
+        assert_eq!(snapshot(&rig.projects, &rig.root).unwrap(), BTreeMap::new());
+        let dir = rig.recordings_dir();
+        let silence = vec![0.0; 1_000];
+        let bytes = strudeland_render::encode::wav::encode_wav(
+            &[silence.clone(), silence],
+            48_000,
+            strudeland_render::BitDepth::B16,
+        )
+        .unwrap();
+        std::fs::write(dir.join("take.wav"), &bytes).unwrap();
+        std::fs::write(dir.join("bad.wav"), b"not a wav").unwrap();
+        let modified = UNIX_EPOCH + Duration::from_millis(1_700_000_000_123);
+        let wav = std::fs::File::options()
+            .write(true)
+            .open(dir.join("take.wav"))
+            .unwrap();
+        wav.set_modified(modified).unwrap();
+        let project = rig.projects.current_for(&rig.root).unwrap();
+        let export = project.recording_snapshot().unwrap().entries;
+        let reason = export["bad"].clone().unwrap_err();
+        assert_eq!(
+            serde_json::to_value(snapshot(&rig.projects, &rig.root).unwrap()).unwrap(),
+            json!({
+                "bad": { "error": reason },
+                "take": {
+                    "frames": 1_000,
+                    "sampleRate": 48_000,
+                    "channels": 2,
+                    "size": bytes.len(),
+                    "modifiedMs": 1_700_000_000_123_u64,
+                },
+            })
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_recordings_folder_gives_the_reason_an_export_gives() {
+        let rig = rig();
+        let dir = rig.recordings_dir();
+        let _ = std::fs::remove_dir_all(&dir);
+        std::os::unix::fs::symlink(rig.tmp.path(), &dir).unwrap();
+        let project = rig.projects.current_for(&rig.root).unwrap();
+        let reason = project.recording_snapshot().unwrap_err().to_string();
+        let error = snapshot(&rig.projects, &rig.root).unwrap_err();
+        assert_eq!(error.to_string(), reason);
+    }
+
+    #[test]
     fn library_commands_reject_a_stale_root() {
         let rig = rig();
         rig.take();
@@ -1021,6 +1132,7 @@ mod tests {
         let stale = format!("{}-old", rig.root);
         let changed = CommandError::project_changed();
         assert_eq!(list(&rig.projects, &stale).unwrap_err(), changed);
+        assert_eq!(snapshot(&rig.projects, &stale).unwrap_err(), changed);
         assert_eq!(
             rename(&rig.projects, &stale, "main-01", "x").unwrap_err(),
             changed

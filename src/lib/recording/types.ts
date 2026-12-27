@@ -189,6 +189,20 @@ export interface RecordingEntry {
   modifiedMs: number;
 }
 
+/** A WAV a song can play: its header, and the size and time that tell one version from another. */
+export interface RecordingFile {
+  frames: number;
+  sampleRate: number;
+  channels: number;
+  /** Bytes. */
+  size: number;
+  modifiedMs: number;
+}
+
+/** What the songs of a project can name, by stem: the WAV, or why it cannot be played, in the
+ *  words an export uses. */
+export type RecordingFiles = Readonly<Record<string, RecordingFile | { error: string }>>;
+
 // ---- the controller ----
 
 /** What plays during a take, as the UI resolved it. */
