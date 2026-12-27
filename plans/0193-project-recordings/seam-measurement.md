@@ -77,7 +77,7 @@ cd "$REPO"
 rsync -a src render scripts vendor vite.render.config.ts tsconfig.json package.json bunfig.toml "$COPY/"
 mkdir -p "$COPY/tests/render" "$COPY/crates/strudeland-project"
 rsync -a tests/helpers "$COPY/tests/"
-rsync -a tests/render/corpus tests/render/corpus.json "$COPY/tests/render/"
+rsync -a tests/render/corpus tests/render/corpus.json tests/render/goldens "$COPY/tests/render/"
 cp crates/strudeland-project/instrument-controls.json "$COPY/crates/strudeland-project/"
 ln -s "$REPO/node_modules" "$COPY/node_modules"
 ```
@@ -91,3 +91,57 @@ bun run render:build
 bun scripts/render/probes/recording-seams.probe.ts \
   --engine-bin "$REPO/target/release/strudeland-engine"
 ```
+
+## The check in `render:check`
+
+`recording-long` (7/8, 148 BPM, 20 bars, 3 chunks) has a seam inside a take at bars 8 and 16. The
+seam gate compares the two sides sample by sample there and fails above -120 dB.
+
+| Placement | Bar 8 | Bar 16 | `render:check recording-long` |
+|---|---|---|---|
+| on whole frames | equal | equal | passes on superdough and on the Rust engine with all three planners |
+| old | -37.2 dB | -11.1 dB | exit 1 on superdough and on the Rust engine (`--planner page`) |
+
+The old placement was run in the copy described above. The probe exits 1 there as well, with 0 of 6
+seams passing in the 7/8 song.
+
+## The real song
+
+Measured on a copy of the project with the song changed to `recording:`. The seams were put in the
+middle of the takes, at bars 32, 80 and 96 counted from 0. Superdough and the Rust engine gave the
+same numbers. "Dry" is the take without effects, "guitar" the whole guitar part with room, filters
+and delay.
+
+| Version | Placement | Bar 32 | Bar 80 | Bar 96 |
+|---|---|---|---|---|
+| dry | on whole frames | equal | equal | equal |
+| dry | old | -19.0 dB | -19.0 dB | -21.2 dB |
+| guitar | on whole frames | -72.2 dB | -72.2 dB | -67.3 dB |
+| guitar | old | -19.1 dB | -19.1 dB | -21.3 dB |
+
+The rest in the guitar part comes mostly from its delay. Measured one at a time at bar 32, the
+filters are equal, the room is at -133 dB and the delay of 23 ms at -59 dB. A delay of 20 ms, which
+is a whole number of frames, is equal. Blink keeps the read position of a delay in `f32`, so the
+fraction it reads with depends on where the line is in its buffer. The engine does the same.
+
+The full mix cannot be judged by samples: without the guitar its two sides already differ by about
+-3 dB, because its synths and noise are not placed on whole frames. By level, the seam at bar 80 is
+up to 3.24 dB apart in one band. Without the guitar and with the same early start it is 2.89 dB.
+
+### The export
+
+One-shot of all 112 bars, 165.9 s, 24 bit. It took 27 s: 1.1 s to plan and 25.6 s to render.
+
+- The dry guitar, exported alone, starts on the expected frame at bars 25, 73 and 89 (counted from
+  1) with the song's gain of .615. It differs from the WAV by -96 dB. That fits Blink's 16-bit
+  decoding, which scales positive samples by 1/32767 and negative ones by 1/32768.
+- At bar 89 the take from bar 73 is gone after 12 ms, the release the song sets.
+- Nothing of the dry guitar sounds in bars 1 to 24, 43 to 72 and 107 to 112.
+- The export from a moved copy with another folder name has the same bytes.
+- `renders/my-song-full.wav` was made before the last change to the song, and its high
+  band differs by up to 13 dB in the bars without guitar. `renders/my-song-master.wav` was
+  made after it. Against that file the mean level of every section is within 0.5 dB in each of five
+  bands, and the largest difference in a single bar is 1.6 dB. The two bars of decay differ by up
+  to 5.1 dB in the lowest band.
+- Intro loop: the loop is 96 bars long, and the step from its last sample to its first (0.007) is
+  smaller than the usual step between two samples there (0.011).
