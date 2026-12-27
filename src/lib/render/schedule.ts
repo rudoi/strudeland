@@ -11,8 +11,8 @@ import { recordingOf, sliceSeconds, type DeclaredRecordings } from '../strudel/r
 export interface RenderEvent {
   /** Onset in layout seconds. */
   tSec: number;
-  /** Whole duration in seconds (not the clipped hap part). For a recording that plays its slice
-   *  to the end, how long that takes (`voiceSec`). */
+  /** Whole duration in seconds (not the clipped hap part). For a recording, how long it plays
+   *  (`voiceSec`). */
   durSec: number;
   /** floor(whole.begin) (layout bar). */
   bar: number;
@@ -60,6 +60,9 @@ export interface EventSource {
   value: Record<string, unknown>;
   wholeBeginCycles: number;
   wholeDurCycles: number;
+  /** `Number(hap.duration)`, which `clip` and `duration` change; default the whole's length. Only
+   *  a recording's `durSec` counts it: a take cut off early at a chunk seam is heard. */
+  playedDurCycles?: number;
 }
 
 /** A finite number from a number or numeric string, else null. */
@@ -259,16 +262,19 @@ function exportFilterTailSec(v: Record<string, unknown>): number {
 }
 
 /** How long a hap's voice sounds before its release. Superdough's sampler plays the whole slice
- *  when `clip`, `loop` and `release` are all unset, however long the hap is; every other voice
- *  follows the hap. The effects of an `FX` entry live until the hap ends, so there it is the
- *  longer of the two. */
+ *  when `clip`, `loop` and `release` are all unset, however long the hap is; with one of them set
+ *  a recording lasts as long as the hap plays. Every other voice counts for the hap's whole. The
+ *  effects of an `FX` entry live until the hap ends, so there it is the longer of the two. */
 function voiceSec(
   v: Record<string, unknown>,
-  hapSec: number,
+  wholeSec: number,
+  playedSec: () => number,
   recordings: DeclaredRecordings | undefined,
 ): number {
   const played = recordingOf(v, recordings);
-  if (played === null || v.clip != null || v.loop != null || v.release != null) return hapSec;
+  if (played === null) return wholeSec;
+  const hapSec = playedSec();
+  if (v.clip != null || v.loop != null || v.release != null) return hapSec;
   const slice = sliceSeconds(v, played.bank, recordings!.infos);
   return fxEntries(v).length > 0 ? Math.max(slice, hapSec) : slice;
 }
@@ -291,10 +297,13 @@ function toEvent(
   const delayAmount = timingNum(v.delay);
   const note = typeof v.note === 'number' || typeof v.note === 'string' ? v.note : null;
   const time = hapTiming(src.wholeBeginCycles, src.wholeDurCycles, 0, cps, timing);
+  const playedSec = () =>
+    hapTiming(src.wholeBeginCycles, src.playedDurCycles ?? src.wholeDurCycles, 0, cps, timing)
+      .duration;
 
   return {
     tSec: time.phaseSec ?? time.t,
-    durSec: voiceSec(v, time.duration, recordings),
+    durSec: voiceSec(v, time.duration, playedSec, recordings),
     bar: Math.floor(src.wholeBeginCycles),
     s: typeof v.s === 'string' ? v.s : '',
     orbit: timingNum(v.orbit ?? undefined) ?? 1,

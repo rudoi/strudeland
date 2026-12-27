@@ -88,6 +88,7 @@ export function eventSources(selected: Selected[]): EventSource[] {
     value: s.value,
     wholeBeginCycles: s.onsetCycle,
     wholeDurCycles: s.hap.whole.end.valueOf() - s.hap.whole.begin.valueOf(),
+    playedDurCycles: Number(s.hap.duration),
   }));
 }
 

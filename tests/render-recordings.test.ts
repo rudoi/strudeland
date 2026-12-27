@@ -6,7 +6,7 @@ import type { RenderRequest } from '../src/lib/render/contract';
 import { planEngineJob, validateEngineJob } from '../src/lib/render/engine-job';
 import { planRender, singleChunkRequest, type PlannerRuntime } from '../src/lib/render/job-plan';
 import { exportDecay } from '../src/lib/render/lookback';
-import { chunkHapTiming, selectHaps, windowPlan } from '../src/lib/render/plan';
+import { chunkHapTiming, eventSources, selectHaps, windowPlan } from '../src/lib/render/plan';
 import { eventsFromValues, exportTimingEvent } from '../src/lib/render/schedule';
 import { layoutSegments, renderTiming, type RenderTiming } from '../src/lib/render/timing';
 import { cpsFor, parseMeter } from '../src/lib/strudel/structure';
@@ -157,6 +157,34 @@ describe('durSec of a recording', () => {
     expect(event({ s: 'take' }, declared({})).durSec).toBe(2);
   });
 
+  test('clip and duration count for a recording that follows its hap, not for a synth', () => {
+    const durations = (value: Record<string, unknown>, timing?: RenderTiming) => {
+      const { selected } = selectHaps([hap(1, 1.5, value)]);
+      const [event] = eventsFromValues(eventSources(selected), 0.5, timing, TAKES);
+      const last = selected[0]!;
+      const played = Number(last.hap.duration);
+      const preset = exportTimingEvent(last.value, 1, played, 0.5, timing, TAKES);
+      return [event!.durSec, preset.durSec];
+    };
+    expect(durations({ s: 'take', clip: 4 })).toEqual([4, 4]);
+    expect(durations({ s: 'take', clip: 0.5 })).toEqual([0.5, 0.5]);
+    expect(durations({ s: 'take', loop: 1, duration: 3 })).toEqual([6, 6]);
+    expect(durations({ s: 'take', release: 0.1, duration: 3, clip: 2 })).toEqual([12, 12]);
+    // The effects of an entry live for the played length too.
+    expect(durations({ s: 'take', duration: 5, FX: [{ gain: 1 }] })).toEqual([10, 10]);
+    // The slice is what it was.
+    expect(durations({ s: 'take', duration: 5 })).toEqual([6, 6]);
+    // A synth counts for its written length in a plain render.
+    expect(durations({ s: 'sine', clip: 4 })).toEqual([1, 4]);
+
+    // In a mixed meter the played length goes through the song's clock, as the hap's does.
+    const structure = mixedMeterStructure;
+    const timing = renderTiming(structure, layoutSegments('linear', structure), structure.cps)!;
+    const { selected } = selectHaps([hap(1, 2, { s: 'take', clip: 6 })]);
+    const [event] = eventsFromValues(eventSources(selected), structure.cps, timing, TAKES);
+    expect(event!.durSec).toBeCloseTo(timing.secondsAt(7) - timing.secondsAt(1), 12);
+  });
+
   test('the longer of slice and hap with FX entries', () => {
     expect(event({ s: 'take', FX: [{ gain: 1 }] }).durSec).toBe(6);
     expect(event({ s: 'take', n: 1, FX: [{ gain: 1 }] }).durSec).toBe(2);
@@ -227,6 +255,22 @@ describe('the job', () => {
 });
 
 describe('planRender', () => {
+  test("a chunk after the written end of a clipped take holds the take's start", async () => {
+    const played: PlannerRuntime = {
+      evaluate: async () => true,
+      evalError: () => null,
+      state: () => ({ structure: null, cps: 0.5, seed: 0 }),
+      query: (from, to) => (from <= 1 && to > 1 ? [hap(1, 1.5, { s: 'take', clip: 4 })] : []),
+      recordings: () => TAKES,
+    };
+    const code = 'const meta = { bpm: 120 };';
+    const at = req({ code, fromBar: 2, toBar: 4, lookbackSec: 'auto' });
+    const planned = await planRender(played, code, singleChunkRequest(at), []);
+    const job = JSON.parse(planned.chunks[0]!.json);
+    // Bar 1 to bar 3 is four seconds, of which the window hears the last two.
+    expect(job.pauses.flatMap((p: any) => p.haps)).toMatchObject([{ duration: 4 }]);
+  });
+
   /** A song that plays the six-second take once, from bar 1 to the start of bar 4 (two seconds a
    *  bar), on a hap of half a second. */
   const rt = (recordings?: DeclaredRecordings): PlannerRuntime => ({
