@@ -158,6 +158,40 @@ test('stop() pressed while audio is starting prevents autostart', async () => {
   expect(await pending).toBe(true);
   expect(snap(rt).started).toBe(false);
 });
+test('startPending: from the call of an evaluate that starts until it is done or stopped', async () => {
+  let release!: (v: boolean) => void;
+  const { rt } = fake({ resume: () => new Promise<boolean>((r) => (release = r)) });
+  expect(snap(rt).startPending).toBe(false);
+  const started = rt.evaluate('note("c")');
+  expect(snap(rt)).toMatchObject({ started: false, startPending: true });
+  release(true);
+  await started;
+  expect(snap(rt)).toMatchObject({ started: true, startPending: false });
+  rt.stop();
+
+  const quiet = rt.evaluate('note("c")', { autostart: false });
+  expect(snap(rt).startPending).toBe(false);
+  release(true);
+  await quiet;
+
+  const cancelled = rt.evaluate('note("c")');
+  rt.stop();
+  expect(snap(rt).startPending).toBe(false);
+  // A new play after the stop is pending again, whatever happens to the cancelled one.
+  const next = rt.evaluate('note("d")');
+  expect(snap(rt).startPending).toBe(true);
+  release(true);
+  await Promise.all([cancelled, next]);
+  expect(snap(rt)).toMatchObject({ started: true, startPending: false });
+  rt.stop();
+});
+test('startPending: a failed evaluate starts nothing', async () => {
+  const { rt } = fake();
+  const failed = rt.evaluate('nope(');
+  expect(snap(rt).startPending).toBe(true);
+  expect(await failed).toBe(false);
+  expect(snap(rt)).toMatchObject({ started: false, startPending: false });
+});
 test('init failure after resume leaves audio suspended', async () => {
   const { rt } = fake({
     init: async () => {

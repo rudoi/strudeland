@@ -577,6 +577,19 @@ describe('the store', () => {
     });
   }
 
+  test('canStop: whatever sounds, or a song that still loads', () => {
+    for (const [state] of rows) {
+      const s = get(world(state).arbiter.store);
+      expect([state, s.canStop]).toEqual([state, s.stopTarget !== null]);
+    }
+    const w = world();
+    w.rt.patch({ startPending: true });
+    expect(get(w.arbiter.store)).toMatchObject({ canStop: true, stopTarget: null });
+    w.arbiter.stop();
+    expect(w.log).toEqual(STOP_SONG);
+    expect(get(w.arbiter.store).canStop).toBe(false);
+  });
+
   test('takePhase follows the controller, and is null without one', () => {
     expect(get(world('take with song').arbiter.store).takePhase).toBe('recording');
     expect(get(world('idle').arbiter.store).takePhase).toBe('armed');

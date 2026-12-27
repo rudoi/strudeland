@@ -347,7 +347,9 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
     const allOff = !song && !metronome;
     // 3. Read before the rewind of 2.
     const { armed, loop } = get(playback.store).transport;
-    const wasPlaying = get(runtime.store).started;
+    // A song that still loads would start during the take, so it counts as playing.
+    const { started, startPending } = get(runtime.store);
+    const wasPlaying = started || startPending;
     const start: TakeStart = { root: ss.project.root, stem: null, abort: false, failure: null };
     take = start;
     patch({ phase: 'starting', error: null, warning: null, countInBeat: null });

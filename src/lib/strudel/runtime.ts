@@ -116,6 +116,9 @@ export const HAP_LATENCY_SEC = 0.1;
 
 export interface RuntimeState {
   started: boolean;
+  /** An evaluate that was called and not finished, and that no stop has cancelled, starts the
+   *  song when it is done. It can take a while: a song's recordings are decoded first. */
+  startPending: boolean;
   cps: number;
   /** The meter of the last successful evaluate (4/4 until then). */
   meter: Meter;
@@ -281,6 +284,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   const defaultCps = cpsFor(DEFAULT_BPM, DEFAULT_METER);
   let state: RuntimeState = {
     started: false,
+    startPending: false,
     cps: defaultCps,
     meter: DEFAULT_METER,
     structure: null,
@@ -726,6 +730,9 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   }
 
   let stops = 0;
+  /** `stops` when each evaluate still running was called, for those that start the song. */
+  const starting: number[] = [];
+  const startPending = () => starting.includes(stops);
 
   /**
    * Stops, then makes `to` (the song's engine by default) active; false when it has no backend.
@@ -737,7 +744,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     stops++;
     r.stop();
     pendingSwap = null;
-    patch({ outputError: null });
+    patch({ outputError: null, startPending: startPending() });
     if (drain === null) {
       // Ends the session, cutting every voice already scheduled, also on an engine still playing
       // out a switch.
@@ -988,6 +995,11 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       const id = ++evaluates;
       desired = target;
       desiredBy = id;
+      const generation = options.generation;
+      if (autostart) {
+        starting.push(generation);
+        patch({ startPending: true });
+      }
       if (!state.started) swapTo(target);
       else if (target === activeId) {
         // Back to the playing engine: a switch's target resumed for it is not needed.
@@ -1038,6 +1050,10 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
           }
           evaluating = false;
           queued--;
+          if (autostart) {
+            starting.splice(starting.indexOf(generation), 1);
+            patch({ startPending: startPending() });
+          }
         }
       });
       queue = run.catch(() => {});
