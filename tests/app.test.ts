@@ -962,6 +962,7 @@ describe('createApp options', () => {
       setLimiter: (on) => void log.push(`superdough limiter ${on}`),
       graph: () => (log.push('superdough graph'), null),
       masterLatencySec: () => 0,
+      decode: async (bytes) => ({ bytes: bytes.length }) as unknown as AudioBuffer,
     };
     const rust: RustBackend = {
       id: 'rust',
@@ -1006,6 +1007,47 @@ describe('createApp options', () => {
     app.runtime.setLimiter(true);
     expect(log).toEqual(['superdough limiter true', 'rust limiter true']);
     app.destroy();
+  });
+
+  test('songs load the open project recordings, and another project removes them', async () => {
+    const TAKE = "samples({ guitar: 'recording:take-01' })\ns('guitar')\n";
+    const { api, fake } = fakeProjectApi({
+      '/p': { name: 'p', files: { [MAIN]: TAKE } },
+      '/q': { name: 'q', files: { [MAIN]: TAKE } },
+    });
+    fake.last = '/p';
+    const rec = fakeRecordingApi({ roots: ['/p', '/q'] });
+    rec.fake.memos.set('/p', [entry('take-01', { size: 4 })]);
+    rec.fake.bytes.set('/p:take-01', new Uint8Array(4));
+    const app = createApp({
+      api,
+      inTauri: () => true,
+      controlApi: null,
+      recordingApi: rec.api,
+      prefsApi: null,
+      backends: { superdough: fakeBackends().superdough },
+    });
+    const proto = HTMLCanvasElement.prototype as any;
+    const getContext = proto.getContext;
+    proto.getContext = () => ({ clearRect: () => {}, canvas: { width: 0, height: 0 } });
+    const { getLoadedBuffer, soundMap } = await import('superdough');
+    const evaluate = () => app.session.evaluateBuffer(MAIN, { autostart: false });
+    try {
+      await app.session.init();
+      expect(await evaluate()).toMatchObject({ ok: true, error: null });
+      const [url] = (soundMap.get() as any).guitar.data.samples;
+      expect(getLoadedBuffer(url)).toEqual({ bytes: 4 } as any);
+      expect(await app.session.openPath('/q', { discard: false })).toMatchObject({ ok: true });
+      expect('guitar' in soundMap.get()).toBe(false);
+      expect(await evaluate()).toMatchObject({
+        ok: false,
+        error: "recording 'take-01' not found: this project has no recordings/take-01.wav",
+        errorKind: 'eval',
+      });
+    } finally {
+      proto.getContext = getContext;
+      app.destroy();
+    }
   });
 
   test('the runtime has no rust backend', async () => {

@@ -215,6 +215,8 @@ export interface SessionDeps {
    * are logged; the switch goes on.
    */
   beforeProjectChange?: () => Promise<void>;
+  /** Called when another project took over, right after playback stopped, with its root. */
+  onProjectChanged?: (root: string) => void;
   /** Applied to every state `show()` attaches (a song's stashed state or the blank one). */
   prepareState?: (state: EditorState) => EditorState;
   /** Called at the end of `show()` after a state was attached (not on its early return). */
@@ -752,6 +754,7 @@ export function createSession(deps: SessionDeps): Session {
     generation = gen;
     playback.projectChanged(); // playback always stops when the project changes
     project = info;
+    deps.onProjectChanged?.(info.root);
     instruments = undefined;
     instrumentError = null;
     // Empty while the songs are read; `order` and `songs` are only ever swapped in together, so

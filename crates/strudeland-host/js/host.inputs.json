@@ -101,7 +101,7 @@
     "src/lib/strudel/live-clock.ts": "2694c5187f5d593ef1a75760a11877f5517aebdb5847291a897fa08296f7fda9",
     "src/lib/strudel/metered-pattern.ts": "98dfc133580639c70f9c4016141bbd2a833a8f9185f37143148dc082473b706b",
     "src/lib/strudel/recordings.ts": "1174ce94d2701f231f831ce337145a39ee52324e0c881f6ac08290aa3380a321",
-    "src/lib/strudel/runtime.ts": "14b335275ccd49799639399e4c106e050877a9ac35cf298069356e30ad1ccb82",
+    "src/lib/strudel/runtime.ts": "b1252d52d0ba30387f7e771f4a0438b7fd021cfddc440562c50f771f91eb12f5",
     "src/lib/strudel/seed.ts": "d2453dfd92566e735aa67e36efffa3c0cafd17924134be001527024b760edc06",
     "src/lib/strudel/song.ts": "3847a9ef3924b2ca9b4a3199bf9038559747593f86b13cf2172a06ccb30d104d",
     "src/lib/strudel/structure.ts": "b3d364d267238d6a0321fdcd1471ec71288bf3f0d445932017e6112a65d2e9f3",
@@ -152,5 +152,5 @@
     "vendor/strudel/packages/transpiler/plugin-widgets.mjs": "5aafb2454330002b4594a1d5c3c588560455b6537ef535bc85fda2a4ee5f69e9",
     "vendor/strudel/packages/transpiler/transpiler.mjs": "0d680c8fb69c7ea2843a67ecbc4f07dacdd234362361afcc8b61b6cef315eb2c"
   },
-  "combined": "eef1c8d34a106679249c97de970cae1ffebefb270755d426554ef9116353d7c9"
+  "combined": "8aeb81f02463c81be8a98baa275d02e021c60fbb118719b1f971b3b562d3b7c2"
 }

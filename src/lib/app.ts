@@ -7,6 +7,7 @@ import { createMetronome } from './audio/metronome';
 import { createOutputClock } from './audio/output-clock';
 import { tauriPlaybackApi } from './audio/playback-api';
 import { createRustBackend, type RustBackend } from './audio/rust';
+import { createRecordingSounds } from './audio/recording-sounds';
 import { createSuperdoughBackend, type SuperdoughBackend } from './audio/superdough';
 import { createTauriControlApi, type ControlApi } from './control/api';
 import { createControlHandler, replyTo, type ControlHandler } from './control/handler';
@@ -25,6 +26,7 @@ import { createRecordingController, type RecordingController } from './recording
 import { captureAuditionSynths, createNoteAuditionPlayer } from './audio/note-audition';
 import { createAuditionQueue } from './editor/note-audition-queue';
 import { createMemos, type Memos } from './recording/memos';
+import { createSongRecordings } from './recording/song-recordings';
 import { createPlayArbiter, type PlayArbiter } from './play-arbiter';
 import { createScopeClock, type ScopeClock } from './scope/clock';
 import { prebake } from './strudel/prebake';
@@ -118,10 +120,15 @@ export function createApp(options: AppOptions = {}): App {
     // The Rust engine plays through the app; in a plain browser every song plays on superdough.
     rust: inTauri() ? createRustBackend(tauriPlaybackApi) : undefined,
   };
+  const songRecordings = createSongRecordings({
+    api: recordingApi,
+    sounds: createRecordingSounds((bytes) => superdough.decode(bytes)),
+  });
   runtime = createRuntime({
     backends: { superdough, rust },
+    recordings: songRecordings.open,
     async prebake() {
-      await prebake();
+      await prebake(songRecordings.source);
       captureAuditionSynths();
     },
     hooks: { ...visuals, onPlaybackRequest: stopAuditions },
@@ -189,6 +196,7 @@ export function createApp(options: AppOptions = {}): App {
       memos?.stopPlayback();
       await recording?.stop();
     },
+    onProjectChanged: songRecordings.projectChanged,
   });
   const restoreVimWrite = defineVimWrite(() => void session.save());
   let unprefs: (() => void) | null = prefs.store.subscribe(({ vim, auditionNotes, limiter }) => {

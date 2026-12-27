@@ -142,6 +142,22 @@ export interface RuntimeState {
   limiterAvailable: boolean;
 }
 
+/** The project recordings one evaluate loads (`src/lib/recording/song-recordings.ts`). */
+export interface EvaluateRecordings {
+  /** The evaluate's code runs next: what it asks `samples()` for is loaded for this evaluate. */
+  begin(): void;
+  /** Whether the code loaded a recording. */
+  readonly used: boolean;
+  /**
+   * Makes what the code loaded the only recordings that sound, right before its pattern takes
+   * over; returns the undo. Throws, changing nothing, when a newer evaluate or another project
+   * came first.
+   */
+  install(): () => void;
+  /** The evaluate failed: the recordings installed before it stay, also for `getDuration`. */
+  abandon(): void;
+}
+
 export interface RuntimeHooks {
   beforeEval?: () => void | Promise<void>;
   afterEval?: (r: { code: string; pattern: any; meta: any }) => void;
@@ -222,6 +238,8 @@ export interface RuntimeOptions {
   /** The engines; superdough is active at first. Without `rust`, every song plays on superdough. */
   backends: { superdough: AudioBackend; rust?: AudioBackend };
   prebake: () => Promise<void>;
+  /** Called synchronously by each evaluate; absent, songs load no recordings. */
+  recordings?: () => EvaluateRecordings;
   hooks?: RuntimeHooks;
   /**
    * How long to wait for backend.resume() before treating audio as suspended, for a backend that
@@ -317,7 +335,14 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
    * The options of the evaluate in progress. `repl()`'s hooks are created once, so they read them
    * from here. Evaluates are serialized (`queue`).
    */
-  let pending: EvaluateOptions & { cps: number; meter: Meter; seed: number | undefined } = {
+  let pending: EvaluateOptions & {
+    cps: number;
+    meter: Meter;
+    seed: number | undefined;
+    recordings?: EvaluateRecordings;
+    /** `stops` when the evaluate was called. */
+    generation?: number;
+  } = {
     cps: defaultCps,
     meter: DEFAULT_METER,
     seed: undefined,
@@ -420,7 +445,9 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         playError,
         schedulerPattern: r.scheduler.pattern,
       };
+      let undoRecordings: (() => void) | undefined;
       undoInstall = () => {
+        undoRecordings?.();
         liveClock.restore(previous.clock);
         ({ evaluatedPattern, playbackPattern, playError } = previous);
         r.scheduler.pattern = previous.schedulerPattern;
@@ -441,6 +468,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         const imminent = new State(new TimeSpan(anchor.cycle, end), { cyclist: 'cyclist' });
         queryMetered(seeded, imminent, structure, map, pending.cps);
       }
+      undoRecordings = pending.recordings?.install();
       evaluatedPattern = seeded;
       playError = null;
       playbackPattern =
@@ -469,6 +497,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       // useRNG changes a module global; keep one song's choice from leaking into the next.
       useRNG('legacy');
       beginEvaluate();
+      pending.recordings?.begin();
       // While playing, meta's tempo waits for afterEval, so the old pattern keeps its tempo while
       // the code runs. Stopped, nothing plays: set it now so the first start runs at it.
       if (!r.scheduler.started) setCps(pending.cps);
@@ -520,6 +549,15 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       hooks?.onToggle?.(started);
     },
   });
+
+  // Loading a long recording takes a moment, and a stop pressed meanwhile must win: the code has
+  // run by now, too late for the check `evaluate` makes before it.
+  const rawSetPattern: (pattern: any, autostart?: boolean) => Promise<void> =
+    r.scheduler.setPattern.bind(r.scheduler);
+  r.scheduler.setPattern = (pattern: any, autostart?: boolean) => {
+    const stopped = pending.recordings?.used === true && pending.generation !== stops;
+    return rawSetPattern(pattern, autostart && !stopped);
+  };
 
   // The code's `setcps`/`setcpm` call the scheduler's setCps; note that they did, so afterEval
   // knows whether meta's tempo applies. The runtime's own calls go through the original.
@@ -922,11 +960,14 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         return Promise.resolve(false);
       }
       opts.hooks?.onPlaybackRequest?.();
-      const tempo = {
+      const options = {
         ...evalOpts,
         cps: evalOpts?.cps ?? defaultCps,
         meter: evalOpts?.meter ?? DEFAULT_METER,
         seed: evalOpts?.seed,
+        // Now, not when its turn comes: the code belongs to the project open at this call.
+        recordings: opts.recordings?.(),
+        generation: stops,
       };
       const autostart = evalOpts?.autostart ?? true;
       // Synchronously, before resumeAudio, so this gesture resumes the song's engine.
@@ -951,24 +992,27 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         // not honour its resume(): resume it now, inside this one.
         resumeBackend(backendOf(target)!).catch((e) => console.error(e));
       }
-      const generation = stops;
       // Synchronously, inside the caller's gesture: WebKit only honours resume() there.
       const resumed = resumeAudio();
       queued++;
       const run = queue.then(async () => {
         const running = await resumed;
-        pending = tempo;
+        pending = options;
         evaluating = true;
         const cpsBefore: number = r.scheduler.cps;
         const rngBefore: string = getRNGMode();
         let ok = false;
         try {
           // A stop() pressed after this call wins: evaluate, but don't autostart.
-          ok = (await r.evaluate(code, autostart && running && generation === stops)) !== undefined;
+          ok =
+            (await r.evaluate(code, autostart && running && options.generation === stops)) !==
+            undefined;
           return ok;
         } finally {
           instrumentTranspiler.clear();
           delete pending.instruments;
+          if (!ok) pending.recordings?.abandon();
+          delete pending.recordings;
           codeRunning = false;
           // A failed evaluate changes nothing: undo a tempo its code (or, stopped, meta) set.
           if (!ok && r.scheduler.cps !== cpsBefore) setCps(cpsBefore);

@@ -29720,7 +29720,9 @@ Please check with "npm ls @strudel/core".`);
           playError,
           schedulerPattern: r.scheduler.pattern
         };
+        let undoRecordings;
         undoInstall = () => {
+          undoRecordings?.();
           liveClock.restore(previous.clock);
           ({ evaluatedPattern, playbackPattern, playError } = previous);
           r.scheduler.pattern = previous.schedulerPattern;
@@ -29739,6 +29741,7 @@ Please check with "npm ls @strudel/core".`);
           const imminent = new State(new TimeSpan(anchor2.cycle, end2), { cyclist: "cyclist" });
           queryMetered(seeded, imminent, structure, map2, pending.cps);
         }
+        undoRecordings = pending.recordings?.install();
         evaluatedPattern = seeded;
         playError = null;
         playbackPattern = liveClock.map && liveClock.structure ? meteredPlayback(seeded, liveClock.structure, () => liveClock.map, () => liveClock.phaseOffsetSec, (error) => {
@@ -29757,6 +29760,7 @@ Please check with "npm ls @strudel/core".`);
         await hooks?.beforeEval?.();
         useRNG("legacy");
         beginEvaluate();
+        pending.recordings?.begin();
         if (!r.scheduler.started)
           setCps(pending.cps);
         codeSetCps = false;
@@ -29801,6 +29805,11 @@ Please check with "npm ls @strudel/core".`);
         hooks?.onToggle?.(started);
       }
     });
+    const rawSetPattern = r.scheduler.setPattern.bind(r.scheduler);
+    r.scheduler.setPattern = (pattern3, autostart) => {
+      const stopped = pending.recordings?.used === true && pending.generation !== stops;
+      return rawSetPattern(pattern3, autostart && !stopped);
+    };
     const rawSetCps = r.scheduler.setCps.bind(r.scheduler);
     let staleCheckpoint = null;
     const setCps = (cps2) => {
@@ -30109,11 +30118,13 @@ Please check with "npm ls @strudel/core".`);
           return Promise.resolve(false);
         }
         opts.hooks?.onPlaybackRequest?.();
-        const tempo = {
+        const options = {
           ...evalOpts,
           cps: evalOpts?.cps ?? defaultCps,
           meter: evalOpts?.meter ?? DEFAULT_METER,
-          seed: evalOpts?.seed
+          seed: evalOpts?.seed,
+          recordings: opts.recordings?.(),
+          generation: stops
         };
         const autostart = evalOpts?.autostart ?? true;
         const target = resolveEngine(evalOpts?.engine ?? "superdough");
@@ -30134,22 +30145,24 @@ Please check with "npm ls @strudel/core".`);
           pendingSwap = { to: target, atCycle: Math.floor(position().cycle) + 1 };
           resumeBackend(backendOf(target)).catch((e) => console.error(e));
         }
-        const generation = stops;
         const resumed = resumeAudio();
         queued++;
         const run2 = queue.then(async () => {
           const running = await resumed;
-          pending = tempo;
+          pending = options;
           evaluating = true;
           const cpsBefore = r.scheduler.cps;
           const rngBefore = getRNGMode();
           let ok = false;
           try {
-            ok = await r.evaluate(code, autostart && running && generation === stops) !== undefined;
+            ok = await r.evaluate(code, autostart && running && options.generation === stops) !== undefined;
             return ok;
           } finally {
             instrumentTranspiler.clear();
             delete pending.instruments;
+            if (!ok)
+              pending.recordings?.abandon();
+            delete pending.recordings;
             codeRunning = false;
             if (!ok && r.scheduler.cps !== cpsBefore)
               setCps(cpsBefore);

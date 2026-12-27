@@ -9,6 +9,7 @@ interface Ctx {
   state: string;
   currentTime: number;
   resume(): Promise<void>;
+  decodeAudioData?(bytes: ArrayBuffer): Promise<AudioBuffer>;
 }
 /** superdough's audio controller, as far as this backend and the taps read it: the master output's
  *  gain, a node on the live `AudioContext` (null mid-`reset()`). */
@@ -65,6 +66,11 @@ export interface SuperdoughBackend extends AudioBackend {
   graph(): AudioGraph | null;
   /** The delay the master stage adds to what is heard, in seconds (0 when none). */
   masterLatencySec(): number;
+  /**
+   * An audio file decoded at the live context's rate; works while the context is suspended. It
+   * creates the context when there is none, as `resume` does, so never call it at module load.
+   */
+  decode(bytes: Uint8Array): Promise<AudioBuffer>;
 }
 
 export function createSuperdoughBackend(deps: Deps = defaultDeps): SuperdoughBackend {
@@ -115,6 +121,11 @@ export function createSuperdoughBackend(deps: Deps = defaultDeps): SuperdoughBac
     setLimiter: (on) => master.setLimiter(on),
     limiterAvailable: () => master.available(),
     masterLatencySec: () => master.latencySec(),
+    async decode(bytes) {
+      ctx ??= deps.getContext();
+      // A copy: decoding detaches the buffer it is given.
+      return ctx.decodeAudioData!(bytes.slice().buffer);
+    },
     graph(): AudioGraph | null {
       // getController() would create an AudioContext outside a gesture: never before running.
       if (!isRunning()) return null;
