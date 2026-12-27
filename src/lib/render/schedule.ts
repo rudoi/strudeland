@@ -6,12 +6,7 @@
 import { SAMPLE_RATE } from './contract';
 import { LOOKBACK_MARGIN_SEC } from './thresholds';
 import { hapTiming, type RenderTiming } from './timing';
-import {
-  noteToMidi,
-  recordingOf,
-  sliceSeconds,
-  type DeclaredRecordings,
-} from '../strudel/recordings';
+import { recordingOf, sliceSeconds, type DeclaredRecordings } from '../strudel/recordings';
 
 export interface RenderEvent {
   /** Onset in layout seconds. */
@@ -79,14 +74,18 @@ function num(x: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** MIDI number of a note name, or null where superdough throws. */
+const CHROMAS: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+const NOTE_RE = /^([a-g])([#bs]*)(-?\d+)?$/i;
+
+/** MIDI number of a note name (superdough `noteToMidi`, default octave 3), or null. */
 function noteNameToMidi(name: string): number | null {
-  try {
-    const midi = noteToMidi(name);
-    return Number.isFinite(midi) ? midi : null;
-  } catch {
-    return null;
-  }
+  const m = NOTE_RE.exec(name.trim());
+  if (!m) return null;
+  const [, pc, acc, oct] = m;
+  let semi = CHROMAS[pc!.toLowerCase()]!;
+  for (const ch of acc!) semi += ch === 'b' ? -1 : 1;
+  const octave = oct === undefined ? 3 : Number(oct);
+  return (octave + 1) * 12 + semi;
 }
 
 const midiToFreq = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);

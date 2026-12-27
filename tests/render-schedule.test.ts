@@ -98,6 +98,8 @@ describe('eventsFromValues', () => {
     const e = one({ note: 'h7' });
     expect(e.freq).toBeNull();
     expect(e.note).toBe('h7');
+    // Strudel plays it, but the analysis has never read an `f` for flat.
+    expect(one({ note: 'cf2', s: 'sine' }).freq).toBeNull();
   });
 
   test('room defaults and room 0', () => {
