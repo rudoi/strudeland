@@ -596,8 +596,11 @@ impl RiffLayout {
     }
 }
 
+/// The sample rates a song can play: those the engine decodes, as Chromium does.
+const PLAYABLE_RATES: std::ops::RangeInclusive<u32> = 3000..=768_000;
+
 /// The header of a WAV a song can play: 16 or 24-bit integer or 32-bit float PCM with one or two
-/// channels and some audio. The error is the reason in words. Never reads the audio.
+/// channels, a rate in [`PLAYABLE_RATES`] and some audio. The error is the reason in words. Never reads the audio.
 fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let file_len = file.metadata().map_err(|e| e.to_string())?.len();
@@ -623,8 +626,11 @@ fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, 
     if !(1..=2).contains(&layout.channels) {
         return Err(format!("{} channels (use one or two)", layout.channels));
     }
-    if layout.sample_rate == 0 {
-        return Err("a sample rate of 0".into());
+    if !PLAYABLE_RATES.contains(&layout.sample_rate) {
+        return Err(format!(
+            "a sample rate of {} Hz (use 3000 to 768000 Hz)",
+            layout.sample_rate
+        ));
     }
     if layout.block_align != layout.channels * (layout.bits / 8) {
         return Err("a frame size that does not match its format".into());
@@ -2946,11 +2952,14 @@ mod tests {
         let (_t, p) = new_project();
         let mut wrong_block = tagged(16, TAG_PCM, 16, 2, &[0; 12]);
         wrong_block[32..34].copy_from_slice(&6u16.to_le_bytes());
-        let mut no_rate = tagged(16, TAG_PCM, 16, 1, &[0; 4]);
-        no_rate[24..28].copy_from_slice(&0u32.to_le_bytes());
+        let at_rate = |rate: u32| {
+            let mut wav = tagged(16, TAG_PCM, 16, 1, &[0; 4]);
+            wav[24..28].copy_from_slice(&rate.to_le_bytes());
+            wav
+        };
         let mut other_guid = tagged(40, TAG_PCM, 16, 1, &[0; 4]);
         other_guid[59] = 0;
-        let cases: [(&str, Vec<u8>, &str); 11] = [
+        let cases: [(&str, Vec<u8>, &str); 13] = [
             (
                 "8 bit",
                 tagged(16, TAG_PCM, 8, 1, &[0; 4]),
@@ -2986,7 +2995,21 @@ mod tests {
                 tagged(16, TAG_PCM, 16, 0, &[0; 6]),
                 "0 channels (use one or two)",
             ),
-            ("rate", no_rate, "a sample rate of 0"),
+            (
+                "no rate",
+                at_rate(0),
+                "a sample rate of 0 Hz (use 3000 to 768000 Hz)",
+            ),
+            (
+                "low rate",
+                at_rate(2999),
+                "a sample rate of 2999 Hz (use 3000 to 768000 Hz)",
+            ),
+            (
+                "high rate",
+                at_rate(768_001),
+                "a sample rate of 768001 Hz (use 3000 to 768000 Hz)",
+            ),
             (
                 "block",
                 wrong_block,
@@ -3003,12 +3026,22 @@ mod tests {
             put(&p, &format!("{stem}.wav"), bytes);
         }
         put(&p, "good.wav", &tagged(16, TAG_PCM, 16, 1, &[0; 4]));
+        put(&p, "lowest.wav", &at_rate(3000));
+        put(&p, "highest.wav", &at_rate(768_000));
         let snapshot = p.recording_snapshot().unwrap();
         for (stem, _, reason) in &cases {
             assert_eq!(snapshot.entries[*stem], Err(reason.to_string()), "{stem}");
         }
         assert!(snapshot.entries["good"].is_ok());
-        assert_eq!(snapshot.entries.len(), cases.len() + 1);
+        assert_eq!(
+            snapshot.entries["lowest"].as_ref().unwrap().sample_rate,
+            3000
+        );
+        assert_eq!(
+            snapshot.entries["highest"].as_ref().unwrap().sample_rate,
+            768_000
+        );
+        assert_eq!(snapshot.entries.len(), cases.len() + 3);
     }
 
     #[test]
