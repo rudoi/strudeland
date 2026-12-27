@@ -47,6 +47,11 @@ export const BUILT_IN_SOUNDS: ReadonlySet<string> = new Set([
 /** The name superdough registers a sound under (`registerSound`). */
 export const soundName = (name: string): string => name.toLowerCase().replace(/\s+/g, '_');
 
+/** Whether a project can have a recording of this name: 1 to 64 letters, digits, spaces, `-` and
+ *  `_`, with no space at either end (`is_valid_stem` in the project crate). Never a path. */
+export const isRecordingStem = (stem: string): boolean =>
+  /^[A-Za-z0-9_-](?:[A-Za-z0-9 _-]{0,62}[A-Za-z0-9_-])?$/.test(stem);
+
 const isObject = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object';
 const isAddress = (x: unknown): x is string => typeof x === 'string' && x.startsWith(PREFIX);
 
@@ -139,6 +144,12 @@ function checkStem(stem: string, infos: RecordingInfos | null): void {
     );
   }
   const info = Object.hasOwn(infos, stem) ? infos[stem]! : undefined;
+  if (info === undefined && !isRecordingStem(stem)) {
+    throw new Error(
+      `recording '${stem}': a recording's file name can only have the letters a to z, digits, ` +
+        'spaces, - and _ (64 characters at most), so rename the file',
+    );
+  }
   if (info === undefined) {
     throw new Error(`recording '${stem}' not found: this project has no recordings/${stem}.wav`);
   }

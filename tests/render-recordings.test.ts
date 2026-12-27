@@ -240,6 +240,18 @@ describe('the job', () => {
     expect(job.values.map((v) => v.s)).toEqual(['Zed', 'take', 'keys', 'sine']);
   });
 
+  test('a stem that is a path is refused', () => {
+    const job = plan([hap(0, 1, { s: 'take' })], req(), declared({ take: ['a'] }));
+    const errors = (stem: string) =>
+      validateEngineJob({ ...job, samples: { take: [stem] } }).errors;
+    for (const stem of ['a', 'A b_c-9', 'x'.repeat(64)]) expect(errors(stem)).toEqual([]);
+    for (const stem of ['', '..', '../a', '/a', 'a/b', 'a\\b', 'a.b', ' a', 'a ', 'x'.repeat(65)]) {
+      expect(errors(stem)).toEqual([
+        `samples.take: ${JSON.stringify(stem)} is no name of a recording`,
+      ]);
+    }
+  });
+
   test('is unchanged without a recording in it, whatever the song declared', () => {
     const haps = [hap(0.3, 0.7, { s: 'sine' }), hap(1.1, 2, { s: 'take' })];
     const without = plan(haps, req());

@@ -88,6 +88,12 @@ describe('parseSampleMap', () => {
     expect(message({ take: 'recording:x' }, {})).toBe(want);
     expect(message({ take: 'recording:constructor' })).toStartWith("recording 'constructor' not");
     expect(message({ take: 'recording:A' })).toStartWith("recording 'A' not found");
+    for (const stem of ['café', 'cafe\u0301', '../a', 'a.b', ' a', 'x'.repeat(65)]) {
+      expect(message({ take: `recording:${stem}` })).toBe(
+        `recording '${stem}': a recording's file name can only have the letters a to z, digits, ` +
+          'spaces, - and _ (64 characters at most), so rename the file',
+      );
+    }
   });
 
   test('a stem that cannot be read', () => {

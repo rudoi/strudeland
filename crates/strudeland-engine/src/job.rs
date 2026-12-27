@@ -9,6 +9,7 @@ use std::fmt;
 use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
 
+use crate::coerce::js_to_number_full;
 use crate::render::frame_for_pause;
 
 /// The only job schema this engine reads.
@@ -310,7 +311,25 @@ impl JobError {
     }
 }
 
+/// Whether `stem` is a name a project gives a recording: 1 to 64 letters, digits, spaces, `-` and
+/// `_`, with no space at either end. So a stem is never a path that leads out of the folder.
+fn is_stem(stem: &str) -> bool {
+    (1..=64).contains(&stem.len())
+        && !stem.starts_with(' ')
+        && !stem.ends_with(' ')
+        && stem
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'_' | b'-'))
+}
+
 impl EngineJob {
+    /// Whether a hap plays its recording backwards (`speed` below 0), for which the engine keeps
+    /// a second copy of the audio.
+    pub fn plays_backwards(&self) -> bool {
+        let speed = |v: &ValueMap| v.get("speed").map_or(1.0, js_to_number_full);
+        !self.samples.is_empty() && self.values.iter().any(|v| speed(v) < 0.0)
+    }
+
     /// The stem of every recording the job names, each one once.
     pub fn stems(&self) -> BTreeSet<&str> {
         let lists = self.samples.values().flat_map(SampleStems::lists);
@@ -427,6 +446,9 @@ impl EngineJob {
             if stems.lists().next().is_none() || stems.lists().any(<[String]>::is_empty) {
                 errors.push(format!("samples.{name}: expected non-empty lists of stems"));
             }
+            for stem in stems.lists().flatten().filter(|stem| !is_stem(stem)) {
+                errors.push(format!("samples.{name}: {stem:?} is no name of a recording"));
+            }
         }
         if errors.is_empty() {
             Ok(())
@@ -520,6 +542,55 @@ mod tests {
         assert_eq!(lists, [stems(&["high"]), stems(&["low", "low 2"])]);
         let all: Vec<_> = job.stems().into_iter().collect();
         assert_eq!(all, ["a", "b c", "high", "low", "low 2"]);
+    }
+
+    #[test]
+    fn a_stem_that_is_a_path_is_refused() {
+        let job = |stem: &str| {
+            let mut j = minimal();
+            j["samples"] = json!({ "take": [stem] });
+            parse(j)
+        };
+        for stem in ["a", "A b_c-9", &"x".repeat(64)] {
+            assert!(job(stem).is_ok(), "{stem}");
+        }
+        for stem in [
+            "",
+            "..",
+            "../secret",
+            "/etc/secret",
+            "a/b",
+            "a\\b",
+            "C:a",
+            "a.b",
+            " a",
+            "a ",
+            "é",
+            "a\0",
+            &"x".repeat(65),
+        ] {
+            let e = job(stem).unwrap_err().to_string();
+            let want = format!("samples.take: {stem:?} is no name of a recording");
+            assert!(e.contains(&want), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_negative_speed_needs_the_audio_twice() {
+        let backwards = |values: serde_json::Value, samples: serde_json::Value| {
+            let mut j = minimal();
+            j["values"] = values;
+            j["samples"] = samples;
+            parse(j).unwrap().plays_backwards()
+        };
+        let take = json!({ "take": ["a"] });
+        let forwards = json!([{ "s": "take" }, { "s": "take", "speed": 2 }]);
+        assert!(!backwards(forwards, take.clone()));
+        for speed in [json!(-1), json!("-0.5")] {
+            let values = json!([{ "s": "take" }, { "s": "take", "speed": speed }]);
+            assert!(backwards(values.clone(), take.clone()));
+            assert!(!backwards(values, json!({})));
+        }
     }
 
     #[test]

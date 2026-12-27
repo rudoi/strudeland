@@ -25,7 +25,12 @@ import {
 } from './plan';
 import type { RenderTiming } from './timing';
 import { eventsFromValues, type RenderEvent } from './schedule';
-import { recordingOf, type DeclaredRecordings, type RecordingBank } from '../strudel/recordings';
+import {
+  isRecordingStem,
+  recordingOf,
+  type DeclaredRecordings,
+  type RecordingBank,
+} from '../strudel/recordings';
 
 export const ENGINE_JOB_SCHEMA = 2;
 /** Largest `frames` the engine accepts (2^31). */
@@ -569,9 +574,12 @@ function samplesErrors(samples: unknown): string[] {
   if (!isRecord(samples)) return ['samples: not an object'];
   return Object.entries(samples).flatMap(([name, bank]) => {
     const lists = isRecord(bank) ? Object.values(bank) : [bank];
-    return lists.length > 0 && lists.every(isStemList)
-      ? []
-      : [`samples.${name}: expected non-empty lists of stems`];
+    if (lists.length === 0 || !lists.every(isStemList)) {
+      return [`samples.${name}: expected non-empty lists of stems`];
+    }
+    return (lists.flat() as string[])
+      .filter((stem) => !isRecordingStem(stem))
+      .map((stem) => `samples.${name}: ${JSON.stringify(stem)} is no name of a recording`);
   });
 }
 
