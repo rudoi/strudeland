@@ -168,6 +168,13 @@ describe('--batch', () => {
     });
   });
 
+  test('the request says what the recordings of the song are', () => {
+    const recordings = { take: { frames: 10, sampleRate: 44100, channels: 1 } };
+    const window = { fromBar: 0, toBar: 2, layout: 'linear' as const };
+    expect(batchRequest({ ...window, recordings }).recordings).toEqual(recordings);
+    expect('recordings' in batchRequest(window)).toBe(false);
+  });
+
   const plans = [
     { fromBar: 0, toBar: 8 },
     { fromBar: 8, toBar: 20 },

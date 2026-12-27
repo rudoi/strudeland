@@ -44,6 +44,7 @@ import {
   spawnOrMissing,
   type EngineProcessRunner,
 } from './rust-engine';
+import { CORPUS_RECORDINGS } from './corpus-recordings';
 import { SongFiles } from './host-planner';
 import type { RustRenderer } from './rust-renderer';
 import { RenderFailedError } from './transfer';
@@ -64,10 +65,11 @@ export function findRenderBinary(
   return findCrateBinary(env, 'STRUDELAND_RENDER_BIN', RENDER_PACKAGE, runner, cwd);
 }
 
-/** The `strudeland-render` arguments that render `base`'s window of `songPath`. */
+/** The `strudeland-render` arguments that render `base`'s window of `songPath`. A request with
+ *  recordings gets the folder of the corpus recordings, which its `recordings` describe. */
 export function batchRenderArgs(
   songPath: string,
-  base: Pick<RenderRequest, 'fromBar' | 'toBar' | 'layout'>,
+  base: Pick<RenderRequest, 'fromBar' | 'toBar' | 'layout' | 'recordings'>,
   wavPath: string,
   infoPath: string,
 ): string[] {
@@ -93,6 +95,7 @@ export function batchRenderArgs(
     wavPath,
     '--info',
     infoPath,
+    ...(base.recordings ? ['--recordings', CORPUS_RECORDINGS] : []),
   ];
 }
 

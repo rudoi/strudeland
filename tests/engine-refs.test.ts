@@ -88,6 +88,7 @@ function fixture(o: Partial<FixtureEntry>): FixtureEntry {
     gates: ['twin', 'mix'],
     stochastic: false,
     usesSamples: false,
+    usesRecordings: false,
     rust: 'supported',
     tags: [],
     ...o,

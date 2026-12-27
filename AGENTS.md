@@ -227,6 +227,10 @@ the V8 download the host brings.
   defects the gates must catch), `make-samples.ts`, and `probes/*.probe.ts` (calibration). Use
   `PROBE_EVIDENCE_DIR=<dir>` and `PROBE_LABEL=<suffix>` to direct calibration captures.
   `stem-twin.probe.ts` bisects a twin difference by stem and prints its results.
+  `recording-seams.probe.ts` compares the seams inside recordings sample by sample, in two built-in
+  songs or in any song (`--song FILE --recordings DIR`, chunk settings in its usage text). It shares
+  `gates/recording-seam.ts` with `render:check`, which adds that comparison to the seam gate of the
+  fixtures that list `seamTakes`. A seam that shows nothing fails.
   `tests/render/` the corpus (`corpus.json`, `corpus/*.js`, `samples/`) and `goldens/*.json`.
 - `crates/strudeland-engine/` the single-threaded Rust renderer of engine jobs, ported from
   superdough and Blink at the Chromium tag Playwright drives. `job` (schema 2 and validation),

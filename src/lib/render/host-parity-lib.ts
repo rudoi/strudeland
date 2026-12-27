@@ -5,8 +5,8 @@
  * Tauri, Playwright or cargo.
  */
 
-import type { SegmentLayout } from './contract';
-import type { PlannedRender, RenderPlanRequest } from './job-plan';
+import type { RenderPlanInput, RenderRequest, SegmentLayout } from './contract';
+import type { PlannedRender } from './job-plan';
 import type { PageJobInfo } from './page-job';
 
 /** One step into a JSON value: an object key or an array index. */
@@ -152,11 +152,14 @@ export interface ParityWindow {
   fromBar: number;
   toBar: number;
   layout: SegmentLayout;
+  /** What the song may play of the corpus recordings; absent for a song that names none. */
+  recordings?: RenderRequest['recordings'];
 }
 
 /** The `plan-render` request of a fixture's window: the explicit window kind. */
-export function batchRequest(window: ParityWindow): RenderPlanRequest {
+export function batchRequest(window: ParityWindow): RenderPlanInput {
   return {
+    ...(window.recordings === undefined ? {} : { recordings: window.recordings }),
     length: {
       kind: 'window',
       fromBar: window.fromBar,

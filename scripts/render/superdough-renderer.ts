@@ -46,7 +46,12 @@ const CHANNEL_BATCH = 2;
 
 export class SuperdoughRenderer implements Renderer, JobSource {
   readonly engine = 'superdough' as const;
-  private readonly chromium = new Chromium();
+  private readonly chromium: Chromium;
+
+  /** `recordings` is the folder of the recordings a request describes; default the corpus's. */
+  constructor(recordings?: string) {
+    this.chromium = new Chromium(recordings);
+  }
 
   /** The browser's version (opens it if needed); the Playwright pin fixes it. */
   version(): Promise<string> {

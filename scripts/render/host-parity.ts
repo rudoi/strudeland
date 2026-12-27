@@ -37,6 +37,7 @@ import {
   failureText,
   firstDifference,
   formatBatchDifference,
+  type ParityWindow,
   parseParityArgs,
   PARITY_USAGE,
   scheduleFailed,
@@ -49,7 +50,14 @@ import {
 import type { PageJobInfo } from '../../src/lib/render/page-job';
 import type { ExportPreset, PlannedRender, RenderPlanRequest } from '../../src/lib/render/job-plan';
 import { errorMessage } from '../../src/lib/errors';
-import { ensureBuilt, Limiter, loadCorpus, prepareFixture, stemsRequest } from './check';
+import {
+  ensureBuilt,
+  fixtureRecordings,
+  Limiter,
+  loadCorpus,
+  prepareFixture,
+  stemsRequest,
+} from './check';
 import { findHostBinary, HostPlanner } from './host-planner';
 import type { JobSource } from './job-source';
 import { bunRunner } from './rust-engine';
@@ -89,7 +97,7 @@ async function planBatch(
   host: HostPlanner,
   limit: Limiter,
   code: string,
-  window: { fromBar: number; toBar: number; layout: RenderRequest['layout'] },
+  window: ParityWindow,
 ): Promise<{ ok: true; planned: PlannedRender } | { ok: false; message: string }> {
   try {
     const song = host.songFile(code);
@@ -299,7 +307,7 @@ async function main(argv: string[]): Promise<number> {
   /** The page's whole plan of a window, or its failure; a fatal harness error is rethrown. */
   const pagePlanRender = async (
     code: string,
-    window: { fromBar: number; toBar: number; layout: RenderRequest['layout'] },
+    window: ParityWindow,
   ): Promise<{ ok: true; planned: PlannedRender } | { ok: false; message: string }> => {
     try {
       return {
@@ -317,7 +325,7 @@ async function main(argv: string[]): Promise<number> {
     rmSync(dir, { recursive: true, force: true });
     const code = readSong(fixture.file);
     const [fromBar, toBar] = fixture.windowBars;
-    const window = { fromBar, toBar, layout: fixture.layout };
+    const window = { fromBar, toBar, layout: fixture.layout, ...fixtureRecordings(fixture) };
     const prepared = await prepareFixture(fixture, {
       renderer: page,
       corpus,
@@ -426,6 +434,7 @@ async function main(argv: string[]): Promise<number> {
         lookbackSec: 0,
         mode: 'mix',
         sampleRate: SAMPLE_RATE,
+        ...fixtureRecordings(fixture),
       };
       const h = await plan(host, hostLimit, full);
       const pageErr = prepared.errors.join('; ');

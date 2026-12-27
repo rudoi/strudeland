@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { CORPUS_RECORDINGS } from '../scripts/render/corpus-recordings';
 import {
   BATCH_TIMEOUT_MS,
   batchRenderArgs,
@@ -160,6 +161,11 @@ describe('batchRenderArgs', () => {
       '--info',
       '/o/a.info.json',
     ]);
+  });
+
+  test('a request with recordings names their folder', () => {
+    const args = batchRenderArgs('/s/a.js', { ...BASE, recordings: {} }, '/o/a.wav', '/o/i.json');
+    expect(args.slice(-2)).toEqual(['--recordings', CORPUS_RECORDINGS]);
   });
 });
 

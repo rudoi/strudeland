@@ -6,7 +6,7 @@ mod common;
 
 use std::time::Instant;
 
-use common::{SONG, corpus_song, job, repo_root, request, single_chunk};
+use common::{SONG, corpus_song, fixture_recordings, job, repo_root, request, single_chunk};
 use serde_json::Value;
 use strudeland_engine::EngineJob;
 use strudeland_host::{Host, HostError, Layout, LookbackSec, Mode, RenderPlanRequest, SingleChunk};
@@ -40,7 +40,7 @@ fn every_corpus_fixture_plans_a_valid_engine_job() {
             let code = corpus_song(fixture["file"].as_str().unwrap());
             let window = fixture["windowBars"].as_array().unwrap();
             let layout: Layout = serde_json::from_value(fixture["layout"].clone()).unwrap();
-            let req = single_chunk(
+            let mut req = single_chunk(
                 u32::try_from(window[0].as_u64().unwrap()).unwrap(),
                 u32::try_from(window[1].as_u64().unwrap()).unwrap(),
                 layout,
@@ -50,6 +50,7 @@ fn every_corpus_fixture_plans_a_valid_engine_job() {
                     mode: Mode::Mix,
                 },
             );
+            req.recordings = fixture_recordings(fixture);
             (name, code, req)
         })
         .collect();
