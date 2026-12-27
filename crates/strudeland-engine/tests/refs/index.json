@@ -1402,11 +1402,11 @@
       "bytes": 176444
     },
     "sample-loop-false-clip.job.json": {
-      "sha256": "376c7c74a1c432bd29d903097542d74f586889434a9984aa22bfa740229fa56e",
-      "bytes": 590
+      "sha256": "d76a38eff808901035164a48378d856da23bb384eebfc515f013b953dfe60337",
+      "bytes": 1503
     },
     "sample-loop-false-clip.wav": {
-      "sha256": "6e7077494d4c304f87e5ead3f4afe42b114ac2d36d066b743a764e4b67cd7175",
+      "sha256": "3c6b63e88f8df713acac4029dd488358f333c280ba438a1b97f86bdfc29c6eb1",
       "bytes": 176444
     },
     "sample-loop-points.job.json": {
@@ -4781,7 +4781,7 @@
       "kind": "micro",
       "provenance": {
         "schema": 2,
-        "sourceSha256": "3720cfff4a4fff2155994e0c1c93ffafd6efc8d716f0eecaa94753791dd643d2",
+        "sourceSha256": "723992bc6eb7152616501b5b001fd23121f28d0fe5c7b3a7e50255ef21aaebef",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
         "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",

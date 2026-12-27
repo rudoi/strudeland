@@ -506,7 +506,7 @@ Evidence paths in the table are relative to the plan that added the case: from `
 | `sample-reverse` | negative speeds: the reversed buffer, copied and interpolated | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
 | `sample-begin-end` | `begin` and `end`: the slice length, an offset rounded to a frame at rate 1 | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
 | `sample-loop-points` | `loopBegin` and `loopEnd` on frames and inside them, at rates 1 and 1.3 | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
-| `sample-loop-false-clip` | `loop(0)`, `clip` and `release`: the length of the hap instead of the slice | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-loop-false-clip` | `loop(0)`, `clip`, `release`, and `loop(0)` with `clip(1.05)`: a slice shorter and one longer than the hap each last as long as the hap | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
 | `sample-note-map` | a map by note: a tie, the transpose, `n` wrapping around | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
 | `sample-vib` | `vib` and `vibmod` on `detune`, k-rate | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
 | `sample-penv` | the pitch envelope over the slice | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
