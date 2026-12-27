@@ -40,6 +40,7 @@ pub fn options(length: LengthRequest) -> RenderOptions {
     RenderOptions {
         length,
         instruments: Default::default(),
+        recordings: None,
         jobs: None,
         plan_timeout: Some(Duration::from_secs(120)),
         include_events: false,

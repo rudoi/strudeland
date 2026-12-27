@@ -115,6 +115,7 @@ const BIT_DEPTH: BitDepth = BitDepth::B16;
 fn render_preview(id: String, definition: InstrumentDefinition) -> Result<Vec<u8>, String> {
     let options = RenderOptions {
         instruments: [(id, definition)].into(),
+        recordings: None,
         length: LengthRequest::Length { bars: 1 },
         jobs: Some(1),
         plan_timeout: Some(Duration::from_secs(5)),

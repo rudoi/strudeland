@@ -507,8 +507,12 @@ SONG **as it is on disk**, not the app's editor buffer: unsaved edits are not re
 - A render without a preset cuts at the musical end of the window.
 - `--section` plays the earlier sections' sound into the start of the section; a sound the engine
   cannot play in that lookback region fails the render too.
+- `samples({ take: 'recording:NAME' })` (single quotes) plays the memo NAME of the song's own
+  project with `s('take')`. A memo that is missing or cannot be read fails the render with exit 1
+  and writes nothing, as does one that changes during the render (`recording 'NAME' changed while
+  rendering, render again`). A song outside a project has no recordings.
 - Unsupported sounds fail the whole render with exit 1, nothing written, listing each as
-  `s=... keys=... first at bar N` (samples, zzfx, sbd, bytebeat and kabelsalat are not supported
+  `s=... keys=... first at bar N` (other samples, zzfx, sbd, bytebeat and kabelsalat are not supported
   yet). Fix or remove those sounds, or render another part of the song.
 - `--jobs N` sets the worker threads (default: the core count up to 4). For a stem render it is a
   ceiling: if that many workers would not fit the 512 MiB audio buffer budget, the render uses

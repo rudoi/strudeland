@@ -21,6 +21,10 @@ pub enum RenderError {
     /// buffer, a failed internal check).
     #[error("render failed: {0}")]
     Render(String),
+    /// A recording the song plays changed since it was listed, or cannot be read. Nothing was
+    /// rendered.
+    #[error("{0}")]
+    Recording(String),
     #[error("encode failed: {0}")]
     Encode(String),
     #[error("{}: {source}", path.display())]
@@ -164,6 +168,11 @@ mod tests {
             (
                 RenderError::Render("chunk 2: x".into()),
                 "render failed: chunk 2: x",
+                ExitClass::Failed,
+            ),
+            (
+                RenderError::Recording("recording 'x' cannot be read: denied".into()),
+                "recording 'x' cannot be read: denied",
                 ExitClass::Failed,
             ),
             (

@@ -6,7 +6,7 @@ use std::time::Instant;
 use strudeland_engine::{EngineJob, UnsupportedSignature, unsupported_signatures};
 use strudeland_host::{ExportPreset, Host, PlannedRender, PlannedSection, RenderPlanRequest};
 
-use crate::{RenderError, RenderOptions, Unsupported};
+use crate::{RenderError, RenderOptions, Unsupported, recordings};
 
 /// Plans every chunk of the render in one host call, on a host that is dropped (with its
 /// isolate's memory) before this returns. Returns the plan and the milliseconds it took.
@@ -18,7 +18,7 @@ pub(crate) fn plan(
     let started = Instant::now();
     let request = RenderPlanRequest {
         instruments: opts.instruments.clone(),
-        recordings: None,
+        recordings: opts.recordings.as_ref().map(recordings::infos),
         length: opts.length.clone(),
         preset,
         include_events: opts.include_events.then_some(true),

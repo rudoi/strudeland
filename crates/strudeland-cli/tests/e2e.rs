@@ -369,6 +369,76 @@ $: song(meta, { body: note("c4 e4").apply(duet()) });
 }
 
 #[test]
+fn a_project_song_renders_its_recording() {
+    use std::ffi::OsStr;
+    use std::fs;
+    let temp = tempfile::tempdir().unwrap();
+    let project =
+        strudeland_project::Project::create(&temp.path().join("project"), "take").unwrap();
+    let code = "const meta = { bpm: 120, meter: '4/4' };
+samples({ take: 'recording:my take' });
+$: s('take')
+";
+    let song = project.root().join("songs/main.js");
+    fs::write(&song, code).unwrap();
+    // Gone until a render writes a file.
+    let renders = project.root().join("renders");
+    fs::remove_dir(&renders).unwrap();
+    let run = |song: &Path, extra: &[&str]| {
+        let flags = ["--length", "1", "--loudness", "off", "--bit-depth", "32f"];
+        let mut args = vec![song.as_os_str()];
+        args.extend(flags.iter().chain(extra).map(OsStr::new));
+        let out = render(&args);
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        (out.status.code(), stderr)
+    };
+
+    let (code_missing, stderr) = run(&song, &[]);
+    assert_eq!(code_missing, Some(1), "{stderr}");
+    assert_eq!(
+        stderr,
+        "error: eval: recording 'my take' not found: this project has no recordings/my take.wav\n"
+    );
+    assert!(!renders.exists());
+
+    // A sawtooth of 100 frames, mono 16-bit at 44.1 kHz.
+    let sample = |i: usize| ((i % 100) as i16 - 50) * 300;
+    let data: Vec<u8> = (0..22_050).flat_map(|i| sample(i).to_le_bytes()).collect();
+    let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
+    wav.extend(44_100u32.to_le_bytes());
+    wav.extend(88_200u32.to_le_bytes());
+    wav.extend(b"\x02\0\x10\0data");
+    wav.extend((data.len() as u32).to_le_bytes());
+    wav.extend(data);
+    fs::write(project.recording_wav_path("my take"), wav).unwrap();
+    let (code_ok, stderr) = run(&song, &[]);
+    assert_eq!(code_ok, Some(0), "{stderr}");
+    let bytes = fs::read(renders.join("main-len1.wav")).unwrap();
+    let played: Vec<f32> = wav_chunk(&bytes, b"data")
+        .unwrap()
+        .chunks_exact(8)
+        .map(|frame| f32::from_le_bytes(frame[..4].try_into().unwrap()))
+        .collect();
+    assert_eq!(played.len(), 88_200);
+    for (i, &x) in played.iter().enumerate().take(20_000).skip(600) {
+        let want = f32::from(sample(i)) / 32_768.0 * 0.8;
+        assert!((x - want).abs() < 1e-4, "frame {i}: {x}, not {want}");
+    }
+
+    // The same song beside no project.
+    let loose = temp.path().join("loose.js");
+    fs::write(&loose, code).unwrap();
+    let out = temp.path().join("loose.wav");
+    let (code_loose, stderr) = run(&loose, &["--out", out.to_str().unwrap()]);
+    assert_eq!(code_loose, Some(1), "{stderr}");
+    assert_eq!(
+        stderr,
+        "error: eval: recording 'my take': this song is not in a project, so it has no recordings folder\n"
+    );
+    assert!(!out.exists());
+}
+
+#[test]
 fn render_writes_a_wav_through_the_real_pipeline() {
     use std::ffi::OsStr;
     let dir = tempfile::tempdir().unwrap();

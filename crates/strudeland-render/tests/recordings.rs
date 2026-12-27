@@ -1,0 +1,411 @@
+//! Songs that play their project's recordings, through the whole export: the audio of mixes, stems
+//! and loop presets, a moved project, and what a missing or changed file leaves behind.
+
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use common::float_wav;
+use serde_json::Value;
+use strudeland_engine::wav::{read_f32, write_f32};
+use strudeland_host::LengthRequest;
+use strudeland_project::{Project, ProjectSnapshot};
+use strudeland_render::export::{
+    Destination, Event, Finished, Kind, RealPipeline, ReplacePolicy, Request, prepare,
+};
+use strudeland_render::testing::lcg_noise;
+use strudeland_render::{ExportPreset, Progress, RenderError, StemGrouping};
+
+/// A bar at 120 bpm in 4/4.
+const BAR: usize = 88_200;
+/// The level a mono recording plays at in both channels: superdough's default gain, with no pan.
+const LEVEL: f64 = 0.8;
+
+const LENGTH_1: LengthRequest = LengthRequest::Length { bars: 1 };
+const CLIP: LengthRequest = LengthRequest::Clip { loops: None };
+
+/// A one-bar song that plays the recording `take` once.
+const ONE_TAKE: &str = "const meta = { bpm: 120, meter: '4/4' };
+samples({ take: 'recording:take' });
+$: s('take')";
+
+/// An intro bar and two looped bars. The take starts in the middle of the last bar.
+const LOOPED: &str = r#"const meta = { bpm: 120, meter: '4/4', sections: [
+  { name: 'intro', bars: 1 },
+  { name: 'body', bars: 2, loop: true },
+] };
+samples({ take: 'recording:take' });
+$: song(meta, { intro: s('~'), body: s("<~ [~ take]>") });"#;
+
+/// Noise of its own for every `seed`, so no two takes are alike.
+fn take(seed: u32, frames: usize) -> Vec<f32> {
+    lcg_noise(seed, frames, 0.5).remove(0)
+}
+
+struct Fixture {
+    tmp: tempfile::TempDir,
+    project: Project,
+}
+
+impl Fixture {
+    fn new() -> Fixture {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = Project::create(&tmp.path().join("project"), "test").unwrap();
+        // So that a test sees whether an export created it.
+        fs::remove_dir(project.root().join("renders")).unwrap();
+        Fixture { tmp, project }
+    }
+
+    /// Writes `recordings/<stem>.wav`, mono at 44.1 kHz.
+    fn record(&self, stem: &str, samples: &[f32]) {
+        let mut bytes = Vec::new();
+        write_f32(&mut bytes, &[samples.to_vec()], 44_100).unwrap();
+        fs::write(self.project.recording_wav_path(stem), bytes).unwrap();
+    }
+
+    fn renders(&self) -> PathBuf {
+        self.project.root().join("renders")
+    }
+
+    fn export(
+        &self,
+        code: &str,
+        length: LengthRequest,
+        what: What,
+    ) -> Result<Finished, RenderError> {
+        export(
+            &self.project,
+            self.project.snapshot().unwrap(),
+            code,
+            length,
+            what,
+            &|_| {},
+        )
+    }
+
+    /// The channels of each file of a mix, in publish order.
+    fn mix(
+        &self,
+        code: &str,
+        length: LengthRequest,
+        preset: Option<ExportPreset>,
+    ) -> Vec<Vec<Vec<f32>>> {
+        let finished = self.export(code, length, What::Mix(preset)).unwrap();
+        let Finished::Mix { files, .. } = finished else {
+            panic!("not a mix");
+        };
+        files.iter().map(|file| channels(&file.path)).collect()
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum What {
+    Mix(Option<ExportPreset>),
+    Stems(StemGrouping),
+}
+
+/// Exports `code` as `songs/main.js` of `project` into its `renders/`.
+fn export(
+    project: &Project,
+    snapshot: ProjectSnapshot,
+    code: &str,
+    length: LengthRequest,
+    what: What,
+    progress: &dyn Fn(Progress),
+) -> Result<Finished, RenderError> {
+    let request = Request {
+        song: project.root().join("songs/main.js"),
+        length,
+        kind: match what {
+            What::Mix(preset) => Kind::Mix {
+                preset,
+                output: float_wav(),
+            },
+            What::Stems(grouping) => Kind::Stems { grouping },
+        },
+        jobs: Some(2),
+        plan_timeout: None,
+    };
+    prepare(request, Destination::project(project.clone()))
+        .unwrap()
+        .run(
+            &mut RealPipeline,
+            code,
+            ReplacePolicy::Always,
+            None,
+            snapshot,
+            &|event| {
+                if let Event::Pipeline(p) = event {
+                    progress(p);
+                }
+            },
+        )
+        .map_err(|e| (*e.source).into())
+}
+
+fn channels(path: &Path) -> Vec<Vec<f32>> {
+    let wav = read_f32(&fs::read(path).unwrap()).unwrap();
+    assert_eq!((wav.sample_rate, wav.channels.len()), (44_100, 2));
+    wav.channels
+}
+
+/// The largest difference between `channel` from `at` on and `take` at [`LEVEL`]. The sampler's
+/// fades at both ends of the take are left out.
+fn difference(channel: &[f32], at: usize, take: &[f32]) -> f64 {
+    const FADE: usize = 600;
+    let span = FADE..take.len() - FADE;
+    channel[at..][span.clone()]
+        .iter()
+        .zip(&take[span])
+        .map(|(&out, &x)| (f64::from(out) - f64::from(x) * LEVEL).abs())
+        .fold(0.0, f64::max)
+}
+
+#[track_caller]
+fn assert_plays(channels: &[Vec<f32>], at: usize, take: &[f32]) {
+    for channel in channels {
+        let d = difference(channel, at, take);
+        assert!(d < 1e-5, "the take is not at frame {at}: off by {d}");
+    }
+}
+
+#[track_caller]
+fn assert_silent(channels: &[Vec<f32>], range: std::ops::Range<usize>) {
+    for channel in channels {
+        assert!(
+            channel[range.clone()].iter().all(|&x| x == 0.0),
+            "{range:?}"
+        );
+    }
+}
+
+/// The message of a refused export.
+fn refusal(result: Result<Finished, RenderError>) -> String {
+    match result {
+        Err(e) => e.to_string(),
+        Ok(done) => panic!("exported {done:?}"),
+    }
+}
+
+#[test]
+fn a_mix_holds_the_whole_take_across_the_chunks() {
+    let f = Fixture::new();
+    // Longer than two bars, so it sounds across chunk seams.
+    let long = take(1, 200_000);
+    f.record("take", &long);
+    let code = ONE_TAKE.replace("s('take')", "s('take').slow(3)");
+    let chunks = std::cell::Cell::new(0);
+    let snapshot = f.project.snapshot().unwrap();
+    let length = LengthRequest::Length { bars: 24 };
+    let mix = What::Mix(None);
+    let Finished::Mix { files, .. } = export(&f.project, snapshot, &code, length, mix, &|p| {
+        if let Progress::Planned { chunks: n } = p {
+            chunks.set(n);
+        }
+    })
+    .unwrap() else {
+        panic!("not a mix");
+    };
+    assert!(chunks.get() >= 2, "{} chunks", chunks.get());
+    let out = channels(&files[0].path);
+    for bar in (0..24).step_by(3) {
+        assert_plays(&out, bar * BAR, &long);
+        assert_silent(&out, bar * BAR + long.len() + 1_000..(bar + 3) * BAR);
+    }
+}
+
+#[test]
+fn a_moved_project_renders_the_same_audio() {
+    let mut f = Fixture::new();
+    let sound = take(2, 30_000);
+    f.record("take", &sound);
+    let before = f.mix(ONE_TAKE, LENGTH_1, None);
+    let moved = f.tmp.path().join("elsewhere");
+    fs::rename(f.project.root(), &moved).unwrap();
+    f.project = Project::open(&moved).unwrap();
+    fs::remove_dir_all(f.renders()).unwrap();
+    let after = f.mix(ONE_TAKE, LENGTH_1, None);
+    assert_plays(&after[0], 0, &sound);
+    assert!(before == after, "the move changed the audio");
+}
+
+#[test]
+fn projects_with_the_same_stem_play_their_own_take() {
+    let (a, b) = (Fixture::new(), Fixture::new());
+    let (sound_a, sound_b) = (take(3, 30_000), take(4, 30_000));
+    a.record("take", &sound_a);
+    b.record("take", &sound_b);
+    let out_a = a.mix(ONE_TAKE, LENGTH_1, None).remove(0);
+    let out_b = b.mix(ONE_TAKE, LENGTH_1, None).remove(0);
+    assert_plays(&out_a, 0, &sound_a);
+    assert_plays(&out_b, 0, &sound_b);
+    // The two are far enough apart for the check to tell them.
+    assert!(difference(&out_a[0], 0, &sound_b) > 0.1);
+}
+
+const EVERY_EXPORT: [What; 7] = [
+    What::Mix(None),
+    What::Mix(Some(ExportPreset::OneShot)),
+    What::Mix(Some(ExportPreset::TaggedLoop)),
+    What::Mix(Some(ExportPreset::IntroLoop)),
+    What::Mix(Some(ExportPreset::FoldedLoop)),
+    What::Stems(StemGrouping::Orbit),
+    What::Stems(StemGrouping::Instrument),
+];
+
+#[test]
+fn a_missing_recording_is_named_and_leaves_no_file() {
+    let f = Fixture::new();
+    f.record("another", &take(5, 1_000));
+    for what in EVERY_EXPORT {
+        assert_eq!(
+            refusal(f.export(LOOPED, CLIP, what)),
+            "eval: recording 'take' not found: this project has no recordings/take.wav",
+            "{what:?}"
+        );
+        assert!(!f.renders().exists(), "{what:?}");
+    }
+}
+
+#[test]
+fn an_unreadable_recording_gives_its_reason() {
+    let f = Fixture::new();
+    fs::write(f.project.recording_wav_path("take"), b"not a wave").unwrap();
+    assert_eq!(
+        refusal(f.export(ONE_TAKE, LENGTH_1, What::Mix(None))),
+        "eval: recording 'take' cannot be read: not a RIFF/WAVE file"
+    );
+    assert!(!f.renders().exists());
+}
+
+#[test]
+fn a_recording_that_changes_after_planning_leaves_no_file() {
+    for gone in [false, true] {
+        for what in EVERY_EXPORT {
+            let f = Fixture::new();
+            f.record("take", &take(6, 2_000));
+            let steps = std::cell::Cell::new(0);
+            let snapshot = f.project.snapshot().unwrap();
+            let result = export(&f.project, snapshot, LOOPED, CLIP, what, &|p| {
+                steps.set(steps.get() + 1);
+                assert!(matches!(p, Progress::Planned { .. }), "{p:?}");
+                if gone {
+                    fs::remove_file(f.project.recording_wav_path("take")).unwrap();
+                } else {
+                    f.record("take", &take(7, 3_000));
+                }
+            });
+            assert_eq!(
+                refusal(result),
+                "recording 'take' changed while rendering, render again",
+                "{what:?}"
+            );
+            assert_eq!(steps.get(), 1);
+            assert!(!f.renders().exists(), "{what:?}");
+        }
+    }
+}
+
+#[test]
+fn a_song_outside_a_project_gets_its_own_message() {
+    let f = Fixture::new();
+    let outside = ProjectSnapshot::default();
+    let mix = What::Mix(None);
+    assert_eq!(
+        refusal(export(
+            &f.project,
+            outside,
+            ONE_TAKE,
+            LENGTH_1,
+            mix,
+            &|_| {}
+        )),
+        "eval: recording 'take': this song is not in a project, so it has no recordings folder"
+    );
+    // A project without recordings is another case.
+    fs::remove_dir_all(f.project.root().join("recordings")).unwrap();
+    assert_eq!(
+        refusal(f.export(ONE_TAKE, LENGTH_1, mix)),
+        "eval: recording 'take' not found: this project has no recordings/take.wav"
+    );
+}
+
+#[test]
+fn the_takes_of_one_sound_share_an_instrument_stem() {
+    let f = Fixture::new();
+    let (first, second) = (take(8, 30_000), take(9, 30_000));
+    f.record("first", &first);
+    f.record("second", &second);
+    let code = r#"const meta = { bpm: 120, meter: '4/4' };
+samples({ take: ['recording:first', 'recording:second'] });
+$: s("take:0 take:1");
+$: s('sine').freq(200).gain(0.1).orbit(2)"#;
+    let instrument = What::Stems(StemGrouping::Instrument);
+    let Finished::Stems { export, .. } = f.export(code, LENGTH_1, instrument).unwrap() else {
+        panic!("not a stem set");
+    };
+    let manifest = fs::read(export.directory.join("stems.json")).unwrap();
+    let manifest: Value = serde_json::from_slice(&manifest).unwrap();
+    let instruments: Vec<(&str, &str)> = manifest["stems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|stem| stem["kind"] == "instrument")
+        .map(|stem| (stem["id"].as_str().unwrap(), stem["file"].as_str().unwrap()))
+        .collect();
+    let [("sine", _), ("take", file)] = instruments[..] else {
+        panic!("{instruments:?}");
+    };
+    let stem = channels(&export.directory.join(file));
+    assert_plays(&stem, 0, &first);
+    assert_plays(&stem, BAR / 2, &second);
+    // The stem holds the takes alone.
+    assert_silent(&stem, 31_000..BAR / 2);
+}
+
+#[test]
+fn an_intro_loop_carries_a_take_over_both_seams() {
+    let f = Fixture::new();
+    // It starts half a bar before the loop ends and rings on for more than half a bar.
+    let long = take(10, 100_000);
+    f.record("take", &long);
+    let files = f.mix(LOOPED, CLIP, Some(ExportPreset::IntroLoop));
+    let [opening, repeat] = &files[..] else {
+        panic!("{} files", files.len());
+    };
+    assert_eq!(opening[0].len(), 3 * BAR);
+    assert_eq!(repeat[0].len(), 2 * BAR);
+    let playback: Vec<Vec<f32>> = opening
+        .iter()
+        .zip(repeat)
+        .map(|(first, again)| [&first[..], again, again].concat())
+        .collect();
+    let onset = 2 * BAR + BAR / 2;
+    // Nothing before the first take.
+    assert_silent(&playback, 0..onset);
+    // The first one sounds from the opening into the loop, the second from the loop into itself.
+    assert_plays(&playback, onset, &long);
+    assert_plays(&playback, onset + 2 * BAR, &long);
+    assert_silent(&playback, onset + long.len() + 1_000..onset + 2 * BAR);
+
+    // The one-file preset has the same opening and repeat.
+    let tagged = f
+        .mix(LOOPED, CLIP, Some(ExportPreset::TaggedLoop))
+        .remove(0);
+    assert_plays(&tagged, onset, &long);
+    let end = tagged[0].len();
+    assert_eq!(end, 5 * BAR);
+    let looped: Vec<Vec<f32>> = tagged
+        .iter()
+        .map(|channel| [&channel[..], &channel[end - 2 * BAR..]].concat())
+        .collect();
+    assert_plays(&looped, onset + 2 * BAR, &long);
+
+    // The folded one starts with the loop.
+    let folded = f
+        .mix(LOOPED, CLIP, Some(ExportPreset::FoldedLoop))
+        .remove(0);
+    assert_eq!(folded[0].len(), 4 * BAR);
+    assert_plays(&folded, BAR + BAR / 2, &long);
+}

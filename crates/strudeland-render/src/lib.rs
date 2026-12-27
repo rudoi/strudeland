@@ -4,12 +4,14 @@
 //!    one call ([`strudeland_host::Host::plan_render`]).
 //! 2. **Check**: a song that uses sounds or controls the engine cannot play is refused before
 //!    anything is rendered ([`RenderError::Unsupported`]).
-//! 3. **Render**: the chunk jobs render in parallel on a scoped worker pool, one engine per
+//! 3. **Load**: the recordings the jobs name are read and decoded once, for every chunk and pass.
+//!    One that changed since it was listed stops the render ([`RenderError::Recording`]).
+//! 4. **Render**: the chunk jobs render in parallel on a scoped worker pool, one engine per
 //!    worker ([`strudeland_engine::render`]).
-//! 4. **Join**: each chunk's lookback head and overlap tail are dropped and the contents are
+//! 5. **Join**: each chunk's lookback head and overlap tail are dropped and the contents are
 //!    copied sample-exactly into the window, or into a stem set's files, as the chunks finish
 //!    ([`join`]).
-//! 5. **Finish**: level, encode, verify and correct each file cut ([`finish`], [`render_export`]).
+//! 6. **Finish**: level, encode, verify and correct each file cut ([`finish`], [`render_export`]).
 //!
 //! Nothing here may panic on data from the song, the plan or a file: the release profile is
 //! `panic = "abort"`.
@@ -33,6 +35,7 @@ mod options;
 pub mod output;
 mod pipeline_audio;
 mod plan;
+mod recordings;
 mod render;
 mod splice;
 mod stems;
@@ -68,7 +71,7 @@ pub fn render(
     finish(&render_audio(code, opts, progress)?, &opts.output, progress)
 }
 
-/// Steps 1 to 4 of the pipeline: plan, refuse, render the chunks, join. No leveling, no encoding.
+/// Steps 1 to 5 of the pipeline: plan, refuse, load, render the chunks, join. No leveling, no encoding.
 pub fn render_audio(
     code: &str,
     opts: &RenderOptions,
@@ -120,7 +123,7 @@ fn render_audio_for(
     )
 }
 
-/// Step 5 (finish): level and encode a joined buffer, verifying and correcting a lossy file's
+/// Step 6 (finish): level and encode a joined buffer, verifying and correcting a lossy file's
 /// decoded true peak, through the finishing loop with limited leveling (the static gain, then the
 /// true-peak limiter). Callable several times on one [`RenderedAudio`]. The summary starts from
 /// `audio.summary` and gains the format, size, loudness and timings; level and encoder warnings

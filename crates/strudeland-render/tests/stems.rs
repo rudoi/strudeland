@@ -7,6 +7,7 @@ use common::{Recorder, options, window};
 use serde_json::Value;
 use strudeland_engine::wav::{DecodedWav, read_f32};
 use strudeland_host::Layout;
+use strudeland_project::ProjectSnapshot;
 use strudeland_render::export;
 use strudeland_render::{
     Progress, RenderError, RenderOptions, StemExport, StemGrouping, render_audio,
@@ -19,6 +20,14 @@ fn request(opts: &RenderOptions, grouping: StemGrouping, song: &Path) -> export:
         kind: export::Kind::Stems { grouping },
         jobs: opts.jobs,
         plan_timeout: opts.plan_timeout,
+    }
+}
+
+/// What `opts` takes from a project, as [`export::Prepared::run`] wants it.
+fn project_of(opts: &RenderOptions) -> ProjectSnapshot {
+    ProjectSnapshot {
+        instruments: opts.instruments.clone(),
+        recordings: opts.recordings.clone(),
     }
 }
 
@@ -40,7 +49,7 @@ fn stems(
         code,
         export::ReplacePolicy::Always,
         None,
-        opts.instruments.clone(),
+        project_of(opts),
         &|e| {
             if let export::Event::Pipeline(p) = e {
                 progress(p)
@@ -269,7 +278,7 @@ fn project_path_is_previewable_and_silence_produces_only_a_mix() {
         "s('~')",
         export::ReplacePolicy::Always,
         None,
-        opts.instruments.clone(),
+        project_of(&opts),
         &|_| {},
     ) else {
         panic!("expected a stem set");

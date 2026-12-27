@@ -185,6 +185,47 @@ fn unsupported_material_exits_1_and_writes_nothing() {
 }
 
 #[test]
+fn recordings_come_from_the_given_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = dir.path().join("song.js");
+    std::fs::write(
+        &song,
+        "samples({ take: 'recording:stereo-float' });\n$: s('take')",
+    )
+    .unwrap();
+    let (song, out) = (path(&song), dir.path().join("o.wav"));
+    let recordings = path(&corpus_path("recordings"));
+    let args = ["render", "--song", &song, "--length", "1", "--out"];
+    let render = |extra: &[&str]| run(&[&args[..], &[&path(&out)], extra].concat());
+
+    // Without the flag the song is in no project.
+    let o = render(&[]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stderr(&o),
+        "strudeland-render: eval: recording 'stereo-float': this song is not in a project, so it has no recordings folder\n"
+    );
+    let o = render(&["--recordings", &path(&dir.path().join("none"))]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(stderr(&o).starts_with("strudeland-render: --recordings: "));
+    assert!(!out.exists());
+
+    let o = render(&["--recordings", &recordings]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let played = read_f32(&std::fs::read(&out).unwrap()).unwrap().channels;
+    let file = std::fs::read(corpus_path("recordings/stereo-float.wav")).unwrap();
+    let take = read_f32(&file).unwrap().channels;
+    for (played, take) in played.iter().zip(&take) {
+        // Superdough's default gain, past the short fade in.
+        for (&out, &x) in played.iter().zip(take).skip(600).take(10_000) {
+            assert!((out - x * 0.8).abs() < 1e-5);
+        }
+    }
+    assert!(take[0][600..10_600].iter().any(|x| x.abs() > 0.1));
+    assert_ne!(played[0], played[1]);
+}
+
+#[test]
 fn failures_exit_1() {
     let dir = tempfile::tempdir().unwrap();
     let wav = path(&dir.path().join("a.wav"));

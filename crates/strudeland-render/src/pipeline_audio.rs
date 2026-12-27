@@ -1,5 +1,5 @@
-//! The pipeline after planning: decode and refuse the jobs, render the opening and the isolated
-//! body through a [`ChunkRenderer`], join them and build the summary.
+//! The pipeline after planning: decode and refuse the jobs, load the recordings they name, render
+//! the opening and the isolated body through a [`ChunkRenderer`], join them and build the summary.
 
 use std::time::Instant;
 
@@ -8,15 +8,17 @@ use strudeland_host::{ChunkWindow, PlannedRender, PlannedWindow, SAMPLE_RATE};
 
 use crate::{
     AudioMode, LoopAudio, PipelineAudio, Progress, RenderError, RenderOptions, RenderedAudio,
-    Summary, Timings, join, ms_since, plan, render, stems,
+    Summary, Timings, join, ms_since, plan, recordings, render, stems,
 };
 
-/// Renders one chunk job. The real one is the engine; tests inject synthetic PCM.
+/// Renders one chunk job. The real one is the engine; tests inject synthetic PCM. `bank` holds the
+/// recordings of every job of the render.
 pub(crate) trait ChunkRenderer: Sync {
     fn render(
         &self,
         job: &EngineJob,
         stems: Option<&StemLayout>,
+        bank: &SampleBank,
     ) -> Result<Rendered, strudeland_engine::JobError>;
 }
 
@@ -29,12 +31,11 @@ impl ChunkRenderer for EngineChunks {
         &self,
         job: &EngineJob,
         stems: Option<&StemLayout>,
+        bank: &SampleBank,
     ) -> Result<Rendered, strudeland_engine::JobError> {
-        // The pipeline loads no recordings yet: a job that names one is a job error.
-        let bank = SampleBank::new();
         match stems {
-            Some(layout) => strudeland_engine::render_with_stems(job, layout, &bank),
-            None => strudeland_engine::render(job, &bank),
+            Some(layout) => strudeland_engine::render_with_stems(job, layout, bank),
+            None => strudeland_engine::render(job, bank),
         }
     }
 }
@@ -45,10 +46,10 @@ pub(crate) struct PlanTiming {
     pub plan_ms: f64,
 }
 
-/// Steps 2 to 4 on a finished plan: decode the jobs and refuse unsupported material, render the
-/// opening (with `mode`'s stem layout) and any isolated body (without one) through `renderer`,
-/// join each pass and build the summary. A stem render caps its workers to the budget, reserves
-/// the set and joins the opening into the set's files instead of memory.
+/// Steps 2 to 5 on a finished plan: decode the jobs and refuse unsupported material, load the
+/// recordings, render the opening (with `mode`'s stem layout) and any isolated body (without one)
+/// through `renderer`, join each pass and build the summary. A stem render caps its workers to the
+/// budget, reserves the set and joins the opening into the set's files instead of memory.
 pub(crate) fn render_planned(
     mut planned: PlannedRender,
     timing: PlanTiming,
@@ -117,6 +118,8 @@ pub(crate) fn render_planned(
     };
 
     let render_started = Instant::now();
+    // Before a stem set is reserved, so a recording that cannot be used leaves no folder.
+    let bank = recordings::load(opts.recordings.as_ref(), jobs.iter().chain(&repeat_jobs))?;
     let report = |event| report_chunk(progress, event, 0, chunk_count);
     let (joined, mut engine_errors, stem_output) = if let Some((layout, target)) = stem_plan {
         // From here every failure drops `reserved`, which removes the set.
@@ -130,7 +133,7 @@ pub(crate) fn render_planned(
                 jobs,
                 &chunks,
                 workers,
-                |job| renderer.render(job, Some(&layout)),
+                |job| renderer.render(job, Some(&layout), &bank),
                 &mut joiner,
                 &report,
             )?;
@@ -152,7 +155,7 @@ pub(crate) fn render_planned(
             &chunks,
             jobs,
             workers,
-            |job| renderer.render(job, None),
+            |job| renderer.render(job, None, &bank),
             &report,
         )?;
         debug_assert!(
@@ -182,7 +185,7 @@ pub(crate) fn render_planned(
             &body_chunks,
             repeat_jobs,
             repeat_workers,
-            |job| renderer.render(job, None),
+            |job| renderer.render(job, None, &bank),
             &|event| report_chunk(progress, event, chunks.len(), chunk_count),
         )?;
         engine_errors.extend(body.errors);
@@ -268,14 +271,15 @@ fn render_window(
 pub(crate) mod tests {
     use std::cell::RefCell;
     use std::fs;
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     use serde_json::{Value, json};
     use strudeland_engine::{ErrorKind, RenderError as EngineRenderError};
     use strudeland_host::{
         Layout, PlanError, PlannedChunk, PlannedExport, PlannedRepeat, PlannedWindow,
     };
+    use strudeland_project::Project;
 
     use super::*;
     use crate::stems::{AUDIO_BUDGET_BYTES, StemMode, StemTarget, explicit_target};
@@ -389,6 +393,8 @@ pub(crate) mod tests {
         pub(crate) fail: Vec<i32>,
         /// `(marker, ms)`: how long the job of `marker` takes.
         pub(crate) delays: Vec<(i32, u64)>,
+        /// The buffer of the recording `take` per call, by its address.
+        pub(crate) takes: Mutex<Vec<Option<usize>>>,
     }
 
     impl ChunkRenderer for Ramp {
@@ -396,10 +402,13 @@ pub(crate) mod tests {
             &self,
             job: &EngineJob,
             stems: Option<&StemLayout>,
+            bank: &SampleBank,
         ) -> Result<Rendered, strudeland_engine::JobError> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             let stem_count = stems.map(|layout| layout.ids().len());
             self.seen.lock().unwrap().push((job.seed, stem_count));
+            let take = bank.get("take").map(|b| Arc::as_ptr(b) as usize);
+            self.takes.lock().unwrap().push(take);
             if let Some(&(_, ms)) = self.delays.iter().find(|(m, _)| *m == job.seed) {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
             }
@@ -439,6 +448,15 @@ pub(crate) mod tests {
         mode: AudioMode<'_>,
         renderer: &Ramp,
     ) -> (Result<PipelineAudio, RenderError>, Vec<Progress>) {
+        run_with(plan, &bench::render_options(2, jobs), mode, renderer)
+    }
+
+    fn run_with(
+        plan: PlannedRender,
+        opts: &RenderOptions,
+        mode: AudioMode<'_>,
+        renderer: &Ramp,
+    ) -> (Result<PipelineAudio, RenderError>, Vec<Progress>) {
         let events = RefCell::new(Vec::new());
         let result = render_planned(
             plan,
@@ -446,7 +464,7 @@ pub(crate) mod tests {
                 started: Instant::now(),
                 plan_ms: 7.0,
             },
-            &bench::render_options(2, jobs),
+            opts,
             mode,
             renderer,
             &|event| events.borrow_mut().push(event),
@@ -770,6 +788,99 @@ pub(crate) mod tests {
             assert_eq!(ramp_renderer.calls(), 0);
             assert!(!target.path().exists(), "{text}");
         }
+    }
+
+    /// `chunk` with a hap on the sound `take`, which plays the recording of that name.
+    fn playing_take(mut chunk: PlannedChunk) -> PlannedChunk {
+        let mut job: Value = serde_json::from_str(&chunk.json).unwrap();
+        job["samples"] = json!({ "take": ["take"] });
+        chunk.json = job.to_string();
+        chunk
+    }
+
+    /// A project with the recordings `take` and `other`, and options with its snapshot.
+    fn with_recordings(jobs: usize) -> (tempfile::TempDir, Project, RenderOptions) {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = Project::create(&tmp.path().join("p"), "t").unwrap();
+        let mut bytes = Vec::new();
+        strudeland_engine::wav::write_f32(&mut bytes, &[vec![0.5; 100]], SAMPLE_RATE).unwrap();
+        for stem in ["take", "other"] {
+            fs::write(project.recording_wav_path(stem), &bytes).unwrap();
+        }
+        let opts = RenderOptions {
+            recordings: Some(project.recording_snapshot().unwrap()),
+            ..bench::render_options(2, jobs)
+        };
+        (tmp, project, opts)
+    }
+
+    #[test]
+    fn every_chunk_and_the_repeat_share_one_decoded_recording() {
+        let (_tmp, project, opts) = with_recordings(2);
+        // No job names it, so it is not read.
+        fs::remove_file(project.recording_wav_path("other")).unwrap();
+        let take = [json!({ "s": "take" })];
+        let mut export = isolated_export(Some(1), Some(1000), 1000);
+        // The first opening chunk plays nothing and gets the same bank.
+        export.repeat.as_mut().unwrap().chunks =
+            vec![playing_take(chunk(1, 2, 10, 1000, 50, 3, &take))];
+        let chunks = vec![
+            chunk(0, 1, 0, 1000, 0, 1, &[]),
+            playing_take(chunk(1, 2, 0, 1000, 0, 2, &take)),
+        ];
+        let ramp = Ramp::default();
+        let plan = planned((0, 2), 2000, chunks, Some(export));
+        let (result, _) = run_with(plan, &opts, AudioMode::Standard, &ramp);
+        assert!(result.unwrap().loop_audio.unwrap().isolated_body.is_some());
+        let takes = ramp.takes.lock().unwrap().clone();
+        assert_eq!(takes.len(), 3);
+        assert!(takes[0].is_some());
+        assert!(takes.iter().all(|t| *t == takes[0]), "{takes:?}");
+    }
+
+    #[test]
+    fn a_recording_that_cannot_be_used_stops_the_render_before_the_set_is_reserved() {
+        let take = [json!({ "s": "take" })];
+        let plan = || {
+            let chunks = vec![playing_take(chunk(0, 1, 0, 1000, 0, 1, &take))];
+            planned((0, 1), 1000, chunks, None)
+        };
+        const CHANGED: &str = "recording 'take' changed while rendering, render again";
+        type Edit = fn(&std::path::Path);
+        let edits: [(Edit, &str); 3] = [
+            (|path| fs::remove_file(path).unwrap(), CHANGED),
+            (|path| fs::write(path, b"another take").unwrap(), CHANGED),
+            // The same size and time, so only the decoder can tell.
+            (
+                |path| {
+                    let meta = fs::metadata(path).unwrap();
+                    fs::write(path, vec![0; meta.len() as usize]).unwrap();
+                    let file = fs::File::options().write(true).open(path).unwrap();
+                    file.set_modified(meta.modified().unwrap()).unwrap();
+                },
+                "recording 'take' cannot be read: not a RIFF/WAVE file",
+            ),
+        ];
+        for (edit, text) in edits {
+            let (tmp, project, opts) = with_recordings(1);
+            edit(&project.recording_wav_path("take"));
+            // Reserving this directory would fail, with another error.
+            let taken = tmp.path().join("set");
+            fs::create_dir(&taken).unwrap();
+            let target = explicit_target(&taken).unwrap();
+            for mode in [AudioMode::Standard, stem_mode(&target, AUDIO_BUDGET_BYTES)] {
+                let ramp = Ramp::default();
+                let (result, _) = run_with(plan(), &opts, mode, &ramp);
+                assert_eq!(render_err(result), text);
+                assert_eq!(ramp.calls(), 0);
+            }
+        }
+        let opts = bench::render_options(2, 1);
+        let (result, _) = run_with(plan(), &opts, AudioMode::Standard, &Ramp::default());
+        assert_eq!(
+            render_err(result),
+            "render failed: the plan names the recording 'take' of a song outside a project"
+        );
     }
 
     #[test]

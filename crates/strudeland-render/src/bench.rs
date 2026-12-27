@@ -331,6 +331,7 @@ pub fn render_options(bars: u32, jobs: usize) -> RenderOptions {
     RenderOptions {
         length: LengthRequest::Length { bars },
         instruments: Default::default(),
+        recordings: None,
         jobs: Some(jobs),
         plan_timeout: Some(PLAN_TIMEOUT),
         include_events: false,

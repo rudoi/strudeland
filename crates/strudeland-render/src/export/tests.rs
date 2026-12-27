@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use strudeland_project::Project;
+use strudeland_project::{InstrumentSnapshot, Project, RecordingHeader, RecordingSnapshot};
 
 use super::*;
 use crate::testing::{FakePipeline, output};
@@ -522,6 +522,24 @@ fn render_options_pass_through() {
         .unwrap(),
     )]
     .into();
+    let recordings = Some(RecordingSnapshot {
+        dir: dir.path().join("recordings"),
+        entries: [(
+            "take".to_string(),
+            Ok(RecordingHeader {
+                frames: 3,
+                sample_rate: 44_100,
+                channels: 1,
+                size: 50,
+                modified: std::time::UNIX_EPOCH,
+            }),
+        )]
+        .into(),
+    });
+    let project = ProjectSnapshot {
+        instruments: instruments.clone(),
+        recordings: recordings.clone(),
+    };
     let length = LengthRequest::Length { bars: 4 };
     let request = Request {
         song: song.clone(),
@@ -544,7 +562,7 @@ fn render_options_pass_through() {
             "the code",
             ReplacePolicy::Always,
             None,
-            instruments.clone(),
+            project.clone(),
             &|_| {},
         )
         .unwrap();
@@ -554,6 +572,7 @@ fn render_options_pass_through() {
             "the code".to_string(),
             RenderOptions {
                 instruments: instruments.clone(),
+                recordings: recordings.clone(),
                 length: length.clone(),
                 jobs: Some(3),
                 plan_timeout: Some(Duration::from_secs_f64(7.5)),
@@ -579,7 +598,7 @@ fn render_options_pass_through() {
         "stems",
         ReplacePolicy::Always,
         None,
-        instruments.clone(),
+        project,
         &|_| {},
     );
     assert_eq!(
@@ -588,6 +607,7 @@ fn render_options_pass_through() {
             "stems".to_string(),
             RenderOptions {
                 instruments,
+                recordings,
                 length,
                 jobs: Some(2),
                 plan_timeout: None,
@@ -763,6 +783,7 @@ fn a_missing_fake_result_is_an_error() {
     let mut fake = FakePipeline::default();
     let opts = RenderOptions {
         instruments: Default::default(),
+        recordings: None,
         length: CLIP,
         jobs: None,
         plan_timeout: None,

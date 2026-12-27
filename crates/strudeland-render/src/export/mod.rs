@@ -32,7 +32,7 @@ pub use wording::dialog_text;
 
 use destination::{MixNames, Place, stem_target};
 use publish::Mode;
-use strudeland_project::{InstrumentSnapshot, render_exists};
+use strudeland_project::{ProjectSnapshot, render_exists};
 
 use crate::{
     BitDepth, EncoderOptions, ExportFile, ExportPreset, ExportRole, LoopPoints, Loudness,
@@ -224,14 +224,15 @@ impl Prepared {
 
     /// Renders and publishes. A mix is checked against the policy and the preview before it
     /// renders, then its files are published in table order. A stem set ignores the policy
-    /// and the preview: it never replaces.
+    /// and the preview: it never replaces. `project` is what the song may use of its project,
+    /// captured by the caller.
     pub fn run(
         self,
         pipeline: &mut dyn Pipeline,
         code: &str,
         policy: ReplacePolicy,
         preview: Option<&Preview>,
-        instruments: InstrumentSnapshot,
+        project: ProjectSnapshot,
         progress: &dyn Fn(Event<'_>),
     ) -> Result<Finished, RunError> {
         let preset = self.preset();
@@ -246,7 +247,8 @@ impl Prepared {
             },
         };
         let opts = RenderOptions {
-            instruments,
+            instruments: project.instruments,
+            recordings: project.recordings,
             length: request.length.clone(),
             jobs: request.jobs,
             plan_timeout: request.plan_timeout,

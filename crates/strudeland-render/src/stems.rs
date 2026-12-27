@@ -567,7 +567,7 @@ pub(crate) fn render_planned_stems(
 mod tests {
     use std::cell::RefCell;
 
-    use strudeland_engine::EngineJob;
+    use strudeland_engine::{EngineJob, SampleBank};
     use strudeland_host::SAMPLE_RATE;
 
     use super::*;
@@ -656,7 +656,7 @@ mod tests {
             Joiner::for_plans(&plan.window, &plans, channels, plan.music_frames, 0).unwrap();
         let ramp = Ramp::default();
         for (index, (job, window)) in jobs.iter().zip(&plans).enumerate() {
-            let rendered = ramp.render(job, Some(&layout)).unwrap();
+            let rendered = ramp.render(job, Some(&layout), &SampleBank::new()).unwrap();
             joiner
                 .place_rendered(index, window, &rendered.channels)
                 .unwrap();
