@@ -3,7 +3,9 @@
 //! stage that implements a key adds its extremes here.
 
 use serde_json::{Value, json};
-use strudeland_engine::{ALLOWED_KEYS, EngineJob, ErrorKind, allowed_sounds, render};
+use strudeland_engine::{
+    ALLOWED_KEYS, EngineJob, ErrorKind, SampleBank, SampleBuffer, allowed_sounds, render,
+};
 
 mod common;
 use common::{PauseHap, base_job};
@@ -77,7 +79,7 @@ fn exercise(text: &str) -> Option<usize> {
     if job.frames > 200_000 || job.channels.count > 64 {
         return Some(0);
     }
-    let r = render(&job).expect("a validated job renders");
+    let r = render(&job, &SampleBank::new()).expect("a validated job renders");
     assert_eq!(r.channels.len(), job.channels.count as usize);
     for c in &r.channels {
         assert_eq!(c.len() as u64, job.frames);
@@ -169,7 +171,7 @@ fn malformed_jobs_never_panic() {
     v["pauses"] = json!([{ "suspendSec": 0, "haps": [] }]);
     v["channels"]["count"] = json!(65535);
     let job = EngineJob::from_json(&v.to_string()).expect("65535 channels is valid");
-    let r = render(&job).expect("renders");
+    let r = render(&job, &SampleBank::new()).expect("renders");
     assert_eq!(r.channels.len(), 65535);
     let mut v = base.clone();
     v["pauses"][0]["haps"] = Value::Array(vec![v["pauses"][0]["haps"][0].clone(); 2000]);
@@ -640,7 +642,7 @@ fn extreme_shaper_and_transient_controls_never_panic() {
         0.05,
     );
     let job = EngineJob::from_json(&v).unwrap();
-    let r = render(&job).unwrap();
+    let r = render(&job, &SampleBank::new()).unwrap();
     assert!(r.channels.iter().all(|c| c.iter().all(|x| x.is_finite())));
     assert!(
         r.errors.iter().any(|e| e.message.contains("non-finite")),
@@ -695,7 +697,7 @@ fn extreme_ladder_and_djf_controls_never_panic() {
     // render goes on.
     for djf in [nan, inf, json!(1e39)] {
         let v = with_value(json!({ "s": "sawtooth", "djf": djf }), 0.0, 0.05);
-        let r = render(&EngineJob::from_json(&v).unwrap()).unwrap();
+        let r = render(&EngineJob::from_json(&v).unwrap(), &SampleBank::new()).unwrap();
         assert!(
             r.errors.iter().any(|e| e.message.contains("TypeError")),
             "{djf}: {:?}",
@@ -760,7 +762,7 @@ fn extreme_synth_worklet_controls_never_panic() {
         with("pulse", json!({ "pw": "abc" })),
     ] {
         let v = with_value(c.clone(), 0.0, 0.05);
-        let r = render(&EngineJob::from_json(&v).unwrap()).unwrap();
+        let r = render(&EngineJob::from_json(&v).unwrap(), &SampleBank::new()).unwrap();
         assert!(
             r.errors.iter().any(|e| e.message.contains("TypeError")),
             "{c}: {:?}",
@@ -872,7 +874,7 @@ fn extreme_lfo_controls_never_panic() {
         with("pulse", json!({ "pwsweep": inf })),
     ] {
         let v = with_value(c.clone(), 0.0, 0.05);
-        let r = render(&EngineJob::from_json(&v).unwrap()).unwrap();
+        let r = render(&EngineJob::from_json(&v).unwrap(), &SampleBank::new()).unwrap();
         assert!(
             r.errors.iter().any(|e| e.message.contains("TypeError")),
             "{c}: {:?}",
@@ -893,7 +895,7 @@ fn extreme_lfo_controls_never_panic() {
         0.0,
         0.2,
     );
-    let r = render(&EngineJob::from_json(&v).unwrap()).unwrap();
+    let r = render(&EngineJob::from_json(&v).unwrap(), &SampleBank::new()).unwrap();
     let errors: Vec<_> = r
         .errors
         .iter()
@@ -989,7 +991,7 @@ fn extreme_native_effect_controls_never_panic() {
         ),
     ] {
         let v = with_value(c.clone(), 0.0, 0.05);
-        let r = render(&EngineJob::from_json(&v).unwrap()).unwrap();
+        let r = render(&EngineJob::from_json(&v).unwrap(), &SampleBank::new()).unwrap();
         assert!(
             r.errors.iter().any(|e| e.message.contains(needle)),
             "{c}: {:?}",
@@ -1002,7 +1004,7 @@ fn extreme_native_effect_controls_never_panic() {
     }
     // A NaN FXrelease is not `> release`: no release gain, the voice sounds.
     let v = with_value(with("sine", json!({ "FXrelease": nan })), 0.0, 0.05);
-    let r = render(&EngineJob::from_json(&v).unwrap()).unwrap();
+    let r = render(&EngineJob::from_json(&v).unwrap(), &SampleBank::new()).unwrap();
     assert!(r.channels.iter().any(|ch| ch.iter().any(|x| *x != 0.0)));
 }
 
@@ -1083,7 +1085,7 @@ fn extreme_duck_controls_never_panic() {
     ] {
         let text = job_of(&d);
         assert!(exercise(&text).is_some(), "{d}");
-        let r = render(&EngineJob::from_json(&text).unwrap()).unwrap();
+        let r = render(&EngineJob::from_json(&text).unwrap(), &SampleBank::new()).unwrap();
         assert!(
             r.errors
                 .iter()
@@ -1132,7 +1134,7 @@ fn extreme_bus_controls_never_panic() {
             &json!({ "s": "sawtooth", "bus": 1, "busgain": g.clone() }),
             &json!({ "s": "bus", "n": 1 }),
         );
-        let r = render(&EngineJob::from_json(&text).unwrap()).unwrap();
+        let r = render(&EngineJob::from_json(&text).unwrap(), &SampleBank::new()).unwrap();
         assert!(
             r.errors
                 .iter()
@@ -1146,7 +1148,7 @@ fn extreme_bus_controls_never_panic() {
         &json!({ "s": "sine", "bus": [1] }),
         &json!({ "s": "bus", "n": "1", "bus": 1 }),
     );
-    let r = render(&EngineJob::from_json(&text).unwrap()).unwrap();
+    let r = render(&EngineJob::from_json(&text).unwrap(), &SampleBank::new()).unwrap();
     assert!(r.errors.is_empty(), "{:?}", r.errors);
     assert!(!r.unsupported.is_empty());
     assert!(r.channels.iter().flatten().all(|x| *x == 0.0));
@@ -1409,4 +1411,75 @@ fn extreme_modulator_configs_render_finite_audio() {
         v["values"] = json!([{ "s": "sine", "lfo": { "__ids": ids, "0": { "control": "gain" } } }]);
         assert!(exercise(&v.to_string()).is_some());
     }
+}
+
+#[test]
+fn extreme_sampler_controls_never_panic() {
+    let mut bank = SampleBank::new();
+    let ramp = |n: usize| (0..n).map(|i| i as f32 / n as f32).collect::<Vec<_>>();
+    bank.insert("mono", SampleBuffer::new(vec![ramp(3000)]).unwrap());
+    bank.insert("stereo", SampleBuffer::new(vec![ramp(1), ramp(1)]).unwrap());
+    bank.insert("empty", SampleBuffer::new(vec![vec![]]).unwrap());
+    let numbers = [
+        json!(null),
+        json!("x"),
+        json!(0),
+        json!(-1),
+        json!(0.5),
+        json!(1e-30),
+        json!(1e30),
+        json!(-1e300),
+        json!({ "$num": "NaN" }),
+        json!({ "$num": "Infinity" }),
+        json!([1, 2]),
+    ];
+    let keys = [
+        "n",
+        "note",
+        "freq",
+        "speed",
+        "unit",
+        "begin",
+        "end",
+        "loop",
+        "loopBegin",
+        "loopEnd",
+        "nudge",
+        "clip",
+        "vib",
+        "penv",
+        "attack",
+        "release",
+        "pan",
+        "lpf",
+        "gain",
+    ];
+    let sounds = ["mono", "stereo", "empty", "keys"];
+    let mut n = 0;
+    for (i, a) in keys.iter().enumerate() {
+        for (j, x) in numbers.iter().enumerate() {
+            for (k, y) in numbers.iter().enumerate() {
+                let b = keys[(i + j + 3 * k + 1) % keys.len()];
+                let mut map = json!({ "s": sounds[(i + j + k) % 4], "loop": (j + k) % 2 });
+                if k % 3 == 0 {
+                    map["unit"] = json!("c");
+                }
+                map[*a] = x.clone();
+                map[b] = y.clone();
+                let mut v = base();
+                v["samples"] = json!({
+                    "mono": ["mono"], "stereo": ["stereo"], "empty": ["empty"],
+                    "keys": { "c3": ["mono", "empty"], "e3": ["stereo"] }
+                });
+                v["values"] = json!([map]);
+                let r = render(&EngineJob::from_json(&v.to_string()).unwrap(), &bank).unwrap();
+                assert!(
+                    r.channels.iter().flatten().all(|x| x.is_finite()),
+                    "{map}: a non-finite sample"
+                );
+                n += 1;
+            }
+        }
+    }
+    assert_eq!(n, 19 * 11 * 11);
 }

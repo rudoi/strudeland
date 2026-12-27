@@ -103,7 +103,6 @@ impl BufferSource {
     }
 
     /// The channel count of the output.
-    #[cfg(test)]
     pub fn channel_count(&self) -> usize {
         self.channels.len()
     }
@@ -137,7 +136,6 @@ impl BufferSource {
         self.schedule.stop(when)
     }
 
-    #[cfg(test)]
     pub fn schedule(&self) -> &Schedule {
         &self.schedule
     }

@@ -35,6 +35,7 @@ import type { EngineJob } from '../../src/lib/render/engine-job';
 import { decodeWav, encodeWav } from '../../src/lib/render/wav';
 import { errorMessage } from '../../src/lib/errors';
 import { ensureBuilt, loadCorpus, prepareFixture, stemsRequest } from '../render/check';
+import { corpusRecordings } from '../render/corpus-recordings';
 import type { RustRenderer } from '../render/rust-renderer';
 import type { SuperdoughRenderer } from '../render/superdough-renderer';
 import { formatRenderError } from '../render/transfer';
@@ -108,7 +109,8 @@ interface Committed {
   index: RefsIndex | null;
 }
 
-/** The micro request: all bars of the case's structure as one chunk. */
+/** The micro request: all bars of the case's structure as one chunk. A case that names a corpus
+ *  recording gets them all. */
 export async function microRequest(
   sd: Pick<Renderer, 'schedule'>,
   code: string,
@@ -123,6 +125,7 @@ export async function microRequest(
     mode: 'mix',
     sampleRate: SAMPLE_RATE,
   };
+  if (code.includes("'recording:")) probe.recordings = corpusRecordings();
   const sched = await sd.schedule(probe);
   if (sched.errors.length > 0) {
     throw new CaseError(sched.errors.map(formatRenderError).join('; '));

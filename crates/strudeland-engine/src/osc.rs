@@ -225,7 +225,6 @@ impl Schedule {
         self.state = PlaybackState::Finished;
     }
 
-    #[cfg(test)]
     pub fn finished(&self) -> bool {
         self.state == PlaybackState::Finished
     }

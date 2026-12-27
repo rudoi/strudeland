@@ -20,7 +20,7 @@ use strudeland_engine::wav::{read_f32, write_f32};
 use strudeland_engine::{EngineJob, render, unsupported_signatures};
 
 mod common;
-use common::{corpus_path, load_job, read_json, refs_dir};
+use common::{corpus_bank, corpus_path, load_job, read_json, refs_dir};
 
 /// Fixtures that are `rust: "unsupported"` but keep refs on purpose, with the unsupported
 /// signatures (`s`, sorted keys) their jobs must have.
@@ -217,7 +217,7 @@ impl ChannelDelta {
 /// The structural checks every fixture job must pass (frames, channels, finite, repeatable, WAV
 /// round trip); returns the first render.
 fn structural(file: &str, job: &EngineJob) -> Result<strudeland_engine::Rendered, String> {
-    let a = render(job).map_err(|e| format!("render: {e}"))?;
+    let a = render(job, &corpus_bank(job)).map_err(|e| format!("render: {e}"))?;
     if a.channels.len() != job.channels.count as usize {
         return Err(format!(
             "{} channels, the job has {}",
@@ -240,7 +240,7 @@ fn structural(file: &str, job: &EngineJob) -> Result<strudeland_engine::Rendered
     {
         return Err(format!("non-finite sample at channel {c} frame {i}"));
     }
-    let b = render(job).map_err(|e| format!("repeat render: {e}"))?;
+    let b = render(job, &corpus_bank(job)).map_err(|e| format!("repeat render: {e}"))?;
     let same = a.channels.len() == b.channels.len()
         && a.channels.iter().zip(&b.channels).all(|(x, y)| {
             x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.to_bits() == q.to_bits())

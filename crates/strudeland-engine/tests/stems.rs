@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use strudeland_engine::{
-    EngineJob, Rendered, StemGrouping, StemId, StemLayout, render, render_with_stems,
+    EngineJob, Rendered, SampleBank, StemGrouping, StemId, StemLayout, render, render_with_stems,
 };
 
 fn job(values: Value, events: &[(usize, f64, f64)], orbits: Value) -> EngineJob {
@@ -31,8 +31,8 @@ fn stereo(orbits: &[i32]) -> Value {
 /// summing these f32 stems with a double accumulator. The rounding bound scales with signal and
 /// summand count, with only one f32 subnormal as the absolute floor.
 fn capture(job: &EngineJob, layout: &StemLayout) -> Rendered {
-    let ordinary = render(job).unwrap();
-    let result = render_with_stems(job, layout).unwrap();
+    let ordinary = render(job, &SampleBank::new()).unwrap();
+    let result = render_with_stems(job, layout, &SampleBank::new()).unwrap();
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.errors, ordinary.errors);
     assert!(result.unsupported.is_empty(), "{:?}", result.unsupported);
@@ -170,9 +170,12 @@ fn direct_uses_actual_duck_gain_and_shared_returns_follow_the_orbit() {
     let marker = json!({"s":"~","label":"marker","duckorbit":6,"duckdepth":0.81,"duckattack":0.02});
     let events = [(0, 0.0, 0.07), (1, 0.02, 0.02)];
     let reference = job(json!([direct, marker]), &events, stereo(&[6, 1]));
-    let ducked = render(&reference).unwrap();
+    let ducked = render(&reference, &SampleBank::new()).unwrap();
     let plain = job(json!([direct]), &events[..1], stereo(&[6]));
-    assert!(ducked.channels[0][900] < 0.6 * render(&plain).unwrap().channels[0][900]);
+    assert!(
+        ducked.channels[0][900]
+            < 0.6 * render(&plain, &SampleBank::new()).unwrap().channels[0][900]
+    );
     let j = job(json!([shared, marker]), &events, stereo(&[6, 1]));
     let layout = StemLayout::for_jobs(std::slice::from_ref(&j), StemGrouping::Voice);
     assert_eq!(layout.ids().len(), 2);
@@ -218,7 +221,7 @@ fn bus_output_belongs_to_the_reader_and_silence_has_no_stems() {
     let empty = StemLayout::for_jobs(std::slice::from_ref(&silent), StemGrouping::Orbit);
     assert!(empty.ids().is_empty());
     capture(&silent, &empty);
-    assert!(render_with_stems(&j, &empty).is_err());
+    assert!(render_with_stems(&j, &empty, &SampleBank::new()).is_err());
 }
 
 #[test]
@@ -255,7 +258,7 @@ fn capture_refuses_an_overflowing_mix_even_when_each_orbit_is_finite() {
     );
     let layout = StemLayout::for_jobs(std::slice::from_ref(&j), StemGrouping::Orbit);
     assert!(
-        render_with_stems(&j, &layout)
+        render_with_stems(&j, &layout, &SampleBank::new())
             .unwrap_err()
             .to_string()
             .contains("non-finite stem reference mix")

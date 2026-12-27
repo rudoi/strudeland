@@ -6,7 +6,7 @@
 mod common;
 
 use common::{corpus_song, options, window};
-use strudeland_engine::EngineJob;
+use strudeland_engine::{EngineJob, SampleBank};
 use strudeland_host::{
     ChunkWindow, Host, Layout, LengthRequest, LookbackSec, Mode, RenderPlanRequest, SingleChunk,
 };
@@ -86,7 +86,9 @@ fn batch_and_per_chunk_renders_join_bit_identically() {
         assert_eq!(one.chunks.len(), 1, "chunk {k}: a single-chunk plan");
         let job = &one.chunks[0].json;
         assert!(*job == batch.json, "chunk {k}: the job text differs");
-        let rendered = strudeland_engine::render(&EngineJob::from_json(job).unwrap()).unwrap();
+        let rendered =
+            strudeland_engine::render(&EngineJob::from_json(job).unwrap(), &SampleBank::new())
+                .unwrap();
         assert!(
             rendered.errors.is_empty(),
             "chunk {k}: {:?}",

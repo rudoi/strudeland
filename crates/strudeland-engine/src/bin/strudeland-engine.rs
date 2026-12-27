@@ -1,10 +1,12 @@
 //! `strudeland-engine`: the render harness's entry to the engine.
 //!
 //! ```text
-//! strudeland-engine render --job <file|-> --out <file.wav>
+//! strudeland-engine render --job <file|-> --out <file.wav> [--recordings <dir>]
 //! strudeland-engine signatures --job <file|->
 //! strudeland-engine controls --json
 //! ```
+//!
+//! `--recordings` is the folder with the WAV of every recording the job names (`<stem>.wav`).
 //!
 //! `render` exit codes: 0 rendered without errors; 1 rendered with render errors (summary on
 //! stdout, WAV written); 2 bad input or I/O (message on stderr, no WAV). `signatures` prints the
@@ -18,11 +20,11 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use strudeland_engine::{
-    EngineJob, ErrorKind, RenderError, SAMPLE_RATE, controls_json, render, unsupported_signatures,
-    wav,
+    EngineJob, ErrorKind, RenderError, SAMPLE_RATE, SampleBank, SampleBuffer, controls_json,
+    render, unsupported_signatures, wav,
 };
 
-const USAGE: &str = "usage: strudeland-engine render --job <file|-> --out <file.wav>\n       strudeland-engine signatures --job <file|->\n       strudeland-engine controls --json";
+const USAGE: &str = "usage: strudeland-engine render --job <file|-> --out <file.wav> [--recordings <dir>]\n       strudeland-engine signatures --job <file|->\n       strudeland-engine controls --json";
 
 fn fail(message: impl std::fmt::Display) -> ExitCode {
     eprintln!("strudeland-engine: {message}");
@@ -32,12 +34,12 @@ fn fail(message: impl std::fmt::Display) -> ExitCode {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("render") => match parse_flags(&args[1..], &["--job", "--out"]) {
-            Ok(v) => run_render(&v[0], &v[1]),
+        Some("render") => match parse_flags(&args[1..], ["--job", "--out"], ["--recordings"]) {
+            Ok(([job, out], [recordings])) => run_render(&job, &out, recordings.as_deref()),
             Err(e) => fail(format!("{e}\n{USAGE}")),
         },
-        Some("signatures") => match parse_flags(&args[1..], &["--job"]) {
-            Ok(v) => run_signatures(&v[0]),
+        Some("signatures") => match parse_flags(&args[1..], ["--job"], []) {
+            Ok(([job], [])) => run_signatures(&job),
             Err(e) => fail(format!("{e}\n{USAGE}")),
         },
         Some("controls") if args[1..] == ["--json"] => {
@@ -48,25 +50,53 @@ fn main() -> ExitCode {
     }
 }
 
-/// The values of `flags` (each required, each taking one value, in any order), returned in the
-/// order of `flags`.
-fn parse_flags(args: &[String], flags: &[&str]) -> Result<Vec<String>, String> {
-    let mut values: Vec<Option<String>> = vec![None; flags.len()];
+/// The values of the `required` and the `optional` flags (each taking one value, in any order),
+/// in the order they are named here.
+fn parse_flags<const R: usize, const O: usize>(
+    args: &[String],
+    required: [&str; R],
+    optional: [&str; O],
+) -> Result<([String; R], [Option<String>; O]), String> {
+    let mut must = [const { None }; R];
+    let mut may = [const { None }; O];
     let mut it = args.iter();
     while let Some(flag) = it.next() {
-        let Some(i) = flags.iter().position(|f| f == flag) else {
+        let slot = if let Some(i) = required.iter().position(|f| f == flag) {
+            &mut must[i]
+        } else if let Some(i) = optional.iter().position(|f| f == flag) {
+            &mut may[i]
+        } else {
             return Err(format!("unknown argument {flag}"));
         };
         let value = it.next().ok_or_else(|| format!("{flag} needs a value"))?;
-        if values[i].replace(value.clone()).is_some() {
+        if slot.replace(value.clone()).is_some() {
             return Err(format!("{flag} given twice"));
         }
     }
-    flags
-        .iter()
-        .zip(values)
-        .map(|(f, v)| v.ok_or_else(|| format!("missing {f}")))
-        .collect()
+    if let Some(i) = must.iter().position(Option::is_none) {
+        return Err(format!("missing {}", required[i]));
+    }
+    Ok((must.map(Option::unwrap_or_default), may))
+}
+
+/// The recordings the job names, read from `dir`.
+fn read_recordings(job: &EngineJob, dir: Option<&str>) -> Result<SampleBank, String> {
+    let mut bank = SampleBank::new();
+    let Some(dir) = dir else {
+        return Ok(bank);
+    };
+    for stem in job.samples.values().flat_map(|s| s.lists()).flatten() {
+        if bank.get(stem).is_some() {
+            continue;
+        }
+        let path = Path::new(dir).join(format!("{stem}.wav"));
+        let buffer = std::fs::read(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| SampleBuffer::from_wav(&bytes).map_err(|e| e.to_string()))
+            .map_err(|e| format!("reading {}: {e}", path.display()))?;
+        bank.insert(stem.clone(), buffer);
+    }
+    Ok(bank)
 }
 
 fn read_job(path: &str) -> Result<String, String> {
@@ -101,7 +131,7 @@ fn run_signatures(job_path: &str) -> ExitCode {
     }
 }
 
-fn run_render(job_path: &str, out_path: &str) -> ExitCode {
+fn run_render(job_path: &str, out_path: &str, recordings: Option<&str>) -> ExitCode {
     let text = match read_job(job_path) {
         Ok(t) => t,
         Err(e) => return fail(e),
@@ -125,8 +155,12 @@ fn run_render(job_path: &str, out_path: &str) -> ExitCode {
     if wav::data_size(job.channels.count as usize, frames).is_none() {
         return fail("the WAV would be larger than 4 GiB");
     }
+    let bank = match read_recordings(&job, recordings) {
+        Ok(b) => b,
+        Err(e) => return fail(e),
+    };
     let started = Instant::now();
-    let rendered = match render(&job) {
+    let rendered = match render(&job, &bank) {
         Ok(r) => r,
         Err(e) => return fail(e),
     };

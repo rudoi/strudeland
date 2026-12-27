@@ -39,7 +39,7 @@ pub struct EngineJob {
     /// The recordings the haps play, by the name of their sound (lower case, any `bank` in
     /// front). Empty when no hap plays one.
     #[serde(default)]
-    pub samples: BTreeMap<String, SampleStems>,
+    pub samples: SampleNames,
     /// Where a reference job came from; read and ignored.
     #[serde(default)]
     pub provenance: Option<serde_json::Value>,
@@ -94,6 +94,9 @@ pub struct HapRef {
 fn optional_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
     f64::deserialize(deserializer).map(Some)
 }
+
+/// The sounds of a job that play recordings, by lower-case name (with the `bank` prefix).
+pub type SampleNames = BTreeMap<String, SampleStems>;
 
 /// The recordings of one sound, as stems in the project's `recordings/`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

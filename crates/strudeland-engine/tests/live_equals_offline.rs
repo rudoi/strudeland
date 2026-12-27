@@ -6,7 +6,7 @@
 mod common;
 
 use strudeland_engine::live::{LiveEngine, LiveEvent, LiveHap, LiveOptions};
-use strudeland_engine::{EngineJob, QUANTUM, render};
+use strudeland_engine::{EngineJob, QUANTUM, SampleBank, render};
 
 const SR: f64 = 44100.0;
 const Q: u64 = QUANTUM as u64;
@@ -66,7 +66,7 @@ fn check_job(file: &str, job: &EngineJob) {
         "{file}: more orbits than values"
     );
     assert_eq!(job.channels.count, 2, "{file}: the live engine is stereo");
-    let offline = render(job).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let offline = render(job, &SampleBank::new()).unwrap_or_else(|e| panic!("{file}: {e}"));
     let (live, mut e) = live_render(job);
     let frames = job.frames as usize;
     let bits = |x: &[f32]| x.iter().map(|s| s.to_bits()).collect::<Vec<_>>();

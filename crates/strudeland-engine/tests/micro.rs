@@ -23,7 +23,7 @@ use strudeland_engine::wav::read_f32;
 use strudeland_engine::{ErrorKind, render};
 
 mod common;
-use common::{refs_dir, repo_root, try_load_job};
+use common::{corpus_bank, refs_dir, repo_root, try_load_job};
 
 fn sources_dir() -> PathBuf {
     repo_root().join("tests/render/engine-micro")
@@ -98,9 +98,10 @@ fn kind_name(k: ErrorKind) -> &'static str {
 }
 
 /// The evidence directories a threshold may cite.
-const EVIDENCE_PREFIXES: [&str; 2] = [
+const EVIDENCE_PREFIXES: [&str; 3] = [
     "plans/0010-rust-engine-core/evidence/",
     "plans/0011-engine-effects/evidence/",
+    "plans/0193-project-recordings/evidence/",
 ];
 
 /// Whether a case gated on platform `p` is judged here. Only `"macos"` exists (the compressor
@@ -137,7 +138,7 @@ fn check_case(name: &str, threshold: &Value, judge_null: bool) -> Result<Option<
     if reference.sample_rate != 44100 {
         return Err(format!("reference is {} Hz", reference.sample_rate));
     }
-    let rendered = render(&job).map_err(|e| format!("render: {e}"))?;
+    let rendered = render(&job, &corpus_bank(&job)).map_err(|e| format!("render: {e}"))?;
     let (rc, ec) = (reference.channels.len(), rendered.channels.len());
     if rc != ec {
         return Err(format!("{ec} channels, the reference has {rc}"));
@@ -199,7 +200,7 @@ fn check_case(name: &str, threshold: &Value, judge_null: bool) -> Result<Option<
         ));
     }
     if !judge_null {
-        let repeat = render(&job).map_err(|e| format!("repeat render: {e}"))?;
+        let repeat = render(&job, &corpus_bank(&job)).map_err(|e| format!("repeat render: {e}"))?;
         if residual_db(&rendered.channels, &repeat.channels) != Some(f64::NEG_INFINITY) {
             return Err("repeat render differs on the same host".into());
         }

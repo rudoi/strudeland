@@ -11,7 +11,7 @@
 //! connected before it stay). What it logs and skips (`errorLogger`: no control data, no node
 //! under the key) connects nothing and is reported as superdough's error log (kind `other`, the
 //! render page's text). What the engine cannot render (a `frequency` target that falls back to
-//! the `detune` of a noise source or a noise FM modulator) is [`Resolution::Unsupported`]: the
+//! the `detune` of a noise source, a recording or a noise FM modulator) is [`Resolution::Unsupported`]: the
 //! job is refused by its signature (`<type>:<control>`, [`unsupported_targets`]).
 
 use crate::QUANTUM;
@@ -21,7 +21,7 @@ use crate::chain::{
 };
 use crate::coerce::{js_to_number_full, js_to_string, parse_js_number};
 use crate::envelope::{self, EnvProps, Envelope, get_envelope};
-use crate::job::{Value, ValueMap};
+use crate::job::{SampleNames, Value, ValueMap};
 use crate::js::number_to_string;
 use crate::lfo::{self, Lfo, LfoProps, ShapeInput, get_lfo};
 use crate::osc::ConstantSource;
@@ -283,7 +283,7 @@ fn params_of(table: &NodeTable, node: Node) -> &'static [&'static str] {
         | Node::RoomSend => GAIN,
         Node::Source => match table.source() {
             SourceKind::Osc => OSC,
-            SourceKind::Noise => NOISE,
+            SourceKind::Noise | SourceKind::Sample => NOISE,
             SourceKind::Constant => CONSTANT,
             SourceKind::Supersaw => SUPERSAW,
             SourceKind::Pulse => PULSE,
@@ -332,7 +332,7 @@ pub fn node_param(table: &NodeTable, node: Node, name: &str) -> Option<(ParamRef
 pub enum Resolution {
     /// Superdough logs the message (its `errorLogger` text) and connects nothing.
     Skip(Option<String>),
-    /// The engine cannot render it (the `detune` fallback of a noise source).
+    /// The engine cannot render it (the `detune` fallback of a noise source or a recording).
     Unsupported,
     /// The params to connect (never empty) and the data table's param name.
     Targets {
@@ -439,7 +439,9 @@ pub fn resolve(
         }
     }
     let noise = |n: Option<Node>| match n {
-        Some(Node::Source) => table.source() == SourceKind::Noise,
+        Some(Node::Source) => {
+            matches!(table.source(), SourceKind::Noise | SourceKind::Sample)
+        }
         Some(Node::FmOsc(pos)) => table.fm_is_noise(pos),
         _ => false,
     };
@@ -618,8 +620,13 @@ fn control_of(ty: ModType, config: &ValueMap) -> Option<Value> {
 /// resolution, or a key its processor lacks) ends the loop (the render reports it), a skip
 /// connects nothing, a resolved `lfo`/`env` registers its node for later configs. A value whose
 /// controls the build rejects, a sound it does not build, or a modulator value of the wrong shape
-/// (its own signature) has no label.
-pub fn unsupported_targets(map: &ValueMap, cps: f64) -> Vec<String> {
+/// (its own signature) has no label. `s` is the sound with its `bank` prefix.
+pub fn unsupported_targets(
+    map: &ValueMap,
+    s: &str,
+    samples: &SampleNames,
+    cps: f64,
+) -> Vec<String> {
     let mut out = Vec::new();
     let Ok(params) = crate::params::parse_voice_params(map, 0.0, cps) else {
         return out;
@@ -630,8 +637,7 @@ pub fn unsupported_targets(map: &ValueMap, cps: f64) -> Vec<String> {
     if configs.is_empty() {
         return out;
     }
-    let s = crate::voice::sound_name(params.s.as_ref());
-    let Some(kind) = SourceKind::of(&s) else {
+    let Some(kind) = SourceKind::of(s, samples) else {
         return out;
     };
     let mut table = NodeTable::plan(&params, kind);
@@ -1202,7 +1208,9 @@ fn connect(
         Resolution::Skip(log) => return Ok(log),
         // `unsupported_signatures` refuses such a job before it renders.
         Resolution::Unsupported => {
-            return Err(hap_error("modulator target is a noise detune".into()));
+            return Err(hap_error(
+                "modulator target is the detune of a buffer source".into(),
+            ));
         }
         Resolution::Targets { param, refs } => (param, refs),
     };
@@ -1377,6 +1385,7 @@ pub(crate) mod tests {
     use crate::orbit::{Orbit, OrbitInputs};
     use crate::params::parse_voice_params;
     use crate::periodic::WaveTables;
+    use crate::sample::Samples;
     use crate::voice::{StartInfo, Voice, VoiceOutput};
     use serde_json::json;
 
@@ -1422,7 +1431,17 @@ pub(crate) mod tests {
         let p = parse_voice_params(&map(v), 0.25, 2.0).unwrap();
         let mut tables = WaveTables::new();
         let mut noise = NoiseCache::new(0);
-        Voice::build(&p, 0, start(), &mut tables, &mut noise, o, &buses()).unwrap()
+        Voice::build(
+            &p,
+            0,
+            start(),
+            &mut tables,
+            &mut noise,
+            o,
+            &buses(),
+            &Samples::default(),
+        )
+        .unwrap()
     }
 
     fn build(v: serde_json::Value) -> (Voice, Option<VoiceError>) {
@@ -1459,7 +1478,7 @@ pub(crate) mod tests {
         let m = map(v);
         let p = parse_voice_params(&m, 0.25, 2.0).unwrap();
         let s = crate::voice::sound_name(p.s.as_ref());
-        NodeTable::plan(&p, SourceKind::of(&s).unwrap())
+        NodeTable::plan(&p, SourceKind::of(&s, &SampleNames::new()).unwrap())
     }
 
     fn data(node: &'static str, param: &'static str) -> Option<ControlData> {
@@ -2443,7 +2462,10 @@ pub(crate) mod tests {
 
     #[test]
     fn unsupported_targets_labels() {
-        let labels = |v: serde_json::Value| unsupported_targets(&map(v), 0.5);
+        let labels = |v: serde_json::Value| {
+            let s = v["s"].as_str().unwrap();
+            unsupported_targets(&map(v.clone()), s, &SampleNames::new(), 0.5)
+        };
         assert_eq!(
             labels(json!({ "s": "white", "lfo": ids(&[json!({ "control": "note" })]) })),
             ["lfo:note"]

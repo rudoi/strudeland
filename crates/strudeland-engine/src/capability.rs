@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::chain::SourceKind;
 use crate::coerce::{js_to_string, js_truthy};
-use crate::job::{EngineJob, Value, ValueMap, bar_of};
+use crate::job::{EngineJob, SampleNames, Value, ValueMap, bar_of};
 use crate::params::{SILENCE, is_silence, is_silence_str, sound_of};
 
 /// Every key the engine accepts: the `implemented` and `ignored` rows of `controls.md`, sorted
@@ -552,6 +552,9 @@ pub const CHAIN_UNSUPPORTED_KEYS: &[&str] = &[
     "workletSrc",
 ];
 
+/// Allowed keys that the engine refuses for a recording, sorted (a synth never reads them).
+pub const SAMPLE_UNSUPPORTED_KEYS: &[&str] = &["cut"];
+
 /// The valid config sub-keys of each modulator type (`bmod`, `env`, `lfo`), each list sorted: the
 /// keys its connect function and processor read or overwrite (any other `lfo` or `env` key
 /// throws; `bmod` ignores the others).
@@ -585,25 +588,31 @@ impl std::fmt::Display for UnsupportedSignature {
 /// map, else `(s, sorted unique bad keys)` where `s` is the defaulted, bank-prefixed sound.
 #[cfg(test)]
 pub fn signature_of(map: &ValueMap, cps: f64) -> Option<(String, Vec<String>)> {
-    signature_with(map, false, cps)
+    signature_with(map, &SampleNames::new(), false, cps)
 }
 
 /// `signature_of` for a value whose bus-cycle status is known (the live engine passes
 /// [`crate::bus::BusGraph::cyclic_readers`] of its growing graph): `bus-cycle` is among the keys
-/// when `bus_cycle`.
+/// when `bus_cycle`. Live playback knows no recordings, so a sound that plays one is refused.
 pub fn signature_of_with_bus(
     map: &ValueMap,
     bus_cycle: bool,
     cps: f64,
 ) -> Option<(String, Vec<String>)> {
-    signature_with(map, bus_cycle, cps)
+    signature_with(map, &SampleNames::new(), bus_cycle, cps)
 }
 
 /// `signature_of`, with `bus-cycle` among the keys when `bus_cycle` (the value reads a bus on
-/// a cycle of the job's bus graph, [`crate::bus::BusGraph::cyclic_readers`]). A modulator value (`lfo`,
-/// `env`, `bmod`) of the wrong shape is its key; a modulator target the engine cannot render is
-/// `<type>:<control>` (`modulate::unsupported_targets`).
-fn signature_with(map: &ValueMap, bus_cycle: bool, cps: f64) -> Option<(String, Vec<String>)> {
+/// a cycle of the job's bus graph, [`crate::bus::BusGraph::cyclic_readers`]). `samples` names the
+/// sounds that play recordings, for which [`SAMPLE_UNSUPPORTED_KEYS`] are refused too. A modulator
+/// value (`lfo`, `env`, `bmod`) of the wrong shape is its key; a modulator target the engine cannot
+/// render is `<type>:<control>` (`modulate::unsupported_targets`).
+fn signature_with(
+    map: &ValueMap,
+    samples: &SampleNames,
+    bus_cycle: bool,
+    cps: f64,
+) -> Option<(String, Vec<String>)> {
     let s0 = sound_of(map);
     if is_silence(&s0) {
         return None;
@@ -629,10 +638,19 @@ fn signature_with(map: &ValueMap, bus_cycle: bool, cps: f64) -> Option<(String, 
         }
         value_rules(k, v, "", &mut bad);
     }
-    bad.extend(crate::modulate::unsupported_targets(map, cps));
+    bad.extend(crate::modulate::unsupported_targets(map, &s, samples, cps));
     // The silence half keeps a non-string `s` whose JS string is a marker (`["-"]`) accepted;
     // `is_silence` sees only strings.
-    let sound_ok = SourceKind::of(&s).is_some() || is_silence_str(&s);
+    let kind = SourceKind::of(&s, samples);
+    if kind == Some(SourceKind::Sample) {
+        let refused = SAMPLE_UNSUPPORTED_KEYS.iter();
+        bad.extend(
+            refused
+                .filter(|k| map.contains_key(**k))
+                .map(|k| k.to_string()),
+        );
+    }
+    let sound_ok = kind.is_some() || is_silence_str(&s);
     if sound_ok && bad.is_empty() {
         return None;
     }
@@ -712,7 +730,7 @@ pub(crate) fn unsupported_signatures_in(
             continue;
         }
         let bus_cycle = cyclic.get(hap.v as usize).copied().unwrap_or(false);
-        let Some((s, keys)) = signature_with(map, bus_cycle, cps) else {
+        let Some((s, keys)) = signature_with(map, &job.samples, bus_cycle, cps) else {
             continue;
         };
         if !out.iter().any(|x| x.s == s && x.keys == keys) {
@@ -1088,6 +1106,88 @@ mod tests {
         }
     }
 
+    /// The `## Recordings` table: `(key, class, module, owner)` rows.
+    fn recording_rows() -> Vec<[String; 4]> {
+        let text = include_str!("../controls.md");
+        let mut lines = text
+            .lines()
+            .skip_while(|l| *l != "## Recordings")
+            .skip_while(|l| !l.starts_with('|'));
+        assert_eq!(
+            lines.next(),
+            Some("| key | class | engine module | owner |")
+        );
+        assert_eq!(lines.next(), Some("|---|---|---|---|"));
+        lines
+            .take_while(|l| l.starts_with('|'))
+            .map(|l| {
+                let cells = l.trim_matches('|').split('|');
+                let cells: Vec<String> = cells.map(|c| c.trim().to_string()).collect();
+                cells.try_into().unwrap_or_else(|_| panic!("{l}"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_recording_table_lists_what_differs_from_a_synth() {
+        let rows = recording_rows();
+        let audit = audit_rows();
+        let mut refused = Vec::new();
+        for [key, class, module, owner] in &rows {
+            let synth = audit.iter().find(|r| r.key == *key);
+            assert_eq!(synth.map(|r| r.class.as_str()), Some("ignored"), "{key}");
+            match class.as_str() {
+                "implemented" => assert!(module != "-" && owner == "-", "{key}"),
+                "unsupported" => {
+                    assert!(module == "-" && is_task_ref(owner), "{key}");
+                    refused.push(key.as_str());
+                }
+                other => panic!("bad class {other} for {key}"),
+            }
+        }
+        assert_eq!(refused, SAMPLE_UNSUPPORTED_KEYS);
+    }
+
+    #[test]
+    fn a_recording_is_played_unless_a_key_is_refused() {
+        let samples = SampleNames::from([(
+            "vox_take".into(),
+            crate::job::SampleStems::List(vec!["take".into()]),
+        )]);
+        let sig = |mut v: serde_json::Value| {
+            v["s"] = json!("Take");
+            v["bank"] = json!("vox");
+            signature_with(&map(v), &samples, false, 0.5)
+        };
+        let refused = |keys: &[&str]| {
+            let keys = keys.iter().map(|k| k.to_string()).collect();
+            Some(("vox_Take".to_string(), keys))
+        };
+        let played = json!({ "n": 1, "speed": -1, "begin": 0.2, "end": 0.8, "unit": "c",
+            "loop": 1, "loopBegin": 0.1, "loopEnd": 0.9, "nudge": 0.01, "clip": 1, "vib": 4 });
+        assert_eq!(sig(played), None);
+        assert_eq!(sig(json!({ "cut": 1 })), refused(&["cut"]));
+        assert_eq!(
+            sig(json!({ "cut": 1, "stretch": 1 })),
+            refused(&["cut", "stretch"])
+        );
+        let target =
+            |t: &str| sig(json!({ "lfo": { "__ids": { "$set": [0] }, "0": { "control": t } } }));
+        assert_eq!(target("gain"), None);
+        for t in ["note", "freq", "s"] {
+            assert_eq!(target(t), refused(&[&format!("lfo:{t}")]));
+        }
+        // The same keys mean nothing to a synth, and without its name a recording is unknown.
+        let none = SampleNames::new();
+        let synth = map(json!({ "s": "sine", "cut": 1 }));
+        assert_eq!(signature_with(&synth, &none, false, 0.5), None);
+        let unknown = map(json!({ "s": "take" }));
+        assert_eq!(
+            signature_of_with_bus(&unknown, false, 0.5).unwrap().0,
+            "take"
+        );
+    }
+
     /// Every key is implemented, ignored, or unsupported with a later task named as its owner:
     /// no `unsupported` row (and no refused sound) is owned by the effects task, `#11`, and only
     /// the sample and user-DSP keys stay unsupported.
@@ -1147,6 +1247,7 @@ mod tests {
         assert_eq!(
             signature_with(
                 &map(json!({ "s": "bus", "stretch": 1, "ir": "x" })),
+                &SampleNames::new(),
                 true,
                 0.5
             ),
@@ -1160,7 +1261,12 @@ mod tests {
             ))
         );
         assert_eq!(
-            signature_with(&map(json!({ "s": "bus", "bank": "x" })), true, 0.5),
+            signature_with(
+                &map(json!({ "s": "bus", "bank": "x" })),
+                &SampleNames::new(),
+                true,
+                0.5
+            ),
             Some(("x_bus".to_string(), vec!["bus-cycle".to_string()]))
         );
     }
@@ -1317,7 +1423,7 @@ mod tests {
 
     /// (errors, every sample finite, peak) of a job's render.
     fn sound_render(values: serde_json::Value) -> (Vec<crate::RenderError>, bool, f32) {
-        let out = crate::render(&sound_job(values)).unwrap();
+        let out = crate::render(&sound_job(values), &crate::SampleBank::new()).unwrap();
         assert!(out.unsupported.is_empty(), "{:?}", out.unsupported);
         let samples = || out.channels.iter().flatten();
         let finite = samples().all(|x| x.is_finite());

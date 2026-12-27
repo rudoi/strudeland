@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use strudeland_engine::{EngineJob, Rendered, StemLayout};
+use strudeland_engine::{EngineJob, Rendered, SampleBank, StemLayout};
 use strudeland_host::{ChunkWindow, PlannedRender, PlannedWindow, SAMPLE_RATE};
 
 use crate::{
@@ -30,9 +30,11 @@ impl ChunkRenderer for EngineChunks {
         job: &EngineJob,
         stems: Option<&StemLayout>,
     ) -> Result<Rendered, strudeland_engine::JobError> {
+        // The pipeline loads no recordings yet: a job that names one is a job error.
+        let bank = SampleBank::new();
         match stems {
-            Some(layout) => strudeland_engine::render_with_stems(job, layout),
-            None => strudeland_engine::render(job),
+            Some(layout) => strudeland_engine::render_with_stems(job, layout, &bank),
+            None => strudeland_engine::render(job, &bank),
         }
     }
 }

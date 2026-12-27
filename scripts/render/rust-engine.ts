@@ -374,7 +374,7 @@ const isJobFile = (job: EngineJob | JobFile): job is JobFile =>
  * returns the summary and the decoded WAV. The temp files it wrote are deleted unless `keep` (a
  * `JobFile` is never deleted here). A crash (or an unreadable WAV) returns a failed summary with
  * one `other` error and no channels; a binary that cannot be spawned throws
- * `HarnessError('build-missing')`.
+ * `HarnessError('build-missing')`. `recordings` is the folder of the recordings the job names.
  */
 export async function runEngine(
   bin: string,
@@ -383,6 +383,7 @@ export async function runEngine(
   name: string,
   runner: EngineProcessRunner,
   keep: boolean = false,
+  recordings?: string,
 ): Promise<{ summary: EngineSummary; wav: DecodedWav }> {
   const stem = tempStem(outDir, name);
   const ownJob = !isJobFile(job);
@@ -391,7 +392,9 @@ export async function runEngine(
   const noAudio: DecodedWav = { channels: [], sampleRate: job.sampleRate, format: 'f32' };
   if (ownJob) writeFileSync(jobPath, JSON.stringify(job));
   try {
-    const res = await spawnOrMissing(runner, bin, ['render', '--job', jobPath, '--out', wavPath], {
+    const args = ['render', '--job', jobPath, '--out', wavPath];
+    if (recordings !== undefined) args.push('--recordings', recordings);
+    const res = await spawnOrMissing(runner, bin, args, {
       cwd: outDir,
       timeoutMs: ENGINE_TIMEOUT_MS,
     });

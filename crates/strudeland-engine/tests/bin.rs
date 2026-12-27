@@ -439,3 +439,34 @@ fn controls_json_prints_the_allowlist() {
     assert_eq!(v.as_object().unwrap().len(), 7);
     assert_eq!(text.trim_end(), strudeland_engine::controls_json());
 }
+
+#[test]
+fn render_reads_the_recordings_the_job_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut job = job(2, json!([{ "s": "take", "clip": 1 }]));
+    job["samples"] = json!({ "take": ["My take"] });
+    let render = |recordings: &[&str]| {
+        let out = dir.path().join("out.wav");
+        let args = ["render", "--job", "-", "--out", out.to_str().unwrap()];
+        run(&[&args[..], recordings].concat(), Some(&job.to_string()))
+    };
+    let folder = dir.path().to_str().unwrap();
+    let error = |o: Output| {
+        assert_eq!(o.status.code(), Some(2));
+        String::from_utf8(o.stderr).unwrap()
+    };
+    assert!(error(render(&[])).contains("the recording 'My take' is not loaded"));
+    let missing = error(render(&["--recordings", folder]));
+    assert!(missing.contains("My take.wav"), "{missing}");
+    std::fs::write(dir.path().join("My take.wav"), b"RIFF").unwrap();
+    let unreadable = error(render(&["--recordings", folder]));
+    assert!(unreadable.contains("not a RIFF/WAVE file"), "{unreadable}");
+
+    let mut wav = Vec::new();
+    strudeland_engine::wav::write_f32(&mut wav, &vec![vec![0.5; 22050]; 2], 44100).unwrap();
+    std::fs::write(dir.path().join("My take.wav"), wav).unwrap();
+    let o = render(&["--recordings", folder]);
+    assert_eq!(o.status.code(), Some(0), "{}", stdout_of(&o));
+    let audio = read_f32(&std::fs::read(dir.path().join("out.wav")).unwrap()).unwrap();
+    assert!(audio.channels[0][4410] > 0.0);
+}

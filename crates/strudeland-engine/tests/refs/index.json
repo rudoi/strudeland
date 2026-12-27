@@ -2,7 +2,7 @@
   "schema": 2,
   "files": {
     "adsr-attack-only.job.json": {
-      "sha256": "fc5b3498eb28bbd14362d0fb1c6c9305b8e286e1dc7c991cbabfd1c6175f8a04",
+      "sha256": "7efbd5ae73bd80d6217d48c60f8b0108d5a22dec1ecc696b5a4d13c415fb25d7",
       "bytes": 704
     },
     "adsr-attack-only.wav": {
@@ -10,7 +10,7 @@
       "bytes": 176444
     },
     "adsr-decay-only.job.json": {
-      "sha256": "aacb7484dfa37c5909a3c12b971bdd741190faad02b97bdf06bcaf6cdff9ba51",
+      "sha256": "ad97fe0fc018b97fd0a56a33bd2a783235058f38e5fdee2309601f03336ee7fa",
       "bytes": 703
     },
     "adsr-decay-only.wav": {
@@ -18,7 +18,7 @@
       "bytes": 176444
     },
     "adsr-defaults.job.json": {
-      "sha256": "c4e6015d7eae8061a5c6ab0479438323b52e8993eb82f0fb4f08733ca09ce0a6",
+      "sha256": "b5b85f595a8a2c0c0f226916bf8cb1c0b90a0f412e2cb105ecd7146b7aa21927",
       "bytes": 691
     },
     "adsr-defaults.wav": {
@@ -26,7 +26,7 @@
       "bytes": 176444
     },
     "adsr-long-attack.job.json": {
-      "sha256": "8ffd81ed1fd04d317dfea4a5861fd47b3838c4483c88525c00200188bbdc45f1",
+      "sha256": "48f4d9e36be351561fc45124d417134ca46d28772d73dd55efd169dc205310ee",
       "bytes": 705
     },
     "adsr-long-attack.wav": {
@@ -34,7 +34,7 @@
       "bytes": 176444
     },
     "adsr-short-hap.job.json": {
-      "sha256": "4d2a0d52f6f9a3e7cf754ff928177469bc8d6fe15c2fd975e2f6f517178d66ba",
+      "sha256": "ae80e9189f7fb946f6b9f614154f11c2c9b585d922b8d52c8fdb7afe27ea3052",
       "bytes": 801
     },
     "adsr-short-hap.wav": {
@@ -42,7 +42,7 @@
       "bytes": 176444
     },
     "adsr-sustain-only.job.json": {
-      "sha256": "cf0adc8183e760590b47b388d3eb178c5daf8b54957abee702998d889be8b9ea",
+      "sha256": "38134a614b844ccb59b5d4dd8a695473fb942422a0f60dc66b6b52656dcabbca",
       "bytes": 705
     },
     "adsr-sustain-only.wav": {
@@ -50,7 +50,7 @@
       "bytes": 176444
     },
     "bus-bmod.job.json": {
-      "sha256": "b166f06864369ca488751f8224ef568c29333f27547ef02f4454e89474898131",
+      "sha256": "282043444c844c7cccaeec19f46e30056985c9c88cbae9d179d77bb072278228",
       "bytes": 867
     },
     "bus-bmod.wav": {
@@ -58,7 +58,7 @@
       "bytes": 176444
     },
     "bus-sound.job.json": {
-      "sha256": "6489f6a00c80ae1152a7a09b92d940335c1e6a2fc46e3a865b8085b72fa49019",
+      "sha256": "755e3257d22c89f61c417604d3844f495451e5b3a4c4b346e2c9d177d0c729ab",
       "bytes": 787
     },
     "bus-sound.wav": {
@@ -66,7 +66,7 @@
       "bytes": 176444
     },
     "coarse-3.job.json": {
-      "sha256": "fe13ee878caf54db7a5852388fd5dc01c0bbc84aaacd729e641d9d5eafb8dc2d",
+      "sha256": "c71cedcdf928b06a2f180e2dfc35d28ac842e3846cef449a5236c1d2323f97af",
       "bytes": 801
     },
     "coarse-3.wav": {
@@ -74,7 +74,7 @@
       "bytes": 176444
     },
     "coarse-8.job.json": {
-      "sha256": "ca9e965bcc5d4022130bf598213a1ab5679c2204cef464d91f7f72e393506cec",
+      "sha256": "819fb9640bd8f2a44d95151b88d5d78c5c3d8850d641d19ec82e81c8f5d469a5",
       "bytes": 801
     },
     "coarse-8.wav": {
@@ -82,7 +82,7 @@
       "bytes": 176444
     },
     "compressor-fresh.job.json": {
-      "sha256": "682b9574497ef1d47b77a1c0c9be324d848dbf50e6c143399985b3e6723f8130",
+      "sha256": "13fef54a198ca3b611516e50a78f70e827305548c39edad6395e9bb88c93b454",
       "bytes": 921
     },
     "compressor-fresh.wav": {
@@ -90,7 +90,7 @@
       "bytes": 705644
     },
     "compressor-params.job.json": {
-      "sha256": "40de974c63818ea98a284ddcd9dd08143ce2bdf05fd1f8298e7d34b704bc8dd8",
+      "sha256": "20aa4930eb4d1f01c07b03e3f2770b25c0f86a65f3581e058e9e54da293662b5",
       "bytes": 1417
     },
     "compressor-params.wav": {
@@ -98,7 +98,7 @@
       "bytes": 705644
     },
     "compressor-stereo.job.json": {
-      "sha256": "59715b2a97cdddc3e059f748fff5648ee4d4660c7bafa79c659b210349b0aaae",
+      "sha256": "87d748609f33415afea215a93d89143bd7fe9f6ecbd01b16137da536af09f949",
       "bytes": 983
     },
     "compressor-stereo.wav": {
@@ -106,7 +106,7 @@
       "bytes": 705644
     },
     "compressor-warmup.job.json": {
-      "sha256": "1baca241990b853c0a219002653fa97570f5a76ca6a489d6602509e6be45ccdf",
+      "sha256": "66a1b186db87107779ef029046705002529c6cca4c21b74d89a09b4b88b93798",
       "bytes": 1053
     },
     "compressor-warmup.wav": {
@@ -114,7 +114,7 @@
       "bytes": 705644
     },
     "crush-frac.job.json": {
-      "sha256": "93ada02d2dd117b5a96292c078db2020fa7f8f66838070b0f3007da803c199fa",
+      "sha256": "f0f9a328eeb09fc35304381004fcd4a963a281795cf620d29d7f8c04718d490a",
       "bytes": 702
     },
     "crush-frac.wav": {
@@ -122,7 +122,7 @@
       "bytes": 176444
     },
     "crush-int.job.json": {
-      "sha256": "c206b7f0e468c9df9b6bb934fb272d635b4991bc381d3848f976b69b003e109b",
+      "sha256": "d081f8314e3c452f7f53b4cb38147f7c8d50382f890ebfa217f9853430929e70",
       "bytes": 842
     },
     "crush-int.wav": {
@@ -130,7 +130,7 @@
       "bytes": 176444
     },
     "delay-guard-f32exact.job.json": {
-      "sha256": "f7a97d29a8e1fc14430d62b8f65d583c8fa8fd0e04e46db3c0f7656d4586c055",
+      "sha256": "8d6091742a6d5c5036d8af130132e8b390c8652097fc0545be94c470b3dbf368",
       "bytes": 1273
     },
     "delay-guard-f32exact.wav": {
@@ -138,7 +138,7 @@
       "bytes": 176444
     },
     "delay-guard-nonexact.job.json": {
-      "sha256": "412cba9c8a65ebf4395fa88a91e013e9a57ee13f1f4ca4ab31b2555ef0dd2fd7",
+      "sha256": "cf832a516ab337eb68d05c2c2b5a260b1a155f0d7c9b6c333b19c307d262f05a",
       "bytes": 1265
     },
     "delay-guard-nonexact.wav": {
@@ -146,7 +146,7 @@
       "bytes": 176444
     },
     "delay-impulse-echoes.job.json": {
-      "sha256": "be46e854ae8ee5681218101a322f19463bbeeeecbfa2001b5bed101ace3061f3",
+      "sha256": "3fff7851e484ddc9fb8f07b49039077c66b5e66eef31d0ff4d3bcae485a90369",
       "bytes": 941
     },
     "delay-impulse-echoes.wav": {
@@ -154,7 +154,7 @@
       "bytes": 176444
     },
     "delay-mono-to-stereo.job.json": {
-      "sha256": "6aab1eabe01b5cf2b42ef93edfa68cc2fe5f5a219c4d13969ce6c55e57835205",
+      "sha256": "3fa0b9e03589b45942d6365c3b41d548c3ffbddecae47585935217300c0fc5dc",
       "bytes": 961
     },
     "delay-mono-to-stereo.wav": {
@@ -162,7 +162,7 @@
       "bytes": 176444
     },
     "delay-time-change.job.json": {
-      "sha256": "f0a917a1a05b783e0daefcbabb78ec39e57972597dac4245fc2f28a298a26832",
+      "sha256": "7e1168831a766ecfd6c7b679efc7f74eadce179a626c5a9e9d9fcf585d01dd6e",
       "bytes": 1365
     },
     "delay-time-change.wav": {
@@ -170,7 +170,7 @@
       "bytes": 176444
     },
     "delay-time-over-max.job.json": {
-      "sha256": "4074338e0d68dac8c9998f4574b14d79276cef7bd16b0989cfcd36468c2cc03f",
+      "sha256": "d736d9a4df0d2e98b0d4a68beb060f94c91981698f33e72e2d37bd20a272981e",
       "bytes": 946
     },
     "delay-time-over-max.wav": {
@@ -178,7 +178,7 @@
       "bytes": 388124
     },
     "distort-diode.job.json": {
-      "sha256": "b162e3bd85d79459a879375965b99f65c7621615f2b9fe174b81f45830384e84",
+      "sha256": "dcf7b72262623644785fa351495d7c21c04fef59ed75e65bba063f6e3d9e3d93",
       "bytes": 861
     },
     "distort-diode.wav": {
@@ -186,7 +186,7 @@
       "bytes": 176444
     },
     "distort-rational.job.json": {
-      "sha256": "b59c44c7b95df8a4ae386cf61908270ba12e0bd3051a651712b3f5787d320c7d",
+      "sha256": "bee8b36025d1826a8d103321d807c4bd58f2e32a666a8279324537e1af0bd7f3",
       "bytes": 1033
     },
     "distort-rational.wav": {
@@ -194,7 +194,7 @@
       "bytes": 158804
     },
     "distort-sine-cheb.job.json": {
-      "sha256": "dc0d40dbcd1fb26dc77f0439b0b55eec2e54a9fef769a0efd3010d7a52a0f91c",
+      "sha256": "7bc34bb90089520b35b6dcec66851c776ab47cb8ee31ee4f04f5ee9b050264db",
       "bytes": 861
     },
     "distort-sine-cheb.wav": {
@@ -202,7 +202,7 @@
       "bytes": 176444
     },
     "distort-tanh.job.json": {
-      "sha256": "22e0e412e9192e843332ef8585282a32a2db98c1cbb9589228f52cd1e884e052",
+      "sha256": "66874a7d6db2063bced45f45c37dca5ac6c691ae6f98726c33c0f0359e734561",
       "bytes": 861
     },
     "distort-tanh.wav": {
@@ -210,7 +210,7 @@
       "bytes": 176444
     },
     "distort-vol.job.json": {
-      "sha256": "06ad622b38b7e679b729736ed892b760177dd0204c8dd2c9e3b126d8d0659b0d",
+      "sha256": "71346fec449a1f88777331d2202535c2ecc03fa83bda4548f4c7d7284d7919a0",
       "bytes": 723
     },
     "distort-vol.wav": {
@@ -218,7 +218,7 @@
       "bytes": 176444
     },
     "djf-insert-persist.job.json": {
-      "sha256": "eddaf176a41c055c8df44294174b9e509b43d80be9f97b43075b12f96f65c7a5",
+      "sha256": "fd396b153ceb587dcb3d3bf44ec7213a43e8e9f696915bb44495ae553e44c3c8",
       "bytes": 1063
     },
     "djf-insert-persist.wav": {
@@ -226,7 +226,7 @@
       "bytes": 705644
     },
     "djf-lp-hp.job.json": {
-      "sha256": "ea2df9d7fec21b23827c45302ddf1f346e6268f735d706908302624feca19f78",
+      "sha256": "e1ad546c5beb2733f8f137bedae575b6591aff0b3c55979b508d8f5290b4cc22",
       "bytes": 1050
     },
     "djf-lp-hp.wav": {
@@ -234,7 +234,7 @@
       "bytes": 705644
     },
     "djf-none.job.json": {
-      "sha256": "1d25d1656e44df34837addacd45a00f1054447fe94266614acb47431a59c4201",
+      "sha256": "779abcb49d9781b011c5584f83fe1a5afc404270d2ab72f53c81fc2567070284",
       "bytes": 1083
     },
     "djf-none.wav": {
@@ -242,7 +242,7 @@
       "bytes": 705644
     },
     "djf-returns.job.json": {
-      "sha256": "334fcf2ad3d1e74e66601327777bc15a0a0a3a875f43f200d2a503f515b0b6d3",
+      "sha256": "abe4968586c89332cd93d0f8ca02b1f23f0c88eddca533ec0f28021338c82232",
       "bytes": 995
     },
     "djf-returns.wav": {
@@ -250,7 +250,7 @@
       "bytes": 705644
     },
     "duck-across-pause.job.json": {
-      "sha256": "da6dc84c6741730d6a2940e7d867f59a8abe6baf2ac1876ec00d5f8e9cbff672",
+      "sha256": "05116c8c8936cf4f57bd9fe0d6e0e995b00cb2401e2d6028630b16045455c9ca",
       "bytes": 998
     },
     "duck-across-pause.wav": {
@@ -258,7 +258,7 @@
       "bytes": 529244
     },
     "duck-call-order.job.json": {
-      "sha256": "bd0fa4e3ea4e127875b6488c85dfe0b611b145d7750a36922a8703a6658caf87",
+      "sha256": "9abb054e48965ca8f12fd470e9afda29d9695c265f25ba9f4e9034dfe9ca5f17",
       "bytes": 1080
     },
     "duck-call-order.wav": {
@@ -266,7 +266,7 @@
       "bytes": 352844
     },
     "duck-cancel-hold.job.json": {
-      "sha256": "3348271e4091a4b424f31391c94ded738319dbb70d17dcd042ca211ca0feee4d",
+      "sha256": "c335f40bc9155b577b7ac1f59b34e6fc645b27723e7698520e5e34c04e3acf05",
       "bytes": 1062
     },
     "duck-cancel-hold.wav": {
@@ -274,7 +274,7 @@
       "bytes": 352844
     },
     "duck-first-ramp.job.json": {
-      "sha256": "04019448cdc6e713525a8ef3ab0fdb9d68c120fef25f40afd9984082048424d4",
+      "sha256": "5498c6934a39ae149c015ff6b8a8e123c2f6b3c125210b61d1996db3c5535d3b",
       "bytes": 943
     },
     "duck-first-ramp.wav": {
@@ -282,7 +282,7 @@
       "bytes": 529244
     },
     "duck-gap-ramp.job.json": {
-      "sha256": "e2531a5fd5b4b491b368436d278d6a424937c0ad9c99445f23822e91a9e1fc5c",
+      "sha256": "205a61a546e95b7860f35c31f7bf7bb4b75ec6adb872ef04fd24f86297b6998f",
       "bytes": 1409
     },
     "duck-gap-ramp.wav": {
@@ -290,7 +290,7 @@
       "bytes": 352844
     },
     "duck-multi-target.job.json": {
-      "sha256": "c69c67d92012bd8639513255a6d986a5eebf227ee384298e1f13aa09e34f8fc8",
+      "sha256": "d8db6dcd12426d80e36d6892804670c01f1dacd92bd5d3bc03381fc128b61652",
       "bytes": 1089
     },
     "duck-multi-target.wav": {
@@ -298,7 +298,7 @@
       "bytes": 352844
     },
     "env-staircase.job.json": {
-      "sha256": "7c5c9a7c725270a0872a3c2cfd72028b65af551956aa1481ca3ab42c71faeafb",
+      "sha256": "cf84504077b9c42cfdd913b56036689226cdd925ecfc252a8ba16a9ca200fedb",
       "bytes": 779
     },
     "env-staircase.wav": {
@@ -306,7 +306,7 @@
       "bytes": 176444
     },
     "filter-24db.job.json": {
-      "sha256": "9f083826dbc4f5851bf0c02e1325b073fb376aa534a9906e0762f4b3c6dafda4",
+      "sha256": "92c66d9c1aa8be78c5720406e33713d98eeaa5b0610176e1922f949b16ca885f",
       "bytes": 1001
     },
     "filter-24db.wav": {
@@ -314,7 +314,7 @@
       "bytes": 176444
     },
     "filter-bp-const.job.json": {
-      "sha256": "4b7ec5f5124267127bc50dc697a3e984194a0de15a4375d5439e5dad85ad1f1e",
+      "sha256": "67dd895401b70de0c85d4e2d31207ddd86c11632e6fffa0e9550bbf1fef4d0a2",
       "bytes": 925
     },
     "filter-bp-const.wav": {
@@ -322,7 +322,7 @@
       "bytes": 176444
     },
     "filter-bp-env.job.json": {
-      "sha256": "ef133102ddd0221ef5ef0b0b8714e5f3dbb81a4f2187746c9c16633cf6e931bc",
+      "sha256": "24b4f1b567e18c541bb91d71e0290b53cef20436a1848610590e76fb1a0c6040",
       "bytes": 971
     },
     "filter-bp-env.wav": {
@@ -330,7 +330,7 @@
       "bytes": 176444
     },
     "filter-ftype-numeric.job.json": {
-      "sha256": "9d4d90f6b2262345e2d0aee136940316706900e8712a3f09318d887c5952b7c6",
+      "sha256": "508aba4cf033bfa76ded4d9319a6bb8b18df4886a078a5e7677dabf63634a4e8",
       "bytes": 1107
     },
     "filter-ftype-numeric.wav": {
@@ -338,7 +338,7 @@
       "bytes": 176444
     },
     "filter-hp-const.job.json": {
-      "sha256": "f24f6c02554fc70dc11abb56714aff7370c571b00c480a7dbaf92a3ba8d4a8ff",
+      "sha256": "f4a1197ef3c4903c4a464eb2385d6985def616c7cc2e996fd542fba259b90d44",
       "bytes": 1057
     },
     "filter-hp-const.wav": {
@@ -346,7 +346,7 @@
       "bytes": 176444
     },
     "filter-hp-env.job.json": {
-      "sha256": "e777cada0c79742cc839665d1c70a6b58ad1103d3d93ff7f9e63dfdf2e713fce",
+      "sha256": "0ee26b93c2c29a930a86d6bacf119f10bd4660766336ff85b9d669f2664f50a6",
       "bytes": 949
     },
     "filter-hp-env.wav": {
@@ -354,7 +354,7 @@
       "bytes": 176444
     },
     "filter-lfo-env.job.json": {
-      "sha256": "f749415bfc6a7c53c91eaf278d7b376473ebc71785e5174c472b439f6edcb537",
+      "sha256": "e12b8427ed4054a3a46bca6b8fae0a2fabbe52421d88c8441ec9182e97dc3088",
       "bytes": 751
     },
     "filter-lfo-env.wav": {
@@ -362,7 +362,7 @@
       "bytes": 176444
     },
     "filter-lfo-hp-bp.job.json": {
-      "sha256": "1bc91eb38280485d230adf75350a42dc58aab487624b45db84677525cc8b4ddf",
+      "sha256": "d543c4ba206b786fcd48e7d40c66011ea9bb955147813edee98d2ca8dc77cb65",
       "bytes": 849
     },
     "filter-lfo-hp-bp.wav": {
@@ -370,7 +370,7 @@
       "bytes": 176444
     },
     "filter-lfo-lp.job.json": {
-      "sha256": "9909cb2a9cdb9837bd7b9644e01f07142ba77a08c3405713062845839e3a6566",
+      "sha256": "f36228f8491d7fa80a02d1e57226890aacae3b5e1a983764a6a3a3ba719d5d94",
       "bytes": 855
     },
     "filter-lfo-lp.wav": {
@@ -378,7 +378,7 @@
       "bytes": 176444
     },
     "filter-lfo-sync-shape.job.json": {
-      "sha256": "4d9eefaef3cbc6e2fa718a702bd9ca301574a0f461339b353e67f458a5b19679",
+      "sha256": "17a58a3756a34f36324ee3944afd802dabaced8bdaa3ab5a3aae1d8f0dbc388a",
       "bytes": 913
     },
     "filter-lfo-sync-shape.wav": {
@@ -386,7 +386,7 @@
       "bytes": 176444
     },
     "filter-lp-const.job.json": {
-      "sha256": "86b5c2f59bcfb8e13c346502e797d3abe005dc40451af43dd8f0bca9093bcfd3",
+      "sha256": "e1391fbed18125d2deb545429b9a6b8038c16e9421f9163f4b7f62d815b4aae9",
       "bytes": 1167
     },
     "filter-lp-const.wav": {
@@ -394,7 +394,7 @@
       "bytes": 176444
     },
     "filter-lp-env.job.json": {
-      "sha256": "0fce8b2b69a3e4537a006d306f0e3604bbf812059cdcfc0aee084282e5e90ab4",
+      "sha256": "8bb1ed326b4801eac491cf5e8daaca1c870951656471e9c9107d51c26b5292af",
       "bytes": 1104
     },
     "filter-lp-env.wav": {
@@ -402,7 +402,7 @@
       "bytes": 176444
     },
     "filter-tail-resonant.job.json": {
-      "sha256": "eaeceb96138c0d72c4a768ace16cd304f50c9d636f7835f5e7c2ede18b55f4dc",
+      "sha256": "e555887ca59e94bbb1d1e637e4c93e581ef814769ea0782d7d47f735f0227b6b",
       "bytes": 867
     },
     "filter-tail-resonant.wav": {
@@ -410,7 +410,7 @@
       "bytes": 176444
     },
     "fixture-asymmetric-delay--mix-0.job.json": {
-      "sha256": "c88ad1c95cb887472eb1960a76e4a5354d6289d98f45acf5ed0a33ec1ebcb777",
+      "sha256": "ccf45ef1befa95479c27b9c8da677667b570eaca363a10e0cf60f0fce80f8c37",
       "bytes": 4438
     },
     "fixture-asymmetric-delay--mix-0.ref.json": {
@@ -418,7 +418,7 @@
       "bytes": 23768
     },
     "fixture-bass-line--mix-0.job.json": {
-      "sha256": "a80786cb94a37401fc495defad01a38e4c1bc3e01180e16d507c5835e7a1477b",
+      "sha256": "e7e5b7e87a9fa8c90171bab80c29b23b05880c3dc4ce23d7856d0bb3329d3bfb",
       "bytes": 3560
     },
     "fixture-bass-line--mix-0.ref.json": {
@@ -426,7 +426,7 @@
       "bytes": 22192
     },
     "fixture-clipping--mix-0.job.json": {
-      "sha256": "e2fb185a4eee5f1d1852a62ed3bf856d53e0b83b179577320270a79580fd4928",
+      "sha256": "25503f34f9ab19fc3d56c520ddc69ca369ab464b853c249604f13a839e6f2daf",
       "bytes": 2671
     },
     "fixture-clipping--mix-0.ref.json": {
@@ -434,7 +434,7 @@
       "bytes": 9504
     },
     "fixture-crowded-bass--mix-0.job.json": {
-      "sha256": "1c7075b89f9beef1765417b5945e9e33aad941552292bd79626df8f81956d52c",
+      "sha256": "826c71eec15e7742f3b4e2eff5be98596c3d3593a7451372a75eeea868a66237",
       "bytes": 28897
     },
     "fixture-crowded-bass--mix-0.ref.json": {
@@ -442,7 +442,7 @@
       "bytes": 6936
     },
     "fixture-duck--mix-0.job.json": {
-      "sha256": "71d880bfb58c587730a29910744ce692ec45e5b9c8c800dc00cb33c452c44692",
+      "sha256": "fd1f8dcc48bb07e266c2e21897e59a2dc137d5c270c767103169b2d4adaa06a8",
       "bytes": 2454
     },
     "fixture-duck--mix-0.ref.json": {
@@ -450,7 +450,7 @@
       "bytes": 21422
     },
     "fixture-filtered-opening--mix-0.job.json": {
-      "sha256": "9bfb9210f08722a152940de566098bd4ab2fd2cb095dfa2c9ea61d6432a192b1",
+      "sha256": "16e4e2aac36091819cb0e80722c7bcccce9ba28317f7eb857d5bc5effa49cda9",
       "bytes": 814
     },
     "fixture-filtered-opening--mix-0.ref.json": {
@@ -458,7 +458,7 @@
       "bytes": 14698
     },
     "fixture-fx-bus--mix-0.job.json": {
-      "sha256": "364fa524bba6b4e2082d045993fce8611fe5648197f28fdc879e641240dcec25",
+      "sha256": "54d43ce9038b04c3031fc45247086006dde7e35e9857a8a3643025df130bc8d6",
       "bytes": 4261
     },
     "fixture-fx-bus--mix-0.ref.json": {
@@ -466,7 +466,7 @@
       "bytes": 21758
     },
     "fixture-fx-bus--mix-1.job.json": {
-      "sha256": "654f70f3c9dba108305a252a31d75a4bd08b8a8858614fc7eb9399bd39a4ad5a",
+      "sha256": "6f7939c4f920e1ebb7719143cb2429201a46479fd307dac6e89e132cd5b85bd7",
       "bytes": 4395
     },
     "fixture-fx-bus--mix-1.ref.json": {
@@ -474,7 +474,7 @@
       "bytes": 18960
     },
     "fixture-fx-chain--mix-0.job.json": {
-      "sha256": "8c71840a57b39b55d9afb3b34e74e0505313a2a72c967d6baacba56431d9ba4b",
+      "sha256": "cc6fea837223c149610bcc675e0b1e1aae3404c6aed44c0b40ad4c9c1ed5d3b0",
       "bytes": 5534
     },
     "fixture-fx-chain--mix-0.ref.json": {
@@ -482,7 +482,7 @@
       "bytes": 25019
     },
     "fixture-fx-chain--mix-1.job.json": {
-      "sha256": "2e7d6146581531b68c9afece723123841fa8e6b4f609ac6d94d69212c0b37bbf",
+      "sha256": "cd5dd13aa3791dcee864831a55014b49b1f18a7bc8d8eed15a3293dafbc47224",
       "bytes": 4088
     },
     "fixture-fx-chain--mix-1.ref.json": {
@@ -490,7 +490,7 @@
       "bytes": 13937
     },
     "fixture-fx-delay--mix-0.job.json": {
-      "sha256": "1ed6c294f3530dbb83de5038dbfb008e5cc03be0f4ce0864a7869ff4f719ce9e",
+      "sha256": "08a1b645ad20c574c39421f7221d9f55765aa22f257a0adf172f734f75f7308e",
       "bytes": 2886
     },
     "fixture-fx-delay--mix-0.ref.json": {
@@ -498,7 +498,7 @@
       "bytes": 24688
     },
     "fixture-fx-mod--mix-0.job.json": {
-      "sha256": "fbe232203133386b48e6d7cc060cffeb78c1ef0567667d3b6ac3d892620f9e87",
+      "sha256": "715bd822b7493380e33dc447f8dfef2b8d6f74fc5e6890ebf309d9188e8dd942",
       "bytes": 5792
     },
     "fixture-fx-mod--mix-0.ref.json": {
@@ -506,7 +506,7 @@
       "bytes": 26518
     },
     "fixture-fx-native--mix-0.job.json": {
-      "sha256": "35d0d4fd06ddf5e6c7f375b25f62b82a1b581cd005c27bb35b5331e582fcfec1",
+      "sha256": "ee6bc9a7a2532f0e57d7a085977cf3e90e0581e2e0ce1b27e6e5bae55c90e638",
       "bytes": 7544
     },
     "fixture-fx-native--mix-0.ref.json": {
@@ -514,7 +514,7 @@
       "bytes": 22096
     },
     "fixture-fx-room--mix-0.job.json": {
-      "sha256": "1bf18422d0fc59a7f3e97a84ccba5362cba2f54d35016f9280895d57ee544fee",
+      "sha256": "31b02c670f86de0f7a64a9a9fbec4bf4f269ef2303daa9553971b4f59214029a",
       "bytes": 4244
     },
     "fixture-fx-room--mix-0.ref.json": {
@@ -522,7 +522,7 @@
       "bytes": 22155
     },
     "fixture-host-shims--mix-0.job.json": {
-      "sha256": "6e8877e95ca58602e71f9fbcf8ef5f9c8124f5b4190dc19009cca40378233c54",
+      "sha256": "98a02a9ca1e82751242b929c0fbd5afc8b8d5716ddf9d359c2cfeed8c35d52c3",
       "bytes": 4551
     },
     "fixture-host-shims--mix-0.ref.json": {
@@ -530,7 +530,7 @@
       "bytes": 11112
     },
     "fixture-late-feedback--mix-0.job.json": {
-      "sha256": "caec5e5255b6143d326cf321c2a5102a2bfb1bd1d183e51d168ae548ecc52046",
+      "sha256": "298e26b41af00647271896435aa5e2a99e6f79db6d5cede4cc26a6f515242da5",
       "bytes": 57146
     },
     "fixture-late-feedback--mix-0.ref.json": {
@@ -538,7 +538,7 @@
       "bytes": 24833
     },
     "fixture-late-feedback--mix-1.job.json": {
-      "sha256": "a6dd4f7dbbdd505d487d8eadc0877a59d0badc9f27f52d31d95dcf79600bafe6",
+      "sha256": "c1b677c98decd52b207bcf51b45ac8e99a44c92fecc3e6ee2e5ef3771a324271",
       "bytes": 57146
     },
     "fixture-late-feedback--mix-1.ref.json": {
@@ -546,7 +546,7 @@
       "bytes": 24787
     },
     "fixture-late-feedback--mix-2.job.json": {
-      "sha256": "d02da90f576afd43fe70ae8b30403e135d3335956a0781c3a34cc909e4afade1",
+      "sha256": "0f9f072b7508267aa60d54a4e94365e9a24b6f59d441e6b170466c72b8f6e494",
       "bytes": 52494
     },
     "fixture-late-feedback--mix-2.ref.json": {
@@ -554,7 +554,7 @@
       "bytes": 22773
     },
     "fixture-late-feedback--stems-0.job.json": {
-      "sha256": "f2357e4fd8f74d4efb24123e8dbb046078ec1acff001da5971a8c86871e2815c",
+      "sha256": "2a1ede9535be7c34a1ec838ec28f7c9e822899c7d1be23244d1a80903b14054a",
       "bytes": 52498
     },
     "fixture-late-feedback--stems-0.ref.json": {
@@ -562,7 +562,7 @@
       "bytes": 149111
     },
     "fixture-late-feedback--stems-1.job.json": {
-      "sha256": "81e1ea933eea1a0475b35000df8795f22f148a9f0f292245b3ba74e75bfc15b0",
+      "sha256": "2689ddcc66b7e452a2d87029ec865e1201482e9bb13957edb8c4cd9ca5935cbb",
       "bytes": 52498
     },
     "fixture-late-feedback--stems-1.ref.json": {
@@ -570,7 +570,7 @@
       "bytes": 149138
     },
     "fixture-late-feedback--stems-2.job.json": {
-      "sha256": "b9e9bd1820a0e47cf75bdad988a1a008b1158a1a33b8b7e7edb1d509f7bc4e65",
+      "sha256": "afbcee1d8f799fd621226eb53ba001df75b84fef47b77272b5ae0171bb745d56",
       "bytes": 52498
     },
     "fixture-late-feedback--stems-2.ref.json": {
@@ -578,7 +578,7 @@
       "bytes": 149134
     },
     "fixture-noise-seed--mix-0.job.json": {
-      "sha256": "d6c60acf9dfe91180321a832664485b1cab7df8921d233ab9519b081cafca410",
+      "sha256": "32fcd436307491ef76370d83cb0814e15a8f17062d9cc820e9d7082dafb39525",
       "bytes": 3593
     },
     "fixture-noise-seed--mix-0.ref.json": {
@@ -586,7 +586,7 @@
       "bytes": 22086
     },
     "fixture-odd-meter--mix-0.job.json": {
-      "sha256": "bdbe4f700e89e18a5c08f326ed0c1c77834bc374186b2216fa11c014fa605082",
+      "sha256": "c79c7dca9d4f1c9394784f58316c3cca956f69593cbde7c7728c62c32c2244b0",
       "bytes": 8480
     },
     "fixture-odd-meter--mix-0.ref.json": {
@@ -594,7 +594,7 @@
       "bytes": 14856
     },
     "fixture-pad-seam--mix-0.job.json": {
-      "sha256": "df28144f6e6d9b1193ce458ca2823dae81bfa87d68a0a609630216c6ca559e05",
+      "sha256": "6202357629f5d7ae902951d5b8c42191da3b1cdaec9f51e63fdbc9c51310e59e",
       "bytes": 2184
     },
     "fixture-pad-seam--mix-0.ref.json": {
@@ -602,7 +602,7 @@
       "bytes": 27677
     },
     "fixture-pad-seam--mix-1.job.json": {
-      "sha256": "3daa2dc0bfeed570f0f348f80e786b66b0af71303be379e7dd6126aed7942450",
+      "sha256": "e9a7f7c149e29e8864f2f19f275baf8af2ae343d0b72b36d826aa1442d876a15",
       "bytes": 2821
     },
     "fixture-pad-seam--mix-1.ref.json": {
@@ -610,7 +610,7 @@
       "bytes": 44226
     },
     "fixture-pad-seam--mix-2.job.json": {
-      "sha256": "c61e9a3b8435ccb16cd693b7db6dfb6f7fd1e4aa720619a55d2f57c113fb545c",
+      "sha256": "829b0a240c964e08c78b08c98e9c0f1c401fb79572893fcf2039438faa6ac767",
       "bytes": 1989
     },
     "fixture-pad-seam--mix-2.ref.json": {
@@ -618,7 +618,7 @@
       "bytes": 22166
     },
     "fixture-reverb-change--mix-0.job.json": {
-      "sha256": "fae161d2cf93cb8089c82fba32781281d24c3e7d2ef036fc5d7742efe110b9ec",
+      "sha256": "7aa53a84cba3f13127a3975bd2cc992939549630c2c52877d30419755ebaae6c",
       "bytes": 5311
     },
     "fixture-reverb-change--mix-0.ref.json": {
@@ -626,7 +626,7 @@
       "bytes": 44248
     },
     "fixture-reverb-change--mix-1.job.json": {
-      "sha256": "1e5d4dffadc16a31aca2ad81a83f79410fa75a10920a85f95d290f0a567c6f45",
+      "sha256": "fb8854dbca8a68469a391dad5335bd662dd51a6d048ffeb0927ac5ef8ddf47af",
       "bytes": 4080
     },
     "fixture-reverb-change--mix-1.ref.json": {
@@ -634,7 +634,7 @@
       "bytes": 30411
     },
     "fixture-reverb-long--mix-0.job.json": {
-      "sha256": "a9f58f4f73bdd18a8d00f45d3e1fe3f7396e401f60a0354802680391839c750e",
+      "sha256": "571c0230ddc83c5484e6c59b2dddb184ad45b6b80a0249dea65fa534366d756c",
       "bytes": 3039
     },
     "fixture-reverb-long--mix-0.ref.json": {
@@ -642,7 +642,7 @@
       "bytes": 49612
     },
     "fixture-reverb-long--mix-1.job.json": {
-      "sha256": "69846e6dbeabf679cd5598e9d1829937c78ae81826b48278b8f110f20f3db288",
+      "sha256": "8133b4cd78fb1a02e6d25f44db9ba9fd5bbe7fb156a3f68f47b0f2ca464eef6c",
       "bytes": 3049
     },
     "fixture-reverb-long--mix-1.ref.json": {
@@ -650,7 +650,7 @@
       "bytes": 49612
     },
     "fixture-silence-entry-pad--mix-0.job.json": {
-      "sha256": "b7e19abb9ab9e82d8e55059a070b4cc0525b0622fc2f500f2fef37d321c761e1",
+      "sha256": "c501b7ba290c32a8f40f7a8eb5156d9bfa76d4afc391e5d0d1704eac32d58cea",
       "bytes": 915
     },
     "fixture-silence-entry-pad--mix-0.ref.json": {
@@ -658,7 +658,7 @@
       "bytes": 10380
     },
     "fixture-silence-entry-perc--mix-0.job.json": {
-      "sha256": "3bd487992af2401820c272ce6ccecf45a77c37375f5ee61bc0a95c88c8d6db54",
+      "sha256": "dc3c719ec30e96c0db8aa0a6af2ca1fb9b8a8ccb6c31174b1e3d90332080a126",
       "bytes": 852
     },
     "fixture-silence-entry-perc--mix-0.ref.json": {
@@ -666,7 +666,7 @@
       "bytes": 8230
     },
     "fixture-sine-basic--mix-0.job.json": {
-      "sha256": "9bd30f46eeff53b839681a8ea612e979b66af286cce838e450db11bf79fdc3bc",
+      "sha256": "93c807edcf1915dfada2427a363b5cc749c20c21437beea5c222d6248918ee4a",
       "bytes": 2008
     },
     "fixture-sine-basic--mix-0.ref.json": {
@@ -674,7 +674,7 @@
       "bytes": 11082
     },
     "fixture-song-clip--mix-0.job.json": {
-      "sha256": "ab2ad9f5d0d53dbd79e18dbc4ba69cba0f5b0e0fa8abfaeb5188db9d2bd59ecf",
+      "sha256": "08d178a28346e19bd844eb92997c03f0e8a91e76a5453c8efb2950aaacc207d3",
       "bytes": 2968
     },
     "fixture-song-clip--mix-0.ref.json": {
@@ -682,7 +682,7 @@
       "bytes": 24950
     },
     "fixture-song-clip--mix-1.job.json": {
-      "sha256": "c48d46aba5ae855ff21dbcd386b851575f6dee69d50dadbf61fe934dd14968ee",
+      "sha256": "a184d99518ce85441ccfef9144a427c1be471e4c71b14601e93eded610dd6c84",
       "bytes": 2069
     },
     "fixture-song-clip--mix-1.ref.json": {
@@ -690,7 +690,7 @@
       "bytes": 19397
     },
     "fixture-song-linear--mix-0.job.json": {
-      "sha256": "335e0df3599505da27751d3b514ad541ac5a3decc6f18878984b258bddfa94b7",
+      "sha256": "b4dfcf8d2b01b44c522a132a0d5b990fe34622172a1c89eb60b9fb6a782486a6",
       "bytes": 2429
     },
     "fixture-song-linear--mix-0.ref.json": {
@@ -698,7 +698,7 @@
       "bytes": 22185
     },
     "fixture-stems-5--mix-0.job.json": {
-      "sha256": "b03025b01553fa7ed60a4103c2ed664c28fdbbb85455d61d677568fe91b0264a",
+      "sha256": "f064da8d09bd7f65e08cfc46ce60461fdc0ad9f1ee1260fea74861a8d16f3312",
       "bytes": 9900
     },
     "fixture-stems-5--mix-0.ref.json": {
@@ -706,7 +706,7 @@
       "bytes": 22054
     },
     "fixture-stems-5--stems-0.job.json": {
-      "sha256": "6d9d7b7828afa328f969a26bc18587ed55f89bb6d331bcb04eeb0ed4fbda2702",
+      "sha256": "0ecf5f95c6d1bd9babeafb0f63963b9a271355d4628ebca5b00b9ada916e3b69",
       "bytes": 9902
     },
     "fixture-stems-5--stems-0.ref.json": {
@@ -714,7 +714,7 @@
       "bytes": 106925
     },
     "fixture-stems-shared--mix-0.job.json": {
-      "sha256": "30489d429a3072d19a0d0e1d19daccdfea2baac312033463c1f6351a75c62135",
+      "sha256": "314d3fac65b17259e4ca43e66c5e4e3ad3c851cc3cdd876d89ec50c67489348c",
       "bytes": 1627
     },
     "fixture-stems-shared--mix-0.ref.json": {
@@ -722,7 +722,7 @@
       "bytes": 8774
     },
     "fixture-stems-shared--stems-0.job.json": {
-      "sha256": "a1a1372078c47da2d7f44e6d19497df38bbf848d2b1b23f6de0f1125803b3937",
+      "sha256": "c5bb70961f8d897998bf453c846fe481a70462cd8c145bf91f94617ac3375ba1",
       "bytes": 1626
     },
     "fixture-stems-shared--stems-0.ref.json": {
@@ -730,7 +730,7 @@
       "bytes": 8774
     },
     "fixture-voice-filter--mix-0.job.json": {
-      "sha256": "68456c7cac6298dcaf14244ac95232efa474ee36c2846c3c9caa80e38fd44ef1",
+      "sha256": "6187df47831986b6b9d3e22fffe39f8859785fa3a964445fcebebb391f0b9dae",
       "bytes": 6939
     },
     "fixture-voice-filter--mix-0.ref.json": {
@@ -738,7 +738,7 @@
       "bytes": 22124
     },
     "fixture-voice-level--mix-0.job.json": {
-      "sha256": "97d1dd8766b5f6721acd5e3caf8ab8e6219cc28a2bbb0c36ad021b221b46effc",
+      "sha256": "9c0435434398d049d8f745ed7644fb27afce7738cf22a15c8f4c525702258720",
       "bytes": 8868
     },
     "fixture-voice-level--mix-0.ref.json": {
@@ -746,7 +746,7 @@
       "bytes": 22168
     },
     "fixture-voice-mod--mix-0.job.json": {
-      "sha256": "0da5dc9e4ba29aef975e8603f4bde227da81d3dd62ce8257a01a3eb8f499b5e2",
+      "sha256": "676575301317a150e6a0ea4824386b7e2fcf1561c7921003f4b95164695dde28",
       "bytes": 5448
     },
     "fixture-voice-mod--mix-0.ref.json": {
@@ -754,7 +754,7 @@
       "bytes": 21074
     },
     "fixture-voice-noise--mix-0.job.json": {
-      "sha256": "472d134180a15c230c714dc78eee0ec539c4b4c6cd879f43e5f5252c3762180f",
+      "sha256": "156c3ba4cba35ccdcd4ef4bcb67713eef0c1d5960b76b5ce25e65df750b06f47",
       "bytes": 3790
     },
     "fixture-voice-noise--mix-0.ref.json": {
@@ -762,7 +762,7 @@
       "bytes": 20848
     },
     "fixture-voice-osc--mix-0.job.json": {
-      "sha256": "ada5ac7ac089ca7da4965a3fb32ecf535b0b7be021144be54d25f02088905951",
+      "sha256": "3ae75a44c21277889d2935cdcf0eeddb44cae228a4f5f0f45708c8e7733c95dc",
       "bytes": 8742
     },
     "fixture-voice-osc--mix-0.ref.json": {
@@ -770,7 +770,7 @@
       "bytes": 22162
     },
     "fixture-voice-worklets--mix-0.job.json": {
-      "sha256": "069f92ee49c8a4ebeef9fcc36912b29809d5bd3431f03b6c7c35fc2e2eab583e",
+      "sha256": "21f68707b5441203bd2871f18f2f51df098cc11050234bb6b9fc816828d72ed7",
       "bytes": 13345
     },
     "fixture-voice-worklets--mix-0.ref.json": {
@@ -778,7 +778,7 @@
       "bytes": 22108
     },
     "fixture-worklets--mix-0.job.json": {
-      "sha256": "253a39d2be099f01f6dcf6b3a7f17d64b189c2ec61854aa79dc52944ffce1145",
+      "sha256": "12874d6d77570992d588427155b0987ad4416cdc8879fefdbe3151bc90891e0d",
       "bytes": 9447
     },
     "fixture-worklets--mix-0.ref.json": {
@@ -786,7 +786,7 @@
       "bytes": 22104
     },
     "fm-chain-env.job.json": {
-      "sha256": "fc8348d1d6680e41e8eb8e45157c2be3ed97019f58853c1e9acfa242a8d71a1e",
+      "sha256": "12652a8ba1cb915a1c519a0a0f03262c86d6ff8694d7d4ca6ed84151da7e0794",
       "bytes": 936
     },
     "fm-chain-env.wav": {
@@ -794,7 +794,7 @@
       "bytes": 176444
     },
     "fm-noise-wave.job.json": {
-      "sha256": "f15f512f3a9c185c84b607cab7f92d67f0dbc4d17162229a1ce7e74cbbc385e9",
+      "sha256": "72886397870569cf7a8a4fde4fb99ca4e95754c1aab27b3a0d6ebcc69132e127",
       "bytes": 968
     },
     "fm-noise-wave.wav": {
@@ -802,7 +802,7 @@
       "bytes": 176444
     },
     "fm-pair.job.json": {
-      "sha256": "9a2c82e404bb68805ecb4d1f5e7cf7a221b49c644b84cf0c61bf9740e1199794",
+      "sha256": "15bd39bf6a3cff334a28f7be443dd289b198e8d65a595795b4064de07d842374",
       "bytes": 1019
     },
     "fm-pair.wav": {
@@ -810,7 +810,7 @@
       "bytes": 176444
     },
     "fx-chain-delay.job.json": {
-      "sha256": "26a347dd21a0f7d8bcdbdc0c454170693ae3e975df51f78955adeeb9a90d65af",
+      "sha256": "0f99ec42c7e8ac83242cf591030870acdf613baa05e58bf26d8e74cc997677bc",
       "bytes": 945
     },
     "fx-chain-delay.wav": {
@@ -818,7 +818,7 @@
       "bytes": 529244
     },
     "fx-chain-gain.job.json": {
-      "sha256": "f4bbeaa7adf486433703fa4b0afc684bb78fdb42db66cddc2337511715bc20e7",
+      "sha256": "6a08ec45870876cba47c8349989ffaaa25d2f8bf589b207df98682fc30170671",
       "bytes": 840
     },
     "fx-chain-gain.wav": {
@@ -826,7 +826,7 @@
       "bytes": 176444
     },
     "fx-chain-mod.job.json": {
-      "sha256": "f074b5a92de5a5e57ab2f9bc00e6fd2ba028b10722b1a36c159a1a35b583b095",
+      "sha256": "731ea70baecd8e70d08de33d442c36faa55b57c8d5fcd564f509c7fa0d3f8077",
       "bytes": 932
     },
     "fx-chain-mod.wav": {
@@ -834,7 +834,7 @@
       "bytes": 176444
     },
     "fx-chain-room.job.json": {
-      "sha256": "d25187f4de0989001f6485c365cfd409b89744df76be867d2c1921dfccc013a7",
+      "sha256": "ffb9efa5d89acc4d37e675d115ffd394f3d9f68c9b09bdc76c519b4e9a4c19c4",
       "bytes": 923
     },
     "fx-chain-room.wav": {
@@ -842,7 +842,7 @@
       "bytes": 529244
     },
     "fxrelease-fade.job.json": {
-      "sha256": "7ab42dcad8ff72b410cef1640b6c81b5d1bee23671a5ea520ef62214abcb685e",
+      "sha256": "21f7a1dc5e9085b682f1db9243a54e7d2fa02c54b85cdcde49d697f89b2df65d",
       "bytes": 899
     },
     "fxrelease-fade.wav": {
@@ -850,7 +850,7 @@
       "bytes": 176444
     },
     "ladder-const.job.json": {
-      "sha256": "512fc0bc813dde7d562f97b1d224e02d92c8a79397e83bcc3923e87d2dc6efc9",
+      "sha256": "de7aae85306fe47859155af24b8749621eb25987f15e3fd0afdef3d452e2f9d1",
       "bytes": 897
     },
     "ladder-const.wav": {
@@ -858,7 +858,7 @@
       "bytes": 176444
     },
     "ladder-drive.job.json": {
-      "sha256": "213f59525cb88b420ce976608fb15cc7468e3433fd5249c06e9586d790f69dd1",
+      "sha256": "758eea8f66984d5fea1dac4898de74c1e532a8cbdd3fcca688825735bc4c6d08",
       "bytes": 917
     },
     "ladder-drive.wav": {
@@ -866,7 +866,7 @@
       "bytes": 176444
     },
     "ladder-env.job.json": {
-      "sha256": "61d43e6c9ff3142da4f79532a044bf705ee5cd417edc29d2393801ac38fa08d2",
+      "sha256": "e06a65b9541a535dc9ab8a95f239f50186090e42094a94757901bf3b28e4a307",
       "bytes": 949
     },
     "ladder-env.wav": {
@@ -874,7 +874,7 @@
       "bytes": 176444
     },
     "ladder-hpf.job.json": {
-      "sha256": "ff28d8aa5a682987e774985d553074000c38f24cdfb5ab3b2c935d6dcf0c5d1e",
+      "sha256": "86faf0502983c5c81876228a1ab7beac6f039890eb0225d226c796ff459f753c",
       "bytes": 841
     },
     "ladder-hpf.wav": {
@@ -882,7 +882,7 @@
       "bytes": 176444
     },
     "level-gain-velocity.job.json": {
-      "sha256": "05da8aa019eece8a46486e06412b6708a2a28aa668264287c9ab3ecb25bacf0c",
+      "sha256": "94fdfc5f497aecadde9b9e5ff2586ba14f081d79ec908df82e4a64d481ba2606",
       "bytes": 1145
     },
     "level-gain-velocity.wav": {
@@ -890,7 +890,7 @@
       "bytes": 176444
     },
     "level-postgain-dry.job.json": {
-      "sha256": "b213e26e716f8fe4f27bbc6709c0921f5ba3de5a3e53076180c3c210815f0542",
+      "sha256": "5f805c4815f419be1fb832db4aa01517cccca37a906eb5438abfd509df48ca23",
       "bytes": 944
     },
     "level-postgain-dry.wav": {
@@ -898,7 +898,7 @@
       "bytes": 176444
     },
     "lfo-shapes.job.json": {
-      "sha256": "6369c2569d2d115ddc6665fd18c1b884eab4ebce3b663e8c31d392ccf0dffbe0",
+      "sha256": "d24c2b47eedbdd79a571a1ca80890cf16ecca982b328afdd06266895ba1767a1",
       "bytes": 1257
     },
     "lfo-shapes.wav": {
@@ -906,7 +906,7 @@
       "bytes": 176444
     },
     "measure-feedback-echo.job.json": {
-      "sha256": "5e9765299c65536afcf8a7b283f78df61c50b5bb713ef48670b15f326c8651df",
+      "sha256": "1d247e9710fbec74139cc1761ce0c2664e4bdc5f4aaaed885b243c28f91f508e",
       "bytes": 755
     },
     "measure-feedback-echo.wav": {
@@ -914,7 +914,7 @@
       "bytes": 105884
     },
     "measure-suspend-quantization.job.json": {
-      "sha256": "12759bbce48657a3a27b9d4d7c0daec841bf438a486f0a83a290f57fa3d1293f",
+      "sha256": "6254af5c5613ec3159a732763c178cf202e3b6d2af4639446c9395ebf9f44f2d",
       "bytes": 1305
     },
     "measure-suspend-quantization.wav": {
@@ -922,7 +922,7 @@
       "bytes": 514244
     },
     "measure-worklet-start.job.json": {
-      "sha256": "778564ca2a7a6af6541965cce7ef9e7a3193f1ab0dd993c24865bef3869dee33",
+      "sha256": "df8865b45b12a139348ae109684159a8f8b914124031dd7eb1e0a53010d16004",
       "bytes": 1118
     },
     "measure-worklet-start.wav": {
@@ -930,7 +930,7 @@
       "bytes": 705644
     },
     "measure-worklet-teardown.job.json": {
-      "sha256": "93e518ced4a92485d66465f8ae691230678f116c278c7a20d2586d0365d47771",
+      "sha256": "6e45599232bf1c23cf14032742e55484c0393f3df71eb01c97d3420b00c73bb7",
       "bytes": 766
     },
     "measure-worklet-teardown.wav": {
@@ -938,7 +938,7 @@
       "bytes": 352844
     },
     "mod-env-cutoff.job.json": {
-      "sha256": "43e455886fb83dce298949aab00c07d39d84c9c98847e89306caea41beae5de7",
+      "sha256": "c2548e44edf8e6b407650fd787e9af2164e32e5d820ea16f7f0bd7a2e68ea5c1",
       "bytes": 817
     },
     "mod-env-cutoff.wav": {
@@ -946,7 +946,7 @@
       "bytes": 176444
     },
     "mod-lfo-cutoff-24db.job.json": {
-      "sha256": "3033dd257f5be7d703eb5055687f2e15ef96ad0c4158d05afcf368732f0c9293",
+      "sha256": "dd3a2cd96fe25b44b0b8218b7ec2311ece699085094db8da280954462cee9766",
       "bytes": 985
     },
     "mod-lfo-cutoff-24db.wav": {
@@ -954,7 +954,7 @@
       "bytes": 176444
     },
     "mod-lfo-cutoff.job.json": {
-      "sha256": "721ee92e6c8858618d1376dedba672779ad08033ab0a8525a495fdd3378efa59",
+      "sha256": "e7e06538c754d6994b122c106468f991551e5c5d7c2a1ac45f06b293c96447a2",
       "bytes": 955
     },
     "mod-lfo-cutoff.wav": {
@@ -962,7 +962,7 @@
       "bytes": 176444
     },
     "mod-lfo-gain.job.json": {
-      "sha256": "ab288f63c0a3ea5db04413f40c7df4a0956633a92048b8a87861e2c67774eaa6",
+      "sha256": "f5f675f6d412a9ef3a0a36eac5e692f5d393b76bed1763ca99b634bd1fcaadab",
       "bytes": 915
     },
     "mod-lfo-gain.wav": {
@@ -970,15 +970,15 @@
       "bytes": 176444
     },
     "mod-lfo-note.job.json": {
-      "sha256": "671c97d984ff7d9bd43f0cb15c976debc1b5ee5a0325a6123dc3ee843011434c",
+      "sha256": "59bf6b8f17103ca5bfcf096e332407cc95dc005ab002ee78a73d4ea632bdbb1d",
       "bytes": 801
     },
     "mod-lfo-note.wav": {
-      "sha256": "817ab20f7cf778f4c96f80fc8be049ea7821d769ebe2cc4947e9aefa76bbb4b2",
+      "sha256": "46417e4d480396e29b7e0db8dd2798c7f23ce4c1aee174af697d2f8bc5c30899",
       "bytes": 176444
     },
     "mod-lfo-of-lfo.job.json": {
-      "sha256": "e467bb13424e2aa68dda9e71a494f12c66bc20d74d7868c522da6c6e7dca4469",
+      "sha256": "2595baf20e2aced5668ad709f26004bcd908c041e3902291da761628348f6b96",
       "bytes": 820
     },
     "mod-lfo-of-lfo.wav": {
@@ -986,7 +986,7 @@
       "bytes": 176444
     },
     "mod-lfo-pan.job.json": {
-      "sha256": "9e93b73f37ddff442c0079df7a78ddab6dd1d71d773ad63e1c0cd609dffeb76c",
+      "sha256": "072bc231f859281f9f928ab5e3e748b3d88d9a35d109879cd85fa9b22f9916fe",
       "bytes": 901
     },
     "mod-lfo-pan.wav": {
@@ -994,7 +994,7 @@
       "bytes": 176444
     },
     "mod-lfo-retrig-sync.job.json": {
-      "sha256": "4c34792e4911569bcf2aba797f21c56cf642046c8c0b60015037be44bdce990a",
+      "sha256": "c36306f494fa0d24c02089739a55d9051a4dcc1b51cde9050f1c6f288fd5c40d",
       "bytes": 1348
     },
     "mod-lfo-retrig-sync.wav": {
@@ -1002,7 +1002,7 @@
       "bytes": 176444
     },
     "mod-lfo-source-param.job.json": {
-      "sha256": "db9a2a217cc47d3543d8593dfbe91f0f73d2f1fc5474c7157f1b7d8e873c0527",
+      "sha256": "9d5923c2582f2fe922c190907c92a30934bc561d8e10541ca0c830d0e226d8f9",
       "bytes": 1143
     },
     "mod-lfo-source-param.wav": {
@@ -1010,7 +1010,7 @@
       "bytes": 176444
     },
     "mod-orbit-delaytime.job.json": {
-      "sha256": "85b645e6cf8f32aac7602b9c88ca1762cee792c3c6c89fabc6882a5531e0ede2",
+      "sha256": "37e876c2005a92a6d7f517d2a5aa6ffbdf6000434aeb78e87f8cc9e9ff901913",
       "bytes": 1355
     },
     "mod-orbit-delaytime.wav": {
@@ -1018,7 +1018,7 @@
       "bytes": 529244
     },
     "mod-orbit-djf.job.json": {
-      "sha256": "3b3ac46699bf23a12ad264e045c067bf337b78589af6272c191fb6c58471e669",
+      "sha256": "c049e56bf8306add69cf30db6961cba5d1872e407b334820ea9bce2c7d812b81",
       "bytes": 1204
     },
     "mod-orbit-djf.wav": {
@@ -1026,7 +1026,7 @@
       "bytes": 529244
     },
     "noise-brown.job.json": {
-      "sha256": "409c4ad0f16c20dfa2d8294cffdaa0c59c1f046e6beb3056f94c6cf2a188e6a9",
+      "sha256": "985fa86b757180703d5cc8722bef8ce90b75c375bd74c0542d1cbc8717d8bea1",
       "bytes": 772
     },
     "noise-brown.wav": {
@@ -1034,7 +1034,7 @@
       "bytes": 176444
     },
     "noise-crackle.job.json": {
-      "sha256": "45bae3545cbd3a1b69b00fd95ec02aa054b004842a83d0dd2269e660d8b38164",
+      "sha256": "67e8803678dd9b1d103c4300bfec4b3f533d3f4da6876490eed13f47ea994ec9",
       "bytes": 896
     },
     "noise-crackle.wav": {
@@ -1042,7 +1042,7 @@
       "bytes": 176444
     },
     "noise-mix.job.json": {
-      "sha256": "f6136cb0c1869437473562e6302056036e96db8c935dea5c87c5ae97d1ad6968",
+      "sha256": "92d7ac24bff073c92664b3f37e06e16162a229ed6f735611d52b737964804533",
       "bytes": 974
     },
     "noise-mix.wav": {
@@ -1050,7 +1050,7 @@
       "bytes": 176444
     },
     "noise-pink.job.json": {
-      "sha256": "8b639ebbebe6fcd0d8cb506b41a0842ee727163a795dbabda5236aa164f6cfa2",
+      "sha256": "3b2f1a5ba403a204f3ff08e97823e715de6f20caf8cd66563a8c56605acd39b7",
       "bytes": 767
     },
     "noise-pink.wav": {
@@ -1058,7 +1058,7 @@
       "bytes": 176444
     },
     "noise-start-roundup.job.json": {
-      "sha256": "cce7202a027f458c47ca7e50ac155601b19365079a73d4ed43027f99d7e2c931",
+      "sha256": "3d1dfc298fc0faedec77ac3e9e413254ec659000adf70e369bbd843f058c82d3",
       "bytes": 1072
     },
     "noise-start-roundup.wav": {
@@ -1066,7 +1066,7 @@
       "bytes": 176444
     },
     "noise-white.job.json": {
-      "sha256": "e55987214dcc8a06427ca37603f564eedfd05f92ffca88550f07e27ce333f026",
+      "sha256": "77ba14a10a2cf550f21aeef1904516f61c11c2bfa762f1f1192fdba919b669e6",
       "bytes": 822
     },
     "noise-white.wav": {
@@ -1074,7 +1074,7 @@
       "bytes": 176444
     },
     "orbit-mix-two.job.json": {
-      "sha256": "7c4af7b2cfa2c9bf67cfe6d4b4ef8056db3bd92baa5bc765b3b3ba8f861b4757",
+      "sha256": "b6116a4a1124e6341c0ade8f67530ccb603442c10050b02e105d7497256a951b",
       "bytes": 1155
     },
     "orbit-mix-two.wav": {
@@ -1082,7 +1082,7 @@
       "bytes": 176444
     },
     "osc-arate-start.job.json": {
-      "sha256": "a5edcda9611e09c7d5e0fc0f57b68474119fb2bab8a976735214bc5e6ba79830",
+      "sha256": "dbe2896e8a273e98e01fd275a92c5e28856fb1fded693b55170cc531d36f777b",
       "bytes": 801
     },
     "osc-arate-start.wav": {
@@ -1090,7 +1090,7 @@
       "bytes": 176444
     },
     "osc-one.job.json": {
-      "sha256": "e34558ccf203145270f21b080bbd8eeba1dde847afa4c7e82253747c0e407e93",
+      "sha256": "56439d821b21a3daefe009d89d04893e5985db2a1e75f7ab5224460c4e2abcbd",
       "bytes": 768
     },
     "osc-one.wav": {
@@ -1098,7 +1098,7 @@
       "bytes": 176444
     },
     "osc-partials.job.json": {
-      "sha256": "7380c809908b78c42bc595e216ec9354350f384cf008cdbc24c6a071d24da441",
+      "sha256": "ed1bbd588a53108aa0b7979f36e608b9346609f4c3226e6e11c4d21818c18813",
       "bytes": 1025
     },
     "osc-partials.wav": {
@@ -1106,7 +1106,7 @@
       "bytes": 176444
     },
     "osc-phases.job.json": {
-      "sha256": "63c055f02b727cfa280f6dd31b0679ea3877d7611b4096ead173fdab88bbe150",
+      "sha256": "1ad94890bce926b290df36ce6057df4892362bfb515d40bc5a106c5f732c6a9c",
       "bytes": 889
     },
     "osc-phases.wav": {
@@ -1114,7 +1114,7 @@
       "bytes": 176444
     },
     "osc-sawtooth.job.json": {
-      "sha256": "4e866384233f67dfd1ba141a128a4bdabe8f7d76f01fff2c8f4ab6be088f2c10",
+      "sha256": "3cb92b630d67ce49e53af84f22e129eea1b2bcda6bace953607907ea3b5adf5b",
       "bytes": 967
     },
     "osc-sawtooth.wav": {
@@ -1122,7 +1122,7 @@
       "bytes": 176444
     },
     "osc-sine.job.json": {
-      "sha256": "6157ea9f94773e7faff315898395a9125531f739c81c73107d86d43d4c6cd796",
+      "sha256": "c7c3af3949fcd9451c48ed7ce389497c8c0a1ed291704ea7773a84b7e7462c8e",
       "bytes": 955
     },
     "osc-sine.wav": {
@@ -1130,7 +1130,7 @@
       "bytes": 176444
     },
     "osc-square.job.json": {
-      "sha256": "37a3b1ac9b79735d003bb4e8faa8ffb2062022461dbf76dfde884d7944d886c8",
+      "sha256": "b99bd84068b9c26c1dea73b7ac5d7f78ae0102cd5212d3ed8285b9a273d08b04",
       "bytes": 961
     },
     "osc-square.wav": {
@@ -1138,7 +1138,7 @@
       "bytes": 176444
     },
     "osc-subsample-start.job.json": {
-      "sha256": "a8a569b44c0fc3de703d4ce4aa69cfd33ec64a8c492b6925df64fa60e35b65dc",
+      "sha256": "485fb32e4b06a9e84fa910b39b57bd171f89a3ba591816963611c4b06b013594",
       "bytes": 1050
     },
     "osc-subsample-start.wav": {
@@ -1146,7 +1146,7 @@
       "bytes": 176444
     },
     "osc-triangle.job.json": {
-      "sha256": "0b83816136b4f5906b907b95d437b5444dcd2d57b8423b1123fa92f5d1cbf27e",
+      "sha256": "832ecf34451ecab3607e0b01fa35f3b6db6be1cbc4e1dda3c6596e11d54ebee5",
       "bytes": 967
     },
     "osc-triangle.wav": {
@@ -1154,7 +1154,7 @@
       "bytes": 176444
     },
     "osc-user.job.json": {
-      "sha256": "66477e62c59b27fc5965688171aa4bf50b2f4fffa5ea876e1022e751067405d5",
+      "sha256": "b8d0923b159a08db3e6b28ef9c0115c614874acb1f2facb3b60bd7a876a8a91a",
       "bytes": 914
     },
     "osc-user.wav": {
@@ -1162,7 +1162,7 @@
       "bytes": 176444
     },
     "osc-vibrato.job.json": {
-      "sha256": "2de05fd8bc13dc0054a0bf01917f0163cbec82bda765de6ef0891ec0380cf0d4",
+      "sha256": "ae0d26ac9d8d5fc4887162b21f343b5927052d8d3dc3f957b8e72f49337484a7",
       "bytes": 817
     },
     "osc-vibrato.wav": {
@@ -1170,7 +1170,7 @@
       "bytes": 176444
     },
     "pan-mono-center.job.json": {
-      "sha256": "4e4e9a091cf8c4120015b48d716f1a33975340320a3f14fdb2d86873c09562e3",
+      "sha256": "6ab27a32e9da9eb12ecb7fd7b204714abaf73ec2da1a7f123a2d682c547a81b1",
       "bytes": 1080
     },
     "pan-mono-center.wav": {
@@ -1178,7 +1178,7 @@
       "bytes": 176444
     },
     "pan-orbit-stems.job.json": {
-      "sha256": "c5e6e972c9152fd84e261dc74d84206a7d6fda758f04564127d10d1ad25b5741",
+      "sha256": "63863f6a8fa89b9e1831633a455c2ae7c85cb68b20bf2244fe0f55b91b5cf6aa",
       "bytes": 1126
     },
     "pan-orbit-stems.wav": {
@@ -1186,7 +1186,7 @@
       "bytes": 176444
     },
     "pan-sweep.job.json": {
-      "sha256": "03a6e9ccbe3654dcd0eae70cffd192afefdb136a33e8772e7d6b3fa8c26b02ad",
+      "sha256": "ee45d5d0e7cb9959589b1adff6c20e74766101b8e6aca554e9a0a8480aeeddb8",
       "bytes": 1399
     },
     "pan-sweep.wav": {
@@ -1194,7 +1194,7 @@
       "bytes": 176444
     },
     "param-exp-held.job.json": {
-      "sha256": "8c58e0330c58739f55104977f30d17a8c64736b9ad879b913efa79eaaf4574f0",
+      "sha256": "5f056af1ecb3e201f3d068f22aec1e5107cebe1ae1e992c23f870f7ac63fbbf3",
       "bytes": 877
     },
     "param-exp-held.wav": {
@@ -1202,7 +1202,7 @@
       "bytes": 176444
     },
     "param-exp-ramp.job.json": {
-      "sha256": "57b9656a090f9aea6f11a700324a336440d0ed4ab9b4de81c2fcfba90d1f5681",
+      "sha256": "c1e1c38f15e1b6d96199b3042e3395712bf4a620eec5297ab344952f10ea585b",
       "bytes": 923
     },
     "param-exp-ramp.wav": {
@@ -1210,7 +1210,7 @@
       "bytes": 176444
     },
     "param-linear-ramp.job.json": {
-      "sha256": "120ece484a1083ee08d2361f674504734aff28ebdb8407ae1cb3793045731892",
+      "sha256": "421da27aa1f1967842242a6f1a6900030231bf2fef50049b12b92fc6854e5ca0",
       "bytes": 808
     },
     "param-linear-ramp.wav": {
@@ -1218,7 +1218,7 @@
       "bytes": 176444
     },
     "phaser-notch.job.json": {
-      "sha256": "f1b369fb73ed86174c51eab3841ae9aec6a88dbd3275c48400b0ae326f761573",
+      "sha256": "690e5baa9e0b8398a7b5a9cf2230034dcac626b9c07a48efb48452c52a9989ce",
       "bytes": 716
     },
     "phaser-notch.wav": {
@@ -1226,7 +1226,7 @@
       "bytes": 176444
     },
     "phaser-params.job.json": {
-      "sha256": "08e9d45f2c1ef27b84bedec81c0c7c29cdbc6baee641d7581e83614b4b527edd",
+      "sha256": "1435a9428cfcb2dfd3a0baba9bed0206014577887b85c396cd9b73b3fd45313a",
       "bytes": 1272
     },
     "phaser-params.wav": {
@@ -1234,7 +1234,7 @@
       "bytes": 176444
     },
     "pitch-env-exp-negative.job.json": {
-      "sha256": "f92e57b545c5742948a2aabdcc1844510d0f40b4ef34dd824bab39b0b72d1931",
+      "sha256": "2a3b2f25a43a4e288d4169211806431c0d0ce577bc51fd8fb2594e0bc297f319",
       "bytes": 873
     },
     "pitch-env-exp-negative.wav": {
@@ -1242,7 +1242,7 @@
       "bytes": 176444
     },
     "pitch-env-linear.job.json": {
-      "sha256": "6ec11c44dbaf5ab43bf438945db2ad998e22ef040153298df2e595f9a52f19c5",
+      "sha256": "1ade7bdd7d3627be9bd2b43062f72edb266589a5932e2f4cb2555caf0ed63985",
       "bytes": 917
     },
     "pitch-env-linear.wav": {
@@ -1250,7 +1250,7 @@
       "bytes": 176444
     },
     "pulse-basic.job.json": {
-      "sha256": "922f86410237be8bc2e78e95761c8fe6daa4ea000927056bfa6814dc777c8e11",
+      "sha256": "e8814a6d341a8456c480c8a72c4e651c4fd0f7ffa4a156f46488ad63890c0a39",
       "bytes": 773
     },
     "pulse-basic.wav": {
@@ -1258,7 +1258,7 @@
       "bytes": 176444
     },
     "pulse-fm-vibrato.job.json": {
-      "sha256": "396b0764c0dd238ca1a4315373894ef80faefc97be8f59a8fc0bb14906f4af67",
+      "sha256": "78269059fb6abdfafe743dd17d4470339c2a2db627f7b2f49c370f8e1f4639cd",
       "bytes": 749
     },
     "pulse-fm-vibrato.wav": {
@@ -1266,7 +1266,7 @@
       "bytes": 176444
     },
     "pulse-pan-center.job.json": {
-      "sha256": "e4389df0ea19687d833f6361c98e09246eefc718bf28510879ed333a31ab43f7",
+      "sha256": "7702e849e8b2d348f4736a1476da82d3829fad0dde25bea06c601774f73d25af",
       "bytes": 796
     },
     "pulse-pan-center.wav": {
@@ -1274,7 +1274,7 @@
       "bytes": 176444
     },
     "pulse-pw.job.json": {
-      "sha256": "1dc96424e940c2b01f5b927a22dda1311a11ee77830f17a61e83ad075b038925",
+      "sha256": "8fb73a2c5bf6944764320765176663660692a4c3cb705cd7555ca4f95c16669d",
       "bytes": 791
     },
     "pulse-pw.wav": {
@@ -1282,7 +1282,7 @@
       "bytes": 176444
     },
     "pulse-pwm.job.json": {
-      "sha256": "be07fe12bb6ae13c24e849f7c55bb1946375d9410629fbae3e86625883847053",
+      "sha256": "232be906ce32db84ca8882ed5e358927abbfcef3a2ea62bccca643150f8f9f33",
       "bytes": 716
     },
     "pulse-pwm.wav": {
@@ -1290,7 +1290,7 @@
       "bytes": 176444
     },
     "reverb-ir-lowpass.job.json": {
-      "sha256": "03d4b8862ef986e0a3d368f62732a1bd6f66e20ce0c401fa0f4552583a467a2a",
+      "sha256": "1a664061de5f52b3941ad49916f7a54cefe87e710f05c84051161545dad36452",
       "bytes": 792
     },
     "reverb-ir-lowpass.wav": {
@@ -1298,7 +1298,7 @@
       "bytes": 176444
     },
     "reverb-ir-nolowpass.job.json": {
-      "sha256": "859c16106ede87087c628324deb761a93f6872713e3032c1c34cb39a83d6d2dd",
+      "sha256": "f4264e39a7471b5ad5ec4d3caf67213e9dbbd1981b8bde15516b78f22ab569d8",
       "bytes": 759
     },
     "reverb-ir-nolowpass.wav": {
@@ -1306,7 +1306,7 @@
       "bytes": 176444
     },
     "reverb-ir-swap.job.json": {
-      "sha256": "54ed0e8c3e11c72c30f33d8dcb244ca4a0450c68cb2f74e81d3419a1d7b8e7da",
+      "sha256": "8fe62af7be7d1a44700ca29ae943eb4004c6b46f750d0baea3f75fd14fe3d707",
       "bytes": 1274
     },
     "reverb-ir-swap.wav": {
@@ -1314,7 +1314,7 @@
       "bytes": 352844
     },
     "reverb-room-send.job.json": {
-      "sha256": "cd82f37345a131a6d1594a168e40856d3cdac0532400439edfb06bdad6eef133",
+      "sha256": "5745080282d09e38527c4079f8e61183fc27352c052634dcc7f919abc0e44c46",
       "bytes": 1218
     },
     "reverb-room-send.wav": {
@@ -1322,15 +1322,183 @@
       "bytes": 176444
     },
     "reverb-roomsize-zero.job.json": {
-      "sha256": "948cd78cca18e6c83996537fbddb17b501a52d58ccb4ffb8b3dd04a9e0ef7df5",
+      "sha256": "fb8cda840ddf9599a208d5d3857e99173e4a86039983b19c2498718a582c1d39",
       "bytes": 966
     },
     "reverb-roomsize-zero.wav": {
       "sha256": "c05808025d062e8e6e28712f4652b30f46e8907c413bba3cbb1ff759dc4b4e9f",
       "bytes": 176444
     },
+    "sample-16bit.job.json": {
+      "sha256": "bae18557797d49c96147dcc3ee1f83f3a6306113c545ef13ceaa6f295215aab2",
+      "bytes": 745
+    },
+    "sample-16bit.wav": {
+      "sha256": "95b0a2a571636f147467f45bc2eb242187c5ea0077be95e4d080d680aa9cb3a6",
+      "bytes": 176444
+    },
+    "sample-24bit.job.json": {
+      "sha256": "466587a8faa15d122e6c4846ef057354f4ff78425012fcaa0c19fc0bb2cb6225",
+      "bytes": 744
+    },
+    "sample-24bit.wav": {
+      "sha256": "361dc61f1f3dfab1e9e10b820930c42fd96f849e6e0205d7aa52c0e8fdeb3c75",
+      "bytes": 176444
+    },
+    "sample-48k.job.json": {
+      "sha256": "ca75a34194a3678e0fc7f3fb95c86fb9db67fd97eecd7a9286404bb8e930c6c0",
+      "bytes": 719
+    },
+    "sample-48k.wav": {
+      "sha256": "86ff2e308a89d66492fde6e5503dfdd7721eeaac5c559c8dfc80aa2b378702c2",
+      "bytes": 176444
+    },
+    "sample-begin-end.job.json": {
+      "sha256": "2fe72cd4c1a1a17b1a1523fb01d0877e01d7f2809627cceacf479b84be63f7c5",
+      "bytes": 833
+    },
+    "sample-begin-end.wav": {
+      "sha256": "bb637cfc3e131849ecd303c68024feb959b167c0e918d1c1cd83055aa5bbe2c6",
+      "bytes": 176444
+    },
+    "sample-bus.job.json": {
+      "sha256": "41ad6089bd5698ee1f3da84ad9e62f50dc9c5234413ab9e01f26032cde24f175",
+      "bytes": 822
+    },
+    "sample-bus.wav": {
+      "sha256": "5954563488e59a8e922d05647cefbd7f6d9ee24b332cc92c80b81f42af8d8cd0",
+      "bytes": 176444
+    },
+    "sample-duck.job.json": {
+      "sha256": "0bcf9d8ff523b320e50d96af323729777decd403d76f64c4433d494f80cc552f",
+      "bytes": 893
+    },
+    "sample-duck.wav": {
+      "sha256": "6adea5469054c67f9714f9e399f0ad9bca25a6a4eea804b26128a36f35887d22",
+      "bytes": 176444
+    },
+    "sample-empty.job.json": {
+      "sha256": "da3de98275efee7eca187097458ce97cbb85f78135b9337280bed0b25049d849",
+      "bytes": 1084
+    },
+    "sample-empty.wav": {
+      "sha256": "f5a35b1a0d22566546d48e4ee11e56ba7290780812005ec12cbbfb8e16020411",
+      "bytes": 176444
+    },
+    "sample-filter-env.job.json": {
+      "sha256": "e0234308a976331917a5691d249cadd67045fa0df3a92e5e71c7dc43d2bc9a51",
+      "bytes": 816
+    },
+    "sample-filter-env.wav": {
+      "sha256": "00c50b6c7e115c3436c49d786bbdb9637a321abb36c60ee54799f22bd3358355",
+      "bytes": 176444
+    },
+    "sample-float.job.json": {
+      "sha256": "0ae086c9341ea3aa932343c6dd9b02de91f91b33c783e2b44218b952924433b1",
+      "bytes": 723
+    },
+    "sample-float.wav": {
+      "sha256": "4f762fa4e8226e4c4ec4315a3487e9a8661e8bc6800ee42aec20ef09070302fe",
+      "bytes": 176444
+    },
+    "sample-loop-false-clip.job.json": {
+      "sha256": "376c7c74a1c432bd29d903097542d74f586889434a9984aa22bfa740229fa56e",
+      "bytes": 590
+    },
+    "sample-loop-false-clip.wav": {
+      "sha256": "6e7077494d4c304f87e5ead3f4afe42b114ac2d36d066b743a764e4b67cd7175",
+      "bytes": 176444
+    },
+    "sample-loop-points.job.json": {
+      "sha256": "51742b01b0b157d9563349e5fec24f29621516a8ccbd7e7d1deccf780e263588",
+      "bytes": 1156
+    },
+    "sample-loop-points.wav": {
+      "sha256": "cbbe15664fbeba387a8a043cffc37341b7d0c9bce7062fbfff7d3b60061b49b8",
+      "bytes": 176444
+    },
+    "sample-note-map.job.json": {
+      "sha256": "a23c087f1c608687459acb19232cc592f1e8643abc75ec324d12ad534cfd83c6",
+      "bytes": 1074
+    },
+    "sample-note-map.wav": {
+      "sha256": "99f6229072f51a2a06f5a9f49956298682d516a9dc1290179ae2272dde16dc81",
+      "bytes": 176444
+    },
+    "sample-nudge.job.json": {
+      "sha256": "6b4a7d0b1e4dd7187123cf7e55823e7be0a4bdb10e01269ed27aeba4a56e436e",
+      "bytes": 868
+    },
+    "sample-nudge.wav": {
+      "sha256": "f1bff0ec67be7c9260f0bc76323cc9025c5f6facffaf3b6dd1fd8d23a361f0de",
+      "bytes": 176444
+    },
+    "sample-penv.job.json": {
+      "sha256": "488a8a461494e895a82e0a64a1bcf3101106d2f8e175a89573c42b16006491fd",
+      "bytes": 789
+    },
+    "sample-penv.wav": {
+      "sha256": "b961c23a20e50fc846008c29c74dbd4bbcf59d583fbd15fd8757c9e3760b0e50",
+      "bytes": 176444
+    },
+    "sample-plain.job.json": {
+      "sha256": "e32f2bcf57caf6ead67b11ab219e84b4ccb5ec88c452283f20051fbc191671c3",
+      "bytes": 717
+    },
+    "sample-plain.wav": {
+      "sha256": "08b36f76cc60218ed5868d6241b42b28e5aa9cfe32aefa3b0459fddf2c52acf5",
+      "bytes": 176444
+    },
+    "sample-reverse.job.json": {
+      "sha256": "153406ce6e6505f0d386f1b22b767c477d621464d31b41dc65777157b32c6b8b",
+      "bytes": 849
+    },
+    "sample-reverse.wav": {
+      "sha256": "dfa9dcbd654c9c4cbf7dbb15ba2fbb1e10caaa11df3256459a248f5befd46158",
+      "bytes": 176444
+    },
+    "sample-sends.job.json": {
+      "sha256": "7ed2f8a2e3bc21f179b2976f9b86eebd144d657fa6df73cf78dcbc302fec284a",
+      "bytes": 831
+    },
+    "sample-sends.wav": {
+      "sha256": "e5655f42f4de774f506bd95c9f48d5daa9fb38960bc1b6a84186b52b5d9f8b54",
+      "bytes": 176444
+    },
+    "sample-speed.job.json": {
+      "sha256": "1de7c4dc51d64b0a4b1a4c93d34c4979b693b1507c1bf5e19fe845116b11114c",
+      "bytes": 822
+    },
+    "sample-speed.wav": {
+      "sha256": "8535266e37c3662ccbd82c4c7c953fe390814307de1079285053b1a00869f585",
+      "bytes": 176444
+    },
+    "sample-stereo-pan.job.json": {
+      "sha256": "4f24367fee2df93ef3667921dd8f8d1b7bc6cb3fea94dcf6732745931020b4f9",
+      "bytes": 818
+    },
+    "sample-stereo-pan.wav": {
+      "sha256": "af8eafceed49dbadf143a1aea1562a4778f47221f2f1ee9ab865b2fcdc57e846",
+      "bytes": 176444
+    },
+    "sample-unit-c.job.json": {
+      "sha256": "d0b8f89b7982001986fe2b4e90a22b9b0ba72b821f49f23203876d89f1c55395",
+      "bytes": 845
+    },
+    "sample-unit-c.wav": {
+      "sha256": "4bc65deb4ee2e792cecae19d0b042f4287e2b602e1916687a3e41b8cf744f851",
+      "bytes": 176444
+    },
+    "sample-vib.job.json": {
+      "sha256": "50f41cf80de9d6d25cd005e58e0b70b87c7809eac4c1ad5adf61fd940bd046b8",
+      "bytes": 739
+    },
+    "sample-vib.wav": {
+      "sha256": "24f51ccd96878874d76c9b5d5ac5f6793a84e127e745ed81bc35615c75efcca6",
+      "bytes": 176444
+    },
     "shape-basic.job.json": {
-      "sha256": "1b69f90355fbf1b05be5b49556f4da419687058aef6d26edab46bf9c8dce4a34",
+      "sha256": "6508afc1dfb6318aec6d39e8c34137de96fa965ad32ac558cdd2afa60201e3f2",
       "bytes": 721
     },
     "shape-basic.wav": {
@@ -1338,7 +1506,7 @@
       "bytes": 176444
     },
     "shape-one.job.json": {
-      "sha256": "a610180a33f92d144347da57f9d4a79c98636317b310b3474d261702d6167c8b",
+      "sha256": "9b3ba00d8583f232a6efce3205b9bd52ed231ed6214cfea6ead6b6d5cca35472",
       "bytes": 704
     },
     "shape-one.wav": {
@@ -1346,7 +1514,7 @@
       "bytes": 176444
     },
     "supersaw-boundary.job.json": {
-      "sha256": "c3abb97013a3af49809ffe8eec300d428db5e427fcb9de90ebdfb50352f7da24",
+      "sha256": "2d64ba1855a2bda66d837467a70177f88b2f03b06e7f24eed27cf6d1e96369be",
       "bytes": 881
     },
     "supersaw-boundary.wav": {
@@ -1354,7 +1522,7 @@
       "bytes": 176444
     },
     "supersaw-frac-unison.job.json": {
-      "sha256": "32ef2ee4fd9c542f08e1b3eaa360cce9efbc093dcee67ecad2ac5764b42d3b03",
+      "sha256": "d3373666d53987a11f30e6df44079bf7861c51d7c0af2702e306137d08dec0b0",
       "bytes": 707
     },
     "supersaw-frac-unison.wav": {
@@ -1362,7 +1530,7 @@
       "bytes": 176444
     },
     "supersaw-pitch-env.job.json": {
-      "sha256": "d0df15e9c08abe9a8c71ab75dac4044a52cf20efb62015bcb9087fc4dbb2fd43",
+      "sha256": "b7a6692bdfaacbfbf56dd623ea512af8e098f740d23a938fa1261a070f71377a",
       "bytes": 718
     },
     "supersaw-pitch-env.wav": {
@@ -1370,7 +1538,7 @@
       "bytes": 176444
     },
     "supersaw-unison1.job.json": {
-      "sha256": "9f28b25ec593a8b042fee5c20bd6cd5f3cbc5f770385dca267da88444edb6781",
+      "sha256": "c91dbd7c03573c7f3dad4790d3d84d45287b3e5f28135c0d63b218aeb66314d8",
       "bytes": 801
     },
     "supersaw-unison1.wav": {
@@ -1378,7 +1546,7 @@
       "bytes": 176444
     },
     "supersaw-unison5.job.json": {
-      "sha256": "f6a8207fb8d5d54005f93e89dcfb1f6e17d83801d60484aa9ae35e06daa526d1",
+      "sha256": "a91e5a54e76a094782840ee3a3c56764eb4363e2f99605cef8642670261c0998",
       "bytes": 731
     },
     "supersaw-unison5.wav": {
@@ -1386,7 +1554,7 @@
       "bytes": 176444
     },
     "supersaw-vibrato.job.json": {
-      "sha256": "c6866de67be66e287586b7deae140f374bbb85e699a2c806b0a9da75772bdb4f",
+      "sha256": "3f41b43a564d8e2542665856a7f22f818297a4f42d04479931d29b8fe61fb9b9",
       "bytes": 713
     },
     "supersaw-vibrato.wav": {
@@ -1394,7 +1562,7 @@
       "bytes": 176444
     },
     "transient-attack.job.json": {
-      "sha256": "4ada88ff7ac5e4e029093e107f364f9636743e1c98752ed0b8ff3e4bfcb44443",
+      "sha256": "c0a49a9a021befd8b413f479683f72a9802c131428da0f085825d80bbd85bb35",
       "bytes": 721
     },
     "transient-attack.wav": {
@@ -1402,7 +1570,7 @@
       "bytes": 176444
     },
     "transient-stereo.job.json": {
-      "sha256": "7577f9a0cde38cee5985681b013f7ac3260f8a9b1deabf4493c4039581c5cf84",
+      "sha256": "f4456513d3688af98a9f594f9604dc783ccc1f4c1623b3f0d2e61635b60cd0b7",
       "bytes": 707
     },
     "transient-stereo.wav": {
@@ -1410,7 +1578,7 @@
       "bytes": 176444
     },
     "transient-sustain.job.json": {
-      "sha256": "1fe13fcccbf41b8029e60f49130575a45ca698a568f50e96e34137d5b68624de",
+      "sha256": "1365380ca4c17d23eb7629fcd6cb5948badcba3822871d04b270257676a0a3ed",
       "bytes": 728
     },
     "transient-sustain.wav": {
@@ -1418,7 +1586,7 @@
       "bytes": 176444
     },
     "tremolo-depth-edges.job.json": {
-      "sha256": "3fea2831d2333a0af4ce36a657289d33955d2c24cce2d4e53ae0e95e06c050b4",
+      "sha256": "e56b74806e170c112f62b9245875c4518296b13e643ed01b07fdb1e3c8916c79",
       "bytes": 1058
     },
     "tremolo-depth-edges.wav": {
@@ -1426,7 +1594,7 @@
       "bytes": 176444
     },
     "tremolo-sum.job.json": {
-      "sha256": "7f82a11fe18883684132fbc1595c3b36e2bf7e31e9537e9b32542893313c0507",
+      "sha256": "b2ddeefe34c520fc3fd8476ea0bb812b13720094002d6aa2181b33afaef48f10",
       "bytes": 1072
     },
     "tremolo-sum.wav": {
@@ -1438,15 +1606,15 @@
       "bytes": 1011279
     },
     "vowel-formants.job.json": {
-      "sha256": "cb05aeddc0fe25cecf3d40918916a8134e1bb2e0f434294fc893ad3e8e34deaa",
+      "sha256": "55ec3c700ab1a39ceee4e8a2580dbbf3870328be827325afbce34460bfac92a6",
       "bytes": 815
     },
     "vowel-formants.wav": {
-      "sha256": "675047e95936977fd402136c6b946b76e8dc3ed55a772c83ecf134f2f8f9ebb2",
+      "sha256": "abb4a60000b3aab322235e85b719b85de9baab1fe88d2b9b30398858620f0768",
       "bytes": 176444
     },
     "vowel-unknown.job.json": {
-      "sha256": "88c3c3a6ed06efe71645e5d2f1f2599b915c5c44cb08a057873e339064b8a038",
+      "sha256": "43fa50230b21a48a60aea854edacf5962306c2468696550fc5de37f366384f88",
       "bytes": 850
     },
     "vowel-unknown.wav": {
@@ -1462,7 +1630,7 @@
         "sourceSha256": "293a6bce492769b1bd8bf3624eb1a525e8ae9685eba89b049a570603e3b9fea5",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1481,7 +1649,7 @@
         "sourceSha256": "d1acc1cbf963036f4d612b40ce4396d253af47616cfa6a9dcb623bf38840bd92",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1500,7 +1668,7 @@
         "sourceSha256": "1e7a381e4e87545b776bee02a261749108d241c60325966dbb16512fe3a8e504",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1519,7 +1687,7 @@
         "sourceSha256": "d82eed2111490f87cff5e9d57a1c8959c1617c9a8c6b953ea6bb13034c834673",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1538,7 +1706,7 @@
         "sourceSha256": "67f5c3fc2fdf51b65eeddf1f619aabf1c7dd385407e3401fdcaa852950528046",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1557,7 +1725,7 @@
         "sourceSha256": "08379160ef8510ddd727426cf02478fc1baef08de16c4cfbc0b7067da3081112",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1576,7 +1744,7 @@
         "sourceSha256": "3ecca5c81e779306d890077774c23a5f7f77a8ff66e015c1e31b3f1eac486146",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1595,7 +1763,7 @@
         "sourceSha256": "0fcc13031f62f6eaf5b309a9b0ab93be0a2f2c93de798d4bd042c7a5233a40fe",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1614,7 +1782,7 @@
         "sourceSha256": "37abb04616aef6464baaf1f06e7df6df8a0aac7f12d0192385a5801392311096",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1633,7 +1801,7 @@
         "sourceSha256": "85ce158c7ff1ab937dfbb5fb0f884a084d8fe5609d1f401a97953fcd008c9cd2",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1652,7 +1820,7 @@
         "sourceSha256": "de8896a8c6687acfec75689f071d4a8146b5de13edc6b708ec54c432b7b2051d",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1671,7 +1839,7 @@
         "sourceSha256": "1f28f7c6a45222500cccf37e1f9243dc0575e899a8a9421e0fbcfba71391563b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1690,7 +1858,7 @@
         "sourceSha256": "e335981989bc423707238f58595bf7f50b066c82f093398c8c18efa70cce8e2c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1709,7 +1877,7 @@
         "sourceSha256": "3700c62f8ed0211bb908ade8fb77906440a9c934bd88da26f1dab6bb30047236",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1728,7 +1896,7 @@
         "sourceSha256": "441d590feb5a066a8525d2253cb725a23e067241cbc368bce9aea47463f490a9",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1747,7 +1915,7 @@
         "sourceSha256": "30513f2fb966f7d26597c60b1d9ced8bcba5b1c15706de2864ca77debc6802df",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1766,7 +1934,7 @@
         "sourceSha256": "23ae7e168fbd19a8f8734b126f21891ea1e23f8530a1dc2eef827be9d41a67e2",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1785,7 +1953,7 @@
         "sourceSha256": "a6309d5bf0988a323f877a8db32d449442bd14a5677391ce16cb3ee72218f84b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1804,7 +1972,7 @@
         "sourceSha256": "b5a93fda2c958d7934a27a875c4bf765a428d178533bf5fe7b9c1e65909fc772",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1823,7 +1991,7 @@
         "sourceSha256": "cfecde1d97efcb06e7a1c9935d2430f7bff8cdee4545fbcda438bc0aabb7b920",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1842,7 +2010,7 @@
         "sourceSha256": "68d917e93dd9bcbf562230dcf22ef1273fa75727e6bc83b99b1d25a67d019718",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1861,7 +2029,7 @@
         "sourceSha256": "eac8ee33af1b167964eaf631e2d7159b0f7a2b45c47504f9fe6f3ec476a004c1",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1880,7 +2048,7 @@
         "sourceSha256": "38d2f085365f8433373dcea02b1232c0ac7c9069d981d0a4e081cd145fe59e6b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1899,7 +2067,7 @@
         "sourceSha256": "eec5b1ea3a45a7d004dd1b6708694b344938ec89a7d62b9cf1e92361b0d09102",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1918,7 +2086,7 @@
         "sourceSha256": "6088395b03afb92df30fb341ca537b378a7e4c95d18d5523b43c7ddac253f7f1",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1937,7 +2105,7 @@
         "sourceSha256": "312c090d3b91cb6df6f2e6469940d368ac78d3fc945c9c05aae4a5a6dbbe615b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1956,7 +2124,7 @@
         "sourceSha256": "80537c496c0344750a912777d9a0ec1b9a313960718276f7804f5aecdfa6f708",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1975,7 +2143,7 @@
         "sourceSha256": "f62f1a26ee36c7373b1e647210851c469377e38289e0a9e639b90ae43fcd0d9d",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -1994,7 +2162,7 @@
         "sourceSha256": "9943486d4cb08f18c7559777e05e3dfd33cbd943ac770562e5f593f8128276dc",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2013,7 +2181,7 @@
         "sourceSha256": "df2c7523033896e37f054d767e369d3fa5a704de9a446120b80a4a46c8af6186",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2032,7 +2200,7 @@
         "sourceSha256": "f63aebcb4844780a4458f648229b8d255fc18172f57648bce34e8a88ee224ce6",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2051,7 +2219,7 @@
         "sourceSha256": "bf2b22131ae7a14b30399b6aa57d634b586a8af227701da1e091ad1c71641916",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2070,7 +2238,7 @@
         "sourceSha256": "b2af851a3d068ec6c835343f7ce400e53996649d42e8fd0a2bb0004130d81b64",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2089,7 +2257,7 @@
         "sourceSha256": "a10818c772bf28c7afcbbe8319838df23f206cf264f3aaa666cd37efa818b784",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2108,7 +2276,7 @@
         "sourceSha256": "9c794e66a65b5024154afeee90045617f32263e52fc8b2473b2fb0d510315efe",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2127,7 +2295,7 @@
         "sourceSha256": "6aa757f4bc26df856fd619d86938524d94884c26cdeb2e11e0a46f692be7f996",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2146,7 +2314,7 @@
         "sourceSha256": "e8a2380548ca6d79bb355134d55ab5cdac3dbe4e0dcfb24bcc7a61be0d55a1fe",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2165,7 +2333,7 @@
         "sourceSha256": "c2390d41afbacc1176c208cae6f405e33c181da716d0e2705c61d116f19fd53d",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2184,7 +2352,7 @@
         "sourceSha256": "1e36f4e9fd771d6ea70a671461335e838d2cd75bf9358e9fed8af96d576e8877",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2203,7 +2371,7 @@
         "sourceSha256": "354f8df6f1efcc6b3ee8df1b4ef93fa3096305dff84569ec1d464c7a1ea8d4be",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2222,7 +2390,7 @@
         "sourceSha256": "faf84cf69bbf4bd2adcead867782c6d22c19226f79dad6c00ee03267021ebd8d",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2241,7 +2409,7 @@
         "sourceSha256": "dfc28aaea5d9ebcdcf2a385862b02a9ee0f3b12514b02e688342c36c01d69592",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2260,7 +2428,7 @@
         "sourceSha256": "02e9dfc38695d8ffb6dd427c45e455c5db2f4d71329a4a8c942de0781a332eed",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2279,7 +2447,7 @@
         "sourceSha256": "b0706e8c5174f894ae4220e7a3a145998cde8e9fa09f0c8f70c530f2f13994c7",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2298,7 +2466,7 @@
         "sourceSha256": "f7589b3d07d165534ab0b288bc13a63ab2b59510d96c3a491cf4a8112109a66e",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2317,7 +2485,7 @@
         "sourceSha256": "cc6d92252275738af534f77660bf15b73d44b63fb2db58e842dec3a26fd1c4b8",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2336,7 +2504,7 @@
         "sourceSha256": "aed9225a66ff6b2c3a0bd28348d514d944af8f2c69160011c4447c5d176514d9",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2355,7 +2523,7 @@
         "sourceSha256": "92daf4243b8595f5e94a0e80807bacfd15fa7a53f14581e92d56ccc988d95113",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2374,7 +2542,7 @@
         "sourceSha256": "182b049170f3d945aacb9ee2e578a023e820b7463fc4475aa98725e04214cd17",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2393,7 +2561,7 @@
         "sourceSha256": "9695b6892629ff3cffbbc81187f5f7f70dfd2756661f53f96854365d5a73a274",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2412,7 +2580,7 @@
         "sourceSha256": "af226e03472bccc929e7d4b3cfbe506e58cf37ad99978b844d8fe85366f648da",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2431,7 +2599,7 @@
         "sourceSha256": "80418b39d147e94806ed83fd92977aa1557ca4906702767e6471e29877cb70ce",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2452,7 +2620,7 @@
         "sourceSha256": "975a4a1daa2f80172e4d9487d75863b1b95e09bf63c6680850d09671a8d0233a",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2473,7 +2641,7 @@
         "sourceSha256": "b12af1f92321bced39ddc874c87ce2905f8e4d4184fc79fe717f680a6cde2e7c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2494,7 +2662,7 @@
         "sourceSha256": "64e49f7b6b16cfb980469f73ffd51c348d9cc98b147371a146ca610c9ef88d97",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2515,7 +2683,7 @@
         "sourceSha256": "badbbd57c653b44be874d32eac8ecb06b7a15a84327a1f3faea8457d9af3449c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2536,7 +2704,7 @@
         "sourceSha256": "1eee007075aa472287d6345b13dab53942baa58b92240eede0629a1e6468b3e0",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2557,7 +2725,7 @@
         "sourceSha256": "3c07dfeba8d3654bdcd6a5bdeaab6a732f0029a9e3e0613006a5c06d70675545",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2580,7 +2748,7 @@
         "sourceSha256": "72740a14b7b0aaf89589702b72060265a3ccaf93b9d8403cc71bbc953dd92113",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2603,7 +2771,7 @@
         "sourceSha256": "14ba2f0f211f655259e986f32f803b10599930c9f0bf6b3670c3c86886399f62",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2624,7 +2792,7 @@
         "sourceSha256": "5785fe56df74f29e5d041d41e9255d31fc85306bdd1ad74a85e37bd5583cae81",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2645,7 +2813,7 @@
         "sourceSha256": "92bc4a54afb1fe65976313b5092ce26f38c86296ad249395fb2f5b1e1b07cd1b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2666,7 +2834,7 @@
         "sourceSha256": "2bb686e60f3faf5c26880bf56ea5713999842f4084d0d6500ae9912cb7da2cf9",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2687,7 +2855,7 @@
         "sourceSha256": "4b4a7dc8298b03b156b50f820961b70137960d36429a41b59fa2f0018103dd3b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2708,7 +2876,7 @@
         "sourceSha256": "656f653c212bad3667c7d871ee1179abc2a68df76522435fb71a2a1639231590",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2739,7 +2907,7 @@
         "sourceSha256": "e232c96d3a81b89f82cbbe01242b12562c5967f21dead5e0dfd6758b3d0ae8e5",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2760,7 +2928,7 @@
         "sourceSha256": "6cb925fecd1caaada685321d15521682465082866d095fa9fd0d189eae159e00",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2781,7 +2949,7 @@
         "sourceSha256": "e4f481c50f8e20f4a884a609066764308bee3da50f6bce6d0100dd9d8ea5bc09",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2806,7 +2974,7 @@
         "sourceSha256": "4c50e612cd1b0eab9c6b22af8309f7666aaaae5634af920160321def05626f8d",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2829,7 +2997,7 @@
         "sourceSha256": "3a3c0d0cd1e00f31e16cb1241b8be162c5e4be47d4184cefdfe49b40eb46b4d5",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2852,7 +3020,7 @@
         "sourceSha256": "01a9b4739570f012d883b8a7570acddc814847ab15893ac6faefd213d4ed0fe3",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2873,7 +3041,7 @@
         "sourceSha256": "ff8a17024e010caa65109d47f694dab14efd1a46dfd4d44d5524855dbae1a075",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2894,7 +3062,7 @@
         "sourceSha256": "af9dc87fbeb5a7c478e553309df85034e4df14a114a5f10b3ed064496c45ea3d",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2915,7 +3083,7 @@
         "sourceSha256": "d1f57ebf47619b71567cecd8bef8e12eec4ee29414ebf3c3cb700fa42b7f29b9",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2938,7 +3106,7 @@
         "sourceSha256": "e997ca1b9ff0d28e0baa0936648fdfb81a9658034f2d2003bc42649ea53b679e",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2959,7 +3127,7 @@
         "sourceSha256": "aafd7ef164f5188a5189a67d9b446bedabbdd051bcf24707514a78b3cf29c129",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -2982,7 +3150,7 @@
         "sourceSha256": "51181583d5f3092aa22826bfb201236e8802f9708bfa474026a4a75541a8452c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3005,7 +3173,7 @@
         "sourceSha256": "c6ca9c3760201938ae756d7a43e9f98599e527299bbec9c58f604c414d891226",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3026,7 +3194,7 @@
         "sourceSha256": "ddff0ac34eebc6456f63aec4bce47cc0fdd3ef26f34e2cd7a03f6ccce1cf4c99",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3047,7 +3215,7 @@
         "sourceSha256": "cb9cf82e8afa2116e07f9dc509714d656f53f7b2c1f830aee4683b894356562a",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3068,7 +3236,7 @@
         "sourceSha256": "f358193f57aa1cf6998ff5718f033deb0c8cc84675e86bc063016b1a14e425d4",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3089,7 +3257,7 @@
         "sourceSha256": "37cf08e097d1ecdb93a8cc49043cc1a15bc6601a6553ff0c9f030db69f1d8996",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3110,7 +3278,7 @@
         "sourceSha256": "00819017ec3c275073f60fd8cf4446281d3a509b4e9e594f9fe87027360c259b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3131,7 +3299,7 @@
         "sourceSha256": "aea16dcf9c4a6f08c732a4dd673028a5654df2c38fa04f85a6e45b55008aa51b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3152,7 +3320,7 @@
         "sourceSha256": "6ecfba4a9f424c65d1ef53fefd1aee458ef28cbfde478c0fcc389023cbd372a3",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3171,7 +3339,7 @@
         "sourceSha256": "9da8805d8a3f715dd7a6546dd6e83d2ad7ff19ecaa228a6100991c6b8b0b2e28",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3190,7 +3358,7 @@
         "sourceSha256": "1034ed2d2151321d208352f548d5ee030763a196f6aaf4f43d62e4d52dab72a4",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3209,7 +3377,7 @@
         "sourceSha256": "d5d52f92558898c4e9825e447bbdee66dd953a07c4ddd3464f8ac1bce7c8b8fb",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3228,7 +3396,7 @@
         "sourceSha256": "9ce65b3d08b86ab8da00b800f3d2bdee9cb54af2fd7b0e9ff320eaff51f48297",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3247,7 +3415,7 @@
         "sourceSha256": "d56d1be3bba671c4e5ab11f603e8459691425934a17eec7e7362e658f0554f5f",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3266,7 +3434,7 @@
         "sourceSha256": "ea1f522acf10ace8741b991709ba598baeaf286f1b48ed83bae5be083a87829d",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3285,7 +3453,7 @@
         "sourceSha256": "924c091cbf44b81d373b7fabf84e14adfef616b16989f8607b95a61e3761e52b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3304,7 +3472,7 @@
         "sourceSha256": "7a14e2305d10b4fc055b423f012e27227176f48cb6f9e3abc46222d350b945e3",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3323,7 +3491,7 @@
         "sourceSha256": "b526c7304cbd455375349a381732ac712697eff20b7aa7c24a1164f82669a0c4",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3342,7 +3510,7 @@
         "sourceSha256": "8eedbf49ac81c8f6cf1077a23084672be9fc3ba6939018137eb2e5bc56071119",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3361,7 +3529,7 @@
         "sourceSha256": "9a03dabcddc52a39bdd2316e6d45f73bc59c43724ea17d168087e19b2fda0a54",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3380,7 +3548,7 @@
         "sourceSha256": "171b9604f1e5473a7267a7440522ab2370dfe7d5f7b5b212bcfe20bb088e8f87",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3399,7 +3567,7 @@
         "sourceSha256": "f86e446bdc1a9ed0ea27a12a04400df09b1a4b47067b1f899b03dc3962e242be",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3418,7 +3586,7 @@
         "sourceSha256": "8941191d547710990f9eed50ea7978799022fcce046fb55039d13e92f1e36d95",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3437,7 +3605,7 @@
         "sourceSha256": "55ae9abfb23fd0dc2619d90dbe0bc1f5d4f31f6637e12f07ba379020985ab815",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3456,7 +3624,7 @@
         "sourceSha256": "157b98bbe147b45b0593d3779cb44e131d9362817c072cec132baaffe65ed9c9",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3475,7 +3643,7 @@
         "sourceSha256": "794664b69d1ce5317398d497ef81b6e8ef86b8bfa3482737b4a6cafb8b4f25f0",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3494,7 +3662,7 @@
         "sourceSha256": "5f842685bc947636ab36a3c4d91a57591db484d5fb26d03cf32b8936018dbe24",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3513,7 +3681,7 @@
         "sourceSha256": "8300a70f71777d59b669ca700fdb2c12be63a05abe43355b2391e8644bd7cc43",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3532,7 +3700,7 @@
         "sourceSha256": "2fa08a7346558a23c2276b02fda70106078387addd55eac93dadd9d8bc8e2214",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3551,7 +3719,7 @@
         "sourceSha256": "ff3e9232c6196f8faa3c859774b4a074a2ef80c31e178abaef1ec6d263ec7107",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3570,7 +3738,7 @@
         "sourceSha256": "ef32713a8081d90c051db32d7e1ad1cf39c6d6236f56c3c3ed6183c3d5798f7e",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3589,7 +3757,7 @@
         "sourceSha256": "9d74c4c75d0545f63604b97eea01190e7058386f2e818d07ef2b4ad9855bd300",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3600,7 +3768,7 @@
       "envelopes": null,
       "wav": "mod-lfo-note.wav",
       "data": null,
-      "floorDb": -131.26
+      "floorDb": -130.24
     },
     "mod-lfo-of-lfo": {
       "kind": "micro",
@@ -3609,7 +3777,7 @@
         "sourceSha256": "0703137bba65b056cf45f76ef3b37c951005b191b42d9aec3fbcc36cf286746f",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3628,7 +3796,7 @@
         "sourceSha256": "6ea0ebeee48357221857dd1e05d1a59f6e629594b358617b4629d5f1bc63f07f",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3647,7 +3815,7 @@
         "sourceSha256": "80d3e054d54cd9322cd2f03460c8444a4073cace86f8e26e61a601cec0ca9d62",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3666,7 +3834,7 @@
         "sourceSha256": "318b02d746480b82bbd6910de32a5056c4d77a930dc3fbccfe951c8d9cb63374",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3685,7 +3853,7 @@
         "sourceSha256": "4d804d5db183f07285e346a8da463be09d24584e878aee0d6427cf7993f692c4",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3704,7 +3872,7 @@
         "sourceSha256": "1391bb24832d882c9ac3d09690e738902725c7674393905a4e3be1d7c2cdd523",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3723,7 +3891,7 @@
         "sourceSha256": "77dbb13b2ba3e2029fe3886f9b47dbe7e711c938ca86af790f474ad9d1b2a076",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3742,7 +3910,7 @@
         "sourceSha256": "63d722dd611e80a9b4fe81e67dad8b0b831e3f357c181c270202853dcfdeafa2",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3761,7 +3929,7 @@
         "sourceSha256": "f1168d0a49f16a7cb4c25002e337878bd3b2aa4d7f639dda35dcd4584deb439f",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3780,7 +3948,7 @@
         "sourceSha256": "00edff6dc094e6bc06d22307250d4fbab18884628ad7560c0e45d750717c4a37",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3799,7 +3967,7 @@
         "sourceSha256": "940deb5a292164c82837a57692e4733133efdd351a64947a270a35bd23c4b875",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3818,7 +3986,7 @@
         "sourceSha256": "0046fa9a26e9ed6b96daaa44933254c65bfe2fe75bbbee7a139fb32a3543f523",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3837,7 +4005,7 @@
         "sourceSha256": "01f1cf7d0d53d700df2c0e8b4446619f7fe8998eee6172dcf91b37672fed3aaf",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3856,7 +4024,7 @@
         "sourceSha256": "95a437837a86e13abe898a105e491d6279a30ef22140de4954dc5f2e232e5d06",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3875,7 +4043,7 @@
         "sourceSha256": "bedfd0c50b059d0b5ae351228a57f5791c8e2d3f9ad39816836cd3c509fb41f8",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3894,7 +4062,7 @@
         "sourceSha256": "05533f15209cf88a0944c89697107753dd714553000cbe951aef107ef7a2cefc",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3913,7 +4081,7 @@
         "sourceSha256": "43fc18cfae6ce38573ef86108e4d77ed0d6f65294dc7480001dd9e87726f7c84",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3932,7 +4100,7 @@
         "sourceSha256": "1176885918b12a07be8ef110ea9e10a5f40f0da6b2b6eb3c65c3f06cb6f28f66",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3951,7 +4119,7 @@
         "sourceSha256": "78db5153944bf52552caebddcea66c06a6f7298f9d2c9708f706fbfb7c3d8fe7",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3970,7 +4138,7 @@
         "sourceSha256": "9471447f00e551a4b0989989277f6cdb36ff55304250a4c9c337084e9900e431",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -3989,7 +4157,7 @@
         "sourceSha256": "521da50da4e8b031192f627ed831a86bc511a45d5105622d0c2431b2a994de40",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4008,7 +4176,7 @@
         "sourceSha256": "582c607df5458faf093f3b547639cda8a068d1b8d4586401f402118df62341a3",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4027,7 +4195,7 @@
         "sourceSha256": "d1e277a09d783351ea146584e3fefd3ec67858ded2d0b5b6f58f4ea16da1892c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4046,7 +4214,7 @@
         "sourceSha256": "dbde6f25f1349177a94c08689576a4c1d9ddae654d0e7e8c2bd9056c11d4d895",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4065,7 +4233,7 @@
         "sourceSha256": "033f52c465cb097ad5b79dc3e9c559b2f1b4f574962f4f65b48b2c73064c0cf3",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4084,7 +4252,7 @@
         "sourceSha256": "cfc9654d89f9be88834780c1eda42059672eeba77bd341f978093bb52a852e49",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4103,7 +4271,7 @@
         "sourceSha256": "9b66c648bfa4886bc47ea3607985d3664691433270fc5635c166e30e0d2d2754",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4122,7 +4290,7 @@
         "sourceSha256": "363311d0aa1fb2830f0e26085f41fdb414df9d33ece1d2563c641fce2cf389b6",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4141,7 +4309,7 @@
         "sourceSha256": "d6887842f4d50cad405879ad32eca04d20a718a58204e6d39c6795c399bc077c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4160,7 +4328,7 @@
         "sourceSha256": "ac740d67659e4c01846709cc2ca56e5e501cdde59add2a12c1ac9a4d8f224baf",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4179,7 +4347,7 @@
         "sourceSha256": "35ca4203fd4c159f5e31691e2b0705cd51625f0b7568a166d872e543c35cd541",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4198,7 +4366,7 @@
         "sourceSha256": "f97dfea4faee4c803333d635df7dcd4d94a1d8e81e05f22e543d0ba757464f3f",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4217,7 +4385,7 @@
         "sourceSha256": "f254b26b710931eee175039691b262b404361bed867780db1926d7f665c9e0bb",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4236,7 +4404,7 @@
         "sourceSha256": "4d645657921fb368feb4cb9759e64ec9567d235e77833937ec01d63e38ea7a79",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4255,7 +4423,7 @@
         "sourceSha256": "82b25d8ec3e710dbe9d2c6cc28ad8c5fa841c98903a99b0a2336146a4194d427",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4274,7 +4442,7 @@
         "sourceSha256": "aef88a7ec68b482a3f186639e325ed42faa1d13f61d1594d45a851c59933c5dd",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4293,7 +4461,7 @@
         "sourceSha256": "4479743a8f5d54d9e7e6ff982297f991edf0cb047edc5f39f9fc237429371b97",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4312,7 +4480,7 @@
         "sourceSha256": "3c89995b00924f3881e32df472e16a64aca062dbd18afae82bec52fbc46f7656",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4331,7 +4499,7 @@
         "sourceSha256": "18cc572a48528acde48f0106e4664c0241bae5aca8c9408b88bf92cb8e1e7412",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4350,7 +4518,7 @@
         "sourceSha256": "5c2936809c9baa8a8ab077cdcc5da23e9a4484acb7542a40bd5ca0c78f6ece48",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4369,7 +4537,7 @@
         "sourceSha256": "16369a72a9d910331b3afd4c919fdb95982251f804777f50c7c4a63fa7839ad8",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4388,7 +4556,7 @@
         "sourceSha256": "5a52f97c9e8a839d7ee750d8b8ee71196a62c5f2d75d0381202ac3e538b8b955",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4407,7 +4575,7 @@
         "sourceSha256": "5313c91b2f7350057c422d5cbe0f65a0dcdb5a92620ea745a801b4a0a651fd99",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4426,7 +4594,7 @@
         "sourceSha256": "3df46faeb5dd63f6f5402a91c58d110dfee0ed8253bdf26a1d02cb6915a1968c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4438,6 +4606,405 @@
       "wav": "reverb-roomsize-zero.wav",
       "data": null
     },
+    "sample-16bit": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "5338f9202086ce2f2d7fb01fa29e7cf710207146abb8c12820af3d3dcd0bf993",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-16bit.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-16bit.wav",
+      "data": null
+    },
+    "sample-24bit": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "336f4ad3f7aec057f58916ca96ee82916da90ab1e3c8bf336f49b2943440beb3",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-24bit.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-24bit.wav",
+      "data": null
+    },
+    "sample-48k": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "da2b7f9ba8a85f825d6f43dfbb11aa7c4a181a3ee4ac759993c0eed928dbbbaa",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-48k.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-48k.wav",
+      "data": null
+    },
+    "sample-begin-end": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "1a02569521821e58c56bec16d88eba110a2ac87485601a78bd1095115ccc8389",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-begin-end.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-begin-end.wav",
+      "data": null
+    },
+    "sample-bus": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "2762d0ed9d6cdb19620a7c570eb554a3776aa0c6257d5162bc72e4cf519c9194",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-bus.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-bus.wav",
+      "data": null
+    },
+    "sample-duck": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "d9eb26b9b998c32214e1de9e13347e431574690f65a38bdaa7799cc3f0c4de80",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-duck.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-duck.wav",
+      "data": null
+    },
+    "sample-empty": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "e9bafa43e7545e43da52a28c62906b06183dd9a543be859405b6d564aca9c92f",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-empty.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-empty.wav",
+      "data": null
+    },
+    "sample-filter-env": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "b56a91a3e641fcfa5c76efc0f245e13ca22d2cad552de55ab96f56f8043054e7",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-filter-env.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-filter-env.wav",
+      "data": null
+    },
+    "sample-float": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "b0825501aee0d6b0b37be16c6ae407b5fbc81fb7f0b959c4e2c49e87efce53f1",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-float.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-float.wav",
+      "data": null
+    },
+    "sample-loop-false-clip": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "3720cfff4a4fff2155994e0c1c93ffafd6efc8d716f0eecaa94753791dd643d2",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-loop-false-clip.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-loop-false-clip.wav",
+      "data": null
+    },
+    "sample-loop-points": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "b9ef03606a765a0a2f90dc752ea5bd1f64a1dcd2310348098f6782df2ea731b0",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-loop-points.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-loop-points.wav",
+      "data": null
+    },
+    "sample-note-map": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "43c51e1777559fe4318ea64c2675dcd9a078a6171912611aea85a0cfbe5553aa",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-note-map.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-note-map.wav",
+      "data": null
+    },
+    "sample-nudge": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "ecc64b03f6d995e954af462281b87582a8bb6bb47a9a0e435f2531bd2d20c88a",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-nudge.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-nudge.wav",
+      "data": null
+    },
+    "sample-penv": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "8d87b0638a8fc2e6b8bb11e3aba200e5a89d1524290f871194cc6307bc8b4775",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-penv.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-penv.wav",
+      "data": null
+    },
+    "sample-plain": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "516b40f60c2306c1c0a33b7fcef700eb363b742e13d1c55abacd0f1b1c13f51b",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-plain.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-plain.wav",
+      "data": null
+    },
+    "sample-reverse": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "e41a0261e9533c3c153c8a3d7e91d1b032869fd9aea8044d322cd864a6f3bf66",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-reverse.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-reverse.wav",
+      "data": null
+    },
+    "sample-sends": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "e36d48967cb0d3194fd0386b455febec5a383ae95f22f9e89ba4e15c20196e6d",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-sends.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-sends.wav",
+      "data": null
+    },
+    "sample-speed": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "e04f620f3c5fbce97b3116c3f1cd7f3025cb1dc6b9942144f6aeb3cd3d0b0db2",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-speed.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-speed.wav",
+      "data": null
+    },
+    "sample-stereo-pan": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "1eaf40b1034d55ab2bf862e927bb8ff731c94688bda57ef4f5a030477a9483e1",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-stereo-pan.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-stereo-pan.wav",
+      "data": null
+    },
+    "sample-unit-c": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "9796b42a73eb93a37a4d2d0fb60c6055c4eadc2870e427a9a54f0c2a0670a7a5",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-unit-c.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-unit-c.wav",
+      "data": null
+    },
+    "sample-vib": {
+      "kind": "micro",
+      "provenance": {
+        "schema": 2,
+        "sourceSha256": "5f4a5ab4e33bd40498832e08443c4c4a91c821d0bf8d2d9f5fd00bb3cca6395f",
+        "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
+        "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
+        "playwright": "1.64.1",
+        "chromium": "156.0.8078.4",
+        "platform": "darwin-arm64"
+      },
+      "jobs": [
+        "sample-vib.job.json"
+      ],
+      "envelopes": null,
+      "wav": "sample-vib.wav",
+      "data": null
+    },
     "shape-basic": {
       "kind": "micro",
       "provenance": {
@@ -4445,7 +5012,7 @@
         "sourceSha256": "922cd6ccf5230b3819cb017eae7bbc99e2be5477bd80a9d332fc200dfbc1f756",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4464,7 +5031,7 @@
         "sourceSha256": "28981de3329c8fa5a54074d7e9d7a68438f9517b06dca208c3f2ddef61d45892",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4483,7 +5050,7 @@
         "sourceSha256": "50ea13682a91641ad1b32c707ecc66bf9748e65c240d844fde634e446ceb5f01",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4502,7 +5069,7 @@
         "sourceSha256": "dc03830168080bdce557eabd5780a55c8b3c5bb3db1916d4702d760e21873409",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4521,7 +5088,7 @@
         "sourceSha256": "0e8caa7ae87557f2c58de25519a9b1d854bd41020e75de29ffa9a660975f25fc",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4540,7 +5107,7 @@
         "sourceSha256": "a1faf51e363f27930ade7175d54162a311caadc6014be617ed64e8134a864845",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4559,7 +5126,7 @@
         "sourceSha256": "a826a472ecb5e8f5969cce8be083ea08612e995531d7ec09c253b817760e57a5",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4578,7 +5145,7 @@
         "sourceSha256": "8f0ef767b29dda7a432153b6caaafd3365917cd733d3d4b6630836653cd906e2",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4597,7 +5164,7 @@
         "sourceSha256": "24f3c8247903a2bf28cf0b1e8540832bb0e83513bf1081b09540a1699cd27459",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4616,7 +5183,7 @@
         "sourceSha256": "dad470ae6cbb6caea3efcc0d2dd2a88e4dba509e06b3cec78905138155e5758c",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4635,7 +5202,7 @@
         "sourceSha256": "c0f1611bf122fb1fd613ea01dcb534ef0372eaaa61f698486ca404f31646c248",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4654,7 +5221,7 @@
         "sourceSha256": "c3c3f68dec70ecd244511c4866258d2c27c43473f6ae52343178f323ec3c0623",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4673,7 +5240,7 @@
         "sourceSha256": "2dc87530cff98fd2effbb8ff5b2744ed679fdfaaab0439b247d42b2d035cd45a",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4706,7 +5273,7 @@
         "sourceSha256": "6111239b33bcf33612b1621dafdcccdfaa1e5562dff854a9758dfae88c07628b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"
@@ -4717,7 +5284,7 @@
       "envelopes": null,
       "wav": "vowel-formants.wav",
       "data": null,
-      "floorDb": -145.81
+      "floorDb": -145.14
     },
     "vowel-unknown": {
       "kind": "micro",
@@ -4726,7 +5293,7 @@
         "sourceSha256": "679c26e58c92afa90eda1bb7acb8616345dbd0091b687420344b1eb7c64a605b",
         "strudelCommit": "0cb6341299229f739b5090be93528bb4f170d855",
         "strudelPatchesSha256": "98b512d8d30817be3604c9e92c70425b1d05bf09d57c2f3aed05a30b23e56ccf",
-        "plannerSha256": "75ab1776ac48e38f4e2a37e21b69109fabad12cbb6677bf0aed043bc2889f2d8",
+        "plannerSha256": "f356470bdec48ea83d01ae07b1312a557949f6ae2eaf5073db671669605fe517",
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4",
         "platform": "darwin-arm64"

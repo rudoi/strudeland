@@ -13,7 +13,13 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use crate::SAMPLE_RATE_F64;
+use crate::chain::SourceKind;
+use crate::coerce::js_to_number_full;
+use crate::job::{JobError, SampleNames, SampleStems, Value};
+use crate::jsmath;
+use crate::params::{ControlError, SampleParams, VoiceParams, note_to_midi};
 use crate::resample::resample;
+use crate::voice::sound_name;
 
 const TAG_PCM: u16 = 1;
 const TAG_FLOAT: u16 = 3;
@@ -70,12 +76,19 @@ impl SampleBuffer {
         &self.channels
     }
 
-    /// The channels reversed, as superdough's `reverseBuffer` copies them.
+    /// The channels reversed, as superdough's `reverseBuffer` copies them (sampler.mjs:131): it
+    /// passes the channel number as the start frame too, so the right channel begins a frame late
+    /// and loses its last sample.
     pub fn reversed_channels(&self) -> &[Arc<[f32]>] {
         self.reversed.get_or_init(|| {
             self.channels
                 .iter()
-                .map(|c| c.iter().rev().copied().collect())
+                .enumerate()
+                .map(|(i, c)| {
+                    let late = std::iter::repeat_n(0.0, i);
+                    let reversed = late.chain(c.iter().rev().copied());
+                    reversed.take(self.frames).collect()
+                })
                 .collect()
         })
     }
@@ -106,6 +119,133 @@ impl SampleBank {
 
     pub fn get(&self, stem: &str) -> Option<&Arc<SampleBuffer>> {
         self.0.get(stem)
+    }
+}
+
+/// The sounds a render plays from recordings, with the buffers of their stems.
+#[derive(Debug, Clone, Default)]
+pub struct Samples {
+    names: SampleNames,
+    bank: SampleBank,
+}
+
+impl Samples {
+    /// The sounds `names` over `bank`, which must hold every stem they list.
+    pub fn new(names: &SampleNames, bank: &SampleBank) -> Result<Samples, JobError> {
+        for (name, stems) in names {
+            if let Some(stem) = stems.lists().flatten().find(|s| bank.get(s).is_none()) {
+                return Err(JobError::new(format!(
+                    "samples.{name}: the recording '{stem}' is not loaded"
+                )));
+            }
+        }
+        Ok(Samples {
+            names: names.clone(),
+            bank: bank.clone(),
+        })
+    }
+
+    pub fn names(&self) -> &SampleNames {
+        &self.names
+    }
+
+    /// Whether the hap is a recording at `speed` 0, for which superdough builds no source.
+    pub fn plays_nothing(&self, params: &VoiceParams) -> bool {
+        params.sample.stopped
+            && SourceKind::of(&sound_name(params.s.as_ref()), &self.names)
+                == Some(SourceKind::Sample)
+    }
+
+    /// The buffer a hap of the sound `s` plays and the semitones it is moved by.
+    pub fn pick(
+        &self,
+        s: &str,
+        params: &VoiceParams,
+    ) -> Result<Option<(&Arc<SampleBuffer>, f64)>, ControlError> {
+        let Some(stems) = self.names.get(&s.to_lowercase()) else {
+            return Ok(None);
+        };
+        let (stem, transpose) = pick_stem(stems, params)?;
+        Ok(stem
+            .and_then(|stem| self.bank.get(stem))
+            .map(|b| (b, transpose)))
+    }
+}
+
+/// superdough's `getCommonSampleInfo` (util.mjs:87): the stem a hap plays and how many semitones
+/// it is moved. In a map by note the closest note plays, the first in the song's order when two
+/// are equally close. `None` where `n` names no entry (it is infinite).
+fn pick_stem<'a>(
+    stems: &'a SampleStems,
+    params: &VoiceParams,
+) -> Result<(Option<&'a str>, f64), ControlError> {
+    let midi = midi_of(params)?;
+    let (list, transpose) = match stems {
+        SampleStems::List(list) => (list, midi - 36.0),
+        SampleStems::ByNote(notes) => {
+            let mut closest: Option<(&Vec<String>, f64)> = None;
+            for (note, list) in notes {
+                let distance = note_to_midi(note)? - midi;
+                if closest.is_none_or(|(_, best)| distance.abs() < best.abs()) {
+                    closest = Some((list, distance));
+                }
+            }
+            let Some((list, distance)) = closest else {
+                return Ok((None, 0.0));
+            };
+            (list, -distance)
+        }
+    };
+    let stem = sound_index(params.sample.n.as_ref(), list.len()).map(|i| list[i].as_str());
+    Ok((stem, transpose))
+}
+
+/// `valueToMidi(value, 36)` (util.mjs:41): a numeric `freq`, else `note`, else C2.
+fn midi_of(params: &VoiceParams) -> Result<f64, ControlError> {
+    Ok(match (&params.freq, &params.note) {
+        (Some(Value::Num(freq)), _) => {
+            12.0 * libm::log(freq / 440.0) / std::f64::consts::LN_2 + 69.0
+        }
+        (_, Some(Value::Str(note))) => note_to_midi(note)?,
+        (_, Some(Value::Num(note))) => *note,
+        _ => 36.0,
+    })
+}
+
+/// `getSoundIndex(n, count)` (util.mjs:72): rounded (halves up) and wrapped around both ends; 0
+/// for what is not a number.
+fn sound_index(n: Option<&Value>, count: usize) -> Option<usize> {
+    let n = n.map_or(0.0, js_to_number_full);
+    let n = if n.is_nan() { 0.0 } else { n };
+    let rounded = if n - n.floor() >= 0.5 {
+        n.ceil()
+    } else {
+        n.floor()
+    };
+    let count = count as f64;
+    let index = ((rounded % count) + count) % count;
+    index.is_finite().then_some(index as usize)
+}
+
+/// How a hap plays its recording: superdough's `getSampleBufferSource`, on numbers.
+pub struct Playback {
+    /// `playbackRate.value`.
+    pub rate: f64,
+    pub reversed: bool,
+}
+
+impl SampleParams {
+    /// The playback rate of `buffer` moved by `transpose` semitones.
+    pub fn playback(&self, buffer: &SampleBuffer, transpose: f64) -> Playback {
+        let rate = self.speed.abs() * jsmath::pow(2.0, transpose / 12.0);
+        Playback {
+            rate: if self.unit_is_cycles {
+                rate * buffer.duration()
+            } else {
+                rate
+            },
+            reversed: self.speed < 0.0,
+        }
     }
 }
 
@@ -226,7 +366,9 @@ fn playable<'a>(fmt: &[u8], data: &'a [u8]) -> Result<Wav<'a>, String> {
         return Err(format!("{channels} channels (use one or two)"));
     }
     if !SAMPLE_RATES.contains(&sample_rate) {
-        return Err(format!("a sample rate of {sample_rate}"));
+        return Err(format!(
+            "a sample rate of {sample_rate} Hz (use 3000 to 768000 Hz)"
+        ));
     }
     let channels = usize::from(channels);
     let block = channels * format.bytes();
@@ -248,6 +390,9 @@ fn playable<'a>(fmt: &[u8], data: &'a [u8]) -> Result<Wav<'a>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::job::value_map;
+    use crate::params::parse_voice_params;
+    use serde_json::json;
 
     /// A WAV with one `fmt ` body and one `data` body, and `extra` chunks between them.
     fn wav(fmt: &[u8], extra: &[(&[u8; 4], &[u8])], data: &[u8]) -> Vec<u8> {
@@ -314,7 +459,7 @@ mod tests {
         assert_eq!(buffer.frames(), 2);
         assert_eq!(buffer.duration(), 2.0 / 44100.0);
         assert_eq!(&*buffer.reversed_channels()[0], [3.5, 0.5]);
-        assert_eq!(&*buffer.reversed_channels()[1], [1e-40, -2.0]);
+        assert_eq!(&*buffer.reversed_channels()[1], [0.0, 1e-40]);
     }
 
     #[test]
@@ -355,8 +500,14 @@ mod tests {
             (fmt(7, 1, 44100, 16), format!("WAV format 7 {USE}")),
             (fmt(1, 3, 44100, 16), "3 channels (use one or two)".into()),
             (fmt(1, 0, 44100, 16), "0 channels (use one or two)".into()),
-            (fmt(1, 1, 0, 16), "a sample rate of 0".into()),
-            (fmt(1, 1, 2999, 16), "a sample rate of 2999".into()),
+            (
+                fmt(1, 1, 0, 16),
+                "a sample rate of 0 Hz (use 3000 to 768000 Hz)".into(),
+            ),
+            (
+                fmt(1, 1, 2999, 16),
+                "a sample rate of 2999 Hz (use 3000 to 768000 Hz)".into(),
+            ),
         ] {
             assert_eq!(refusal(&wav(&head, &[], &data)), reason);
         }
@@ -388,6 +539,100 @@ mod tests {
         assert!(SampleBuffer::new(vec![vec![0.0], vec![]]).is_err());
         assert!(SampleBuffer::new(vec![vec![0.0]; 3]).is_err());
         assert_eq!(SampleBuffer::new(vec![vec![]]).unwrap().frames(), 0);
+    }
+
+    /// Two sounds: `take` is a list of three stems, `keys` a map with a tie at midi 38.
+    fn samples() -> Samples {
+        let list = |stems: &[&str]| stems.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let notes = vec![
+            ("e2".to_string(), list(&["high"])),
+            ("c2".to_string(), list(&["low", "low 2"])),
+        ];
+        let names = SampleNames::from([
+            ("take".into(), SampleStems::List(list(&["a", "b", "c"]))),
+            ("keys".into(), SampleStems::ByNote(notes)),
+        ]);
+        let mut bank = SampleBank::new();
+        for (i, stem) in ["a", "b", "c", "high", "low", "low 2"].iter().enumerate() {
+            let buffer = SampleBuffer::new(vec![vec![0.0; i + 1]]).unwrap();
+            bank.insert(*stem, buffer);
+        }
+        Samples::new(&names, &bank).unwrap()
+    }
+
+    /// The length of the buffer that `v` plays, which tells the stems apart, and its transpose.
+    fn picked(v: serde_json::Value) -> Option<(usize, f64)> {
+        let params = parse_voice_params(&value_map(v), 1.0, 1.0).unwrap();
+        let s = sound_name(params.s.as_ref());
+        let samples = samples();
+        let (buffer, transpose) = samples.pick(&s, &params).unwrap()?;
+        Some((buffer.frames(), transpose))
+    }
+
+    #[test]
+    fn n_rounds_and_wraps_around_the_stems() {
+        for (n, frames) in [
+            (json!(0), 1),
+            (json!(2), 3),
+            (json!(3), 1),
+            (json!(-1), 3),
+            (json!(-4), 3),
+            (json!(0.5), 2),
+            (json!(1.4999), 2),
+            (json!(-0.5), 1),
+            (json!(-0.6), 3),
+            (json!("1"), 2),
+            (json!("x"), 1),
+            (json!(null), 1),
+        ] {
+            assert_eq!(
+                picked(json!({ "s": "take", "n": n })),
+                Some((frames, 0.0)),
+                "{n}"
+            );
+        }
+        assert_eq!(picked(json!({ "s": "TAKE" })), Some((1, 0.0)));
+        let endless = json!({ "s": "take", "n": { "$num": "Infinity" } });
+        assert_eq!(picked(endless), None);
+    }
+
+    #[test]
+    fn a_note_transposes_a_list_from_c2() {
+        let transpose = |v: serde_json::Value| picked(v).unwrap().1;
+        assert_eq!(transpose(json!({ "s": "take", "note": 48 })), 12.0);
+        assert_eq!(transpose(json!({ "s": "take", "note": "c3" })), 12.0);
+        assert_eq!(transpose(json!({ "s": "take", "note": "c" })), 12.0);
+        assert_eq!(transpose(json!({ "s": "take", "freq": 440 })), 33.0);
+        // A frequency wins over a note, and one that is no number is not read.
+        let both = json!({ "s": "take", "freq": 440, "note": 36 });
+        assert_eq!(transpose(both), 33.0);
+        let text = json!({ "s": "take", "freq": "440", "note": 37 });
+        assert_eq!(transpose(text), 1.0);
+        let params = parse_voice_params(&value_map(json!({ "note": "h2" })), 1.0, 1.0).unwrap();
+        assert!(samples().pick("take", &params).is_err());
+    }
+
+    #[test]
+    fn a_map_by_note_plays_the_closest_and_the_first_of_a_tie() {
+        // c2 is 36 and e2 is 40; e2 comes first in the song.
+        assert_eq!(picked(json!({ "s": "keys", "note": 38 })), Some((4, -2.0)));
+        assert_eq!(picked(json!({ "s": "keys", "note": 37 })), Some((5, 1.0)));
+        assert_eq!(picked(json!({ "s": "keys", "note": 52 })), Some((4, 12.0)));
+        assert_eq!(
+            picked(json!({ "s": "keys", "note": 36, "n": 3 })),
+            Some((6, 0.0))
+        );
+        assert_eq!(picked(json!({ "s": "keys" })), Some((5, 0.0)));
+    }
+
+    #[test]
+    fn every_stem_must_be_loaded() {
+        let names = SampleNames::from([("take".into(), SampleStems::List(vec!["gone".into()]))]);
+        let e = Samples::new(&names, &SampleBank::new()).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "samples.take: the recording 'gone' is not loaded"
+        );
     }
 
     #[test]

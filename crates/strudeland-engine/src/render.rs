@@ -11,6 +11,7 @@ use crate::capability::unsupported_signatures_in;
 use crate::job::{EngineJob, ErrorKind, JobError, bar_of};
 use crate::orbit::OrbitBank;
 use crate::render_core::{Core, HapTag, ScheduleArgs, SyncSettler};
+use crate::sample::{SampleBank, Samples};
 use crate::stems::{StemCapture, StemLayout};
 
 use crate::QUANTUM_U64 as Q;
@@ -61,9 +62,10 @@ pub(crate) fn zeroed(len: usize) -> Result<Vec<f32>, JobError> {
 }
 
 impl<'a> Engine<'a> {
-    /// Validates the job and allocates its output.
-    pub fn new(job: &'a EngineJob) -> Result<Self, JobError> {
+    /// Validates the job and allocates its output. `bank` must hold every recording the job names.
+    pub fn new(job: &'a EngineJob, bank: &SampleBank) -> Result<Self, JobError> {
         job.validate()?;
+        let samples = Samples::new(&job.samples, bank)?;
         let frames = usize::try_from(job.frames).map_err(|_| JobError::new("frames: too large"))?;
         let channels = (0..job.channels.count)
             .map(|_| zeroed(frames))
@@ -71,18 +73,27 @@ impl<'a> Engine<'a> {
         Ok(Engine {
             job,
             channels,
-            core: Core::new(job.seed, BusGraph::from_job(job), OrbitBank::new(job)),
+            core: Core::new(
+                job.seed,
+                BusGraph::from_job(job),
+                OrbitBank::new(job),
+                samples,
+            ),
             capture: None,
         })
     }
 
-    pub(crate) fn with_stems(job: &'a EngineJob, layout: &StemLayout) -> Result<Self, JobError> {
+    pub(crate) fn with_stems(
+        job: &'a EngineJob,
+        layout: &StemLayout,
+        bank: &SampleBank,
+    ) -> Result<Self, JobError> {
         if job.channels.count != 2 || job.channels.multi_channel_orbits {
             return Err(JobError::new(
                 "stem capture requires a standard stereo mix job",
             ));
         }
-        let mut engine = Self::new(job)?;
+        let mut engine = Self::new(job, bank)?;
         engine.capture = Some(StemCapture::new(job, layout)?);
         Ok(engine)
     }
@@ -196,12 +207,16 @@ mod tests {
     use crate::capability::UnsupportedSignature;
     use crate::job::RenderError;
     use crate::js::voice_seed;
-    use crate::render as render_job;
     use crate::render_core::tests::{first_nonzero, value_map};
     use serde_json::json;
 
     fn job(v: serde_json::Value) -> EngineJob {
         EngineJob::from_json(&v.to_string()).unwrap()
+    }
+
+    /// Renders a job without recordings.
+    fn render_job(job: &EngineJob) -> Result<crate::Rendered, JobError> {
+        crate::render(job, &SampleBank::new())
     }
 
     fn base(
@@ -453,7 +468,7 @@ mod tests {
                 { "s": "sine", "gain": 0, "room": 0.5, "roomsize": 0.05 }
             ]),
         ));
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.play();
         assert!(e.core.errors().is_empty(), "{:?}", e.core.errors());
         assert_eq!(e.core.ir_cache().generated(), 1);
@@ -539,7 +554,7 @@ mod tests {
             json!([{ "suspendSec": 0, "haps": [hap(0.0, 0.1, 0.0, 0)] }]),
             json!([{ "s": "sine" }]),
         ));
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.schedule(&j.pauses[0].haps[0], 0);
         assert_eq!(e.core.slots().len(), 1);
         // Stop at 0.1 + 0.01 + 0.01 = 0.12 s = frame 5292; the quantum at 5376 is the first silent one.
@@ -555,7 +570,7 @@ mod tests {
 
     /// The seeds the driver computes for a job's haps, in call order.
     fn driver_seeds(j: &EngineJob) -> Vec<u32> {
-        let mut e = Engine::new(j).unwrap();
+        let mut e = Engine::new(j, &SampleBank::new()).unwrap();
         for p in &j.pauses {
             let f = frame_for_pause(p.suspend_sec);
             for h in &p.haps {
@@ -723,7 +738,7 @@ mod tests {
         );
         j["seed"] = json!(2147483647);
         let j = job(j);
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.schedule(&j.pauses[0].haps[0], 0);
         let want = expected_seeds(
             2147483647,
@@ -743,7 +758,7 @@ mod tests {
             );
             j["seed"] = json!(seed);
             let j = job(j);
-            let mut e = Engine::new(&j).unwrap();
+            let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
             e.schedule(&j.pauses[0].haps[0], 0);
             e.schedule(&j.pauses[0].haps[1], 0);
             assert!(e.core.noise().is_cached(crate::noise::NoiseKind::White));
@@ -966,7 +981,7 @@ mod tests {
             "filtered from the pause frame: {}",
             l[4480]
         );
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.play();
         assert!(
             e.core.orbits().orbits()[0].djf().is_some(),
@@ -1004,7 +1019,7 @@ mod tests {
             "no dry path, no second hap"
         );
         assert!(l[4410..8820].iter().any(|x| *x != 0.0), "the echo");
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.play();
         assert!(e.core.orbits().orbits()[0].djf().is_none(), "no slot");
     }
@@ -1023,7 +1038,7 @@ mod tests {
                 { "s": "sine", "room": 0.5, "roomsize": 0.03 }
             ]),
         ));
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         let p0 = &j.pauses[0];
         for h in &p0.haps {
             e.schedule(h, 0);
@@ -1037,7 +1052,7 @@ mod tests {
         assert_eq!(r.ir().unwrap()[0].len(), 1323);
         // The whole run: in the second pause roomsize 0.03 (with the default lowpass, roomlp
         // being undefined) and then 0.01 (roomlp 0) are requested; the last one lands.
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.play();
         let r = e.core.orbits().orbits()[0].reverb().unwrap();
         assert_eq!((r.latest(), r.applied()), (4, 4));
@@ -1144,7 +1159,7 @@ mod tests {
             l[t + 4410..t + 4410 + 2205].iter().any(|x| *x != 0.0),
             "the echo"
         );
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.play();
         let rv = e.core.orbits().orbits()[0].reverb().unwrap();
         assert_eq!((rv.latest(), rv.applied()), (3, 1), "the first IR is kept");
@@ -1161,7 +1176,7 @@ mod tests {
 
     /// An engine that scheduled every hap of `j` at its pause frame, without rendering.
     fn scheduled(j: &EngineJob) -> Engine<'_> {
-        let mut e = Engine::new(j).unwrap();
+        let mut e = Engine::new(j, &SampleBank::new()).unwrap();
         for p in &j.pauses {
             let f = frame_for_pause(p.suspend_sec);
             for h in &p.haps {
@@ -1500,7 +1515,7 @@ mod tests {
                   "postgain": 0.7 }
             ]
         }));
-        let e = Engine::new(&j).unwrap();
+        let e = Engine::new(&j, &SampleBank::new()).unwrap();
         assert_eq!(e.core.bus_graph().max_level(), 0);
         let r = render_job(&j).unwrap();
         assert!(r.errors.is_empty(), "{:?}", r.errors);
@@ -1514,7 +1529,11 @@ mod tests {
             .values
             .push(value_map(json!({ "s": "bus", "n": 1 })));
         assert_eq!(
-            Engine::new(&with_bus).unwrap().core.bus_graph().max_level(),
+            Engine::new(&with_bus, &SampleBank::new())
+                .unwrap()
+                .core
+                .bus_graph()
+                .max_level(),
             1
         );
         let with_bus = render_job(&with_bus).unwrap();
@@ -1549,7 +1568,7 @@ mod tests {
                 { "s": "one", "attack": 0, "sustain": 1, "dry": 0, "bus": 1 }
             ]),
         ));
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         assert_eq!(e.core.bus_graph().max_level(), 1);
         e.play();
         assert!(e.core.errors().is_empty(), "{:?}", e.core.errors());
@@ -1593,7 +1612,7 @@ mod tests {
                 { "s": "bus", "n": "B" }
             ]),
         ));
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         assert_eq!(e.core.bus_graph().max_level(), 2);
         e.play();
         assert!(e.core.errors().is_empty(), "{:?}", e.core.errors());
@@ -1601,7 +1620,7 @@ mod tests {
         assert_eq!(e.channels[0][1000], want, "three gain stages, no latency");
         assert!(e.core.slots().is_empty());
         // While they play the levels and sequence numbers follow the voices.
-        let mut e = Engine::new(&j).unwrap();
+        let mut e = Engine::new(&j, &SampleBank::new()).unwrap();
         e.schedule(&j.pauses[0].haps[0], 0);
         e.schedule(&j.pauses[0].haps[1], 0);
         e.schedule(&j.pauses[0].haps[2], 0);

@@ -101,7 +101,8 @@ pub struct Rendered {
     pub unsupported: Vec<UnsupportedSignature>,
 }
 
-/// Validates and renders a job.
-pub fn render(job: &EngineJob) -> Result<Rendered, JobError> {
-    Ok(Engine::new(job)?.run())
+/// Validates and renders a job. `bank` holds the recordings its `samples` name; one that is
+/// missing is a job error.
+pub fn render(job: &EngineJob, bank: &SampleBank) -> Result<Rendered, JobError> {
+    Ok(Engine::new(job, bank)?.run())
 }

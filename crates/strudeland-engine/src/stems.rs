@@ -11,6 +11,7 @@ use crate::panner::{Stereo, pan_to_target_value};
 use crate::params::prepare_value;
 use crate::render::{Engine, zeroed};
 use crate::render_core::Slot;
+use crate::sample::SampleBank;
 use crate::voice::{VoiceOutput, sound_name};
 use crate::{QUANTUM, Rendered};
 
@@ -95,8 +96,12 @@ impl StemLayout {
 /// Render the regular mix, then one stereo pair per catalog entry. A chunk retains silent
 /// channels for groups elsewhere in the render. Callers budget the complete layout before
 /// dispatching jobs to workers.
-pub fn render_with_stems(job: &EngineJob, layout: &StemLayout) -> Result<Rendered, JobError> {
-    let (result, mix_overflowed) = Engine::with_stems(job, layout)?.run_observing_overflow();
+pub fn render_with_stems(
+    job: &EngineJob,
+    layout: &StemLayout,
+    bank: &SampleBank,
+) -> Result<Rendered, JobError> {
+    let (result, mix_overflowed) = Engine::with_stems(job, layout, bank)?.run_observing_overflow();
     if mix_overflowed {
         return Err(JobError::new("non-finite stem reference mix"));
     }

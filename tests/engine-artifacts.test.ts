@@ -60,7 +60,8 @@ const thresholds = JSON.parse(readFileSync(join(REFS, THRESHOLDS_FILE), 'utf8'))
   cases: Record<string, Threshold>;
   fixtures: Record<string, unknown>;
 };
-const EVIDENCE = /^plans\/(0010-rust-engine-core|0011-engine-effects)\/evidence\/.+\.(json|md)$/;
+const EVIDENCE =
+  /^plans\/(0010-rust-engine-core|0011-engine-effects|0193-project-recordings)\/evidence\/.+\.(json|md)$/;
 /** The micro cases judged on macOS only (decision 16); the compressor stage adds them. */
 const PLATFORM_CASES: string[] = [
   'compressor-fresh',

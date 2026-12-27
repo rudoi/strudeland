@@ -32,7 +32,7 @@ use crate::biquad::{Biquad, BiquadInputs, FilterKind};
 use crate::coerce::{js_max, js_min, js_to_number, js_truthy};
 use crate::compressor::Compressor;
 use crate::delay::{FeedbackDelay, MAX_FEEDBACK};
-use crate::job::Value;
+use crate::job::{SampleNames, Value};
 use crate::jsmath;
 use crate::ladder::{Ladder, LadderNode};
 use crate::lfo::{self, Lfo, LfoProps, ShapeInput, get_lfo};
@@ -403,7 +403,7 @@ pub fn input_connected(first_absent: Option<u64>, q: u64) -> bool {
 /// The source rows of the teardown table: what feeds the first stage.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SourceEnd {
-    /// Scheduled sources (oscillator, noise, constant): the largest exclusive stop frame of the
+    /// Scheduled sources (oscillator, noise, constant, recording): the largest exclusive stop frame of the
     /// signal-path sources (`Schedule::end_frame`), `None` when no stop is scheduled. The
     /// source finishes in the quantum that holds the stop frame and the cascade runs after it.
     Scheduled(Option<u64>),
@@ -450,6 +450,12 @@ impl Teardown {
             source: source.disabled_from(),
             tails: vec![None; stages],
         }
+    }
+
+    /// The source finished in the quantum before `from`, ahead of its stop: a recording that
+    /// reached the end of its buffer.
+    pub fn source_finished(&mut self, from: u64) {
+        self.source = Some(self.source.map_or(from, |s| s.min(from)));
     }
 
     /// When the first stage's input loses its connection.
@@ -592,6 +598,8 @@ pub enum SourceKind {
     Pulse,
     /// The `bus` sound.
     Bus,
+    /// A recording of the project (a name in the job's `samples`).
+    Sample,
 }
 
 impl SourceKind {
@@ -618,12 +626,17 @@ impl SourceKind {
     ];
 
     /// The kind of sound `s` (already defaulted to `triangle`), `None` for a sound the engine
-    /// does not build (the build throws `sound .. not found`).
-    pub fn of(s: &str) -> Option<SourceKind> {
+    /// does not build (the build throws `sound .. not found`). `samples` names the recordings,
+    /// found whatever the case of `s`, as `getSound` does.
+    pub fn of(s: &str, samples: &SampleNames) -> Option<SourceKind> {
         Self::NAMES
             .iter()
             .find(|(name, _)| *name == s)
             .map(|(_, kind)| *kind)
+            .or_else(|| {
+                let named = !samples.is_empty() && samples.contains_key(&s.to_lowercase());
+                named.then_some(SourceKind::Sample)
+            })
     }
 }
 
@@ -1024,8 +1037,9 @@ impl NodeTable {
     /// pulse; `vib`, `vib_gain` and the FM matrix's `fm_<i>`/`fm_<i>_gain`, the vibrato before
     /// the FM for an oscillator and after it for the worklet synths), every FX entry's stages in
     /// order ([`plan_entry`]: the chain entries, then main), then `post`, `delay`, `delay_mix`,
-    /// `room`, `room_mix` and `djf`. The stage list `Voice::build` walks: `Gain(0.3)` (not behind
-    /// a worklet synth or the bus sound), `envGain`, the entries, the `FXrelease` gain, `post`.
+    /// `room`, `room_mix` and `djf`. A recording has a `vib` and no FM. The stage list
+    /// `Voice::build` walks: `Gain(0.3)` (not behind a worklet synth, the bus sound or a
+    /// recording), `envGain`, the entries, the `FXrelease` gain, `post`.
     /// A pure function of the controls, so the build and `unsupported_signatures` agree.
     pub fn plan(params: &VoiceParams, source: SourceKind) -> NodeTable {
         let main = FxKey::Main;
@@ -1043,14 +1057,14 @@ impl NodeTable {
             let node = (params.pwsweep != 0.0).then_some(Node::PulseLfo);
             t.set(main, NodeName::PwLfo, NodeList::Array(vec![node]));
         }
-        let vib = synth && params.vib.is_some_and(|v| v > 0.0);
+        let vib = (synth || source == SourceKind::Sample) && params.vib.is_some_and(|v| v > 0.0);
         let plan_vib = |t: &mut NodeTable| {
             if vib {
                 t.one(main, NodeName::Vib, Node::Vibrato);
                 t.one(main, NodeName::VibGain, Node::VibratoGain);
             }
         };
-        if source == SourceKind::Osc {
+        if matches!(source, SourceKind::Osc | SourceKind::Sample) {
             plan_vib(&mut t);
         }
         if synth {
@@ -1061,7 +1075,7 @@ impl NodeTable {
         }
         if !matches!(
             source,
-            SourceKind::Supersaw | SourceKind::Pulse | SourceKind::Bus
+            SourceKind::Supersaw | SourceKind::Pulse | SourceKind::Bus | SourceKind::Sample
         ) {
             t.stage_id(StageSpec::SynthGain);
         }
@@ -1807,6 +1821,7 @@ pub(crate) mod tests {
     use crate::params::{parse_entry_params, parse_voice_params};
     use crate::periodic::WaveTables;
     use crate::reverb::IrCache;
+    use crate::sample::Samples;
     use crate::shaper::Distort;
     use crate::voice::{StartInfo, Voice, VoiceOutput, scale};
     use crate::worklet;
@@ -2282,7 +2297,7 @@ pub(crate) mod tests {
     pub(crate) fn planned(v: serde_json::Value, dur: f64) -> NodeTable {
         let params = parsed(v, dur);
         let s = crate::voice::sound_name(params.s.as_ref());
-        NodeTable::plan(&params, SourceKind::of(&s).unwrap())
+        NodeTable::plan(&params, SourceKind::of(&s, &SampleNames::new()).unwrap())
     }
 
     const M: FxKey = FxKey::Main;
@@ -3673,6 +3688,7 @@ pub(crate) mod tests {
                 &mut NoiseCache::new(0),
                 &mut orbit,
                 &buses,
+                &Samples::default(),
             )
             .unwrap();
             assert!(late.is_none(), "{v}");
@@ -3699,7 +3715,8 @@ pub(crate) mod tests {
                     .any(|s| matches!(s, SynthGain | EnvGain)),
                 "{v}"
             );
-            let kind = SourceKind::of(&crate::voice::sound_name(p.s.as_ref())).unwrap();
+            let kind = SourceKind::of(&crate::voice::sound_name(p.s.as_ref()), &SampleNames::new())
+                .unwrap();
             assert_eq!(voice.node_table().source(), kind, "{v}");
         }
     }
@@ -4726,6 +4743,9 @@ pub(crate) mod tests {
                 noise.name()
             );
         }
-        assert_eq!(SourceKind::of(DEFAULT_SOUND), Some(SourceKind::Osc));
+        assert_eq!(
+            SourceKind::of(DEFAULT_SOUND, &SampleNames::new()),
+            Some(SourceKind::Osc)
+        );
     }
 }

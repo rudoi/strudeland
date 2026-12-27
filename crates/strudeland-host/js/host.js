@@ -12173,7 +12173,8 @@
     return selected.map((s) => ({
       value: s.value,
       wholeBeginCycles: s.onsetCycle,
-      wholeDurCycles: s.hap.whole.end.valueOf() - s.hap.whole.begin.valueOf()
+      wholeDurCycles: s.hap.whole.end.valueOf() - s.hap.whole.begin.valueOf(),
+      playedDurCycles: Number(s.hap.duration)
     }));
   }
   var maxChannels = (mode) => mode === "stems" ? 2 * STEMS_MAX_PAIRS : 2;
@@ -18545,9 +18546,12 @@ Defaulting to 2020, but this will stop working in the future.`);
     const doubled = v.ftype === "24db" || typeof v.ftype === "number" && (v.ftype % 3 + 3) % 3 >= 2;
     return Math.min(FILTER_MAX_TAIL_SEC, implicitSeconds + seconds * (doubled ? 2 : 1));
   }
-  function voiceSec(v, hapSec, recordings) {
+  function voiceSec(v, wholeSec, playedSec, recordings) {
     const played = recordingOf(v, recordings);
-    if (played === null || v.clip != null || v.loop != null || v.release != null)
+    if (played === null)
+      return wholeSec;
+    const hapSec = playedSec();
+    if (v.clip != null || v.loop != null || v.release != null)
       return hapSec;
     const slice = sliceSeconds(v, played.bank, recordings.infos);
     return fxEntries(v).length > 0 ? Math.max(slice, hapSec) : slice;
@@ -18566,9 +18570,10 @@ Defaulting to 2020, but this will stop working in the future.`);
     const delayAmount = timingNum(v.delay);
     const note = typeof v.note === "number" || typeof v.note === "string" ? v.note : null;
     const time = hapTiming(src.wholeBeginCycles, src.wholeDurCycles, 0, cps, timing);
+    const playedSec = () => hapTiming(src.wholeBeginCycles, src.playedDurCycles ?? src.wholeDurCycles, 0, cps, timing).duration;
     return {
       tSec: time.phaseSec ?? time.t,
-      durSec: voiceSec(v, time.duration, recordings),
+      durSec: voiceSec(v, time.duration, playedSec, recordings),
       bar: Math.floor(src.wholeBeginCycles),
       s: typeof v.s === "string" ? v.s : "",
       orbit: timingNum(v.orbit ?? undefined) ?? 1,

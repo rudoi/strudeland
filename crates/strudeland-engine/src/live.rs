@@ -18,6 +18,7 @@ use crate::job::{OrbitSpec, ValueMap};
 use crate::orbit::OrbitBank;
 use crate::render_core::{Core, IrSettler, IrTarget, ScheduleArgs, SyncSettler};
 use crate::reverb::{Convolver, IrCache, IrKey, IrPlan, Reverb, normalization_scale};
+use crate::sample::Samples;
 use crate::{QUANTUM, SAMPLE_RATE_F64 as SR};
 
 /// At most this many core render errors become [`LiveEvent::Error`]s per
@@ -217,7 +218,12 @@ impl LiveEngine {
 
     pub fn with_options(seed: i32, options: LiveOptions) -> LiveEngine {
         LiveEngine {
-            core: Core::new(seed, BusGraph::default(), OrbitBank::empty(2)),
+            core: Core::new(
+                seed,
+                BusGraph::default(),
+                OrbitBank::empty(2),
+                Samples::default(),
+            ),
             values: Vec::new(),
             decided: HashMap::new(),
             decided_generation: 0,
