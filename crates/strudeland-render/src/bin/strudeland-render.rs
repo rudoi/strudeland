@@ -40,7 +40,8 @@ use serde::Serialize;
 use strudeland_host::{
     ChunkWindow, Layout, LengthRequest, PlanError, PlannedWindow, Structure, timeout_from_secs,
 };
-use strudeland_project::RecordingSnapshot;
+use strudeland_project::{RecordingSnapshot, SourceFile};
+use strudeland_render::export::over_source;
 use strudeland_render::{
     BitDepth, EncoderOptions, ExitClass, Format, Loudness, OnOff, OutputOptions, OutputTarget,
     RenderError, RenderOptions, Summary, bench, finish, render_audio, resolve_format, write_output,
@@ -227,6 +228,11 @@ fn run_render(a: &RenderArgs) -> Result<(), Failure> {
     let opts = options(a).map_err(Failure::BadInput)?;
     let code = std::fs::read_to_string(&a.song)
         .map_err(|e| Failure::BadInput(format!("{}: {e}", a.song.display())))?;
+    if let Some(source) =
+        SourceFile::at(&a.out, &a.song).map_err(|e| Failure::BadInput(e.to_string()))?
+    {
+        return Err(Failure::BadInput(over_source(&a.out, source)));
+    }
     let audio = render_audio(&code, &opts, &|_| {})?;
     let out = finish(&audio, &opts.output, &|_| {})?;
     write_output(&out, &OutputTarget::file(&a.out), &|_| {})?;

@@ -3,7 +3,9 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use strudeland_project::{InstrumentSnapshot, Project, RecordingHeader, RecordingSnapshot};
+use strudeland_project::{
+    InstrumentSnapshot, Project, RecordingHeader, RecordingSnapshot, SourceFile,
+};
 
 use super::*;
 use crate::testing::{FakePipeline, output};
@@ -143,6 +145,69 @@ fn prepare_never_stats_the_explicit_file() {
         assert_eq!(fs::read(&link).unwrap(), b"new");
         assert_eq!(fs::read(&target).unwrap(), b"target");
     }
+}
+
+#[test]
+fn an_export_never_replaces_a_file_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let (project, song) = project(dir.path());
+    let take = project.root().join("recordings/take.wav");
+    fs::write(&take, b"audio").unwrap();
+    let before = fs::read(&song).unwrap();
+    for (out, what) in [(&take, SourceFile::Recording), (&song, SourceFile::Song)] {
+        for policy in [
+            ReplacePolicy::Always,
+            ReplacePolicy::CreateNew { approved: true },
+        ] {
+            let prepared =
+                prepare(mix(&song, None), Destination::Explicit(out.clone())).unwrap();
+            let mut fake = fake_render(b"new");
+            let result = prepared.run(
+                &mut fake,
+                "code",
+                policy,
+                None,
+                Default::default(),
+                &|_| {},
+            );
+            assert!(fake.seen.is_empty(), "refused before rendering");
+            assert!(matches!(
+                failed(result),
+                Error::OverSource { path, source } if path == *out && source == what
+            ));
+        }
+    }
+    // The dialog hears it with the preview.
+    let song_named_take = project.root().join("songs/take.js");
+    let folder = Destination::ChosenFolder(take.parent().unwrap().to_owned());
+    assert!(matches!(
+        prepare_previewed(mix(&song_named_take, None), folder),
+        Err(Error::OverSource { path, .. }) if path == take
+    ));
+    assert_eq!(fs::read(&take).unwrap(), b"audio");
+    assert_eq!(fs::read(&song).unwrap(), before);
+}
+
+#[test]
+fn a_recording_saved_while_rendering_is_not_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let (project, song) = project(dir.path());
+    let take = project.root().join("recordings/take.wav");
+    let prepared = prepare(mix(&song, None), Destination::Explicit(take.clone())).unwrap();
+    let result = prepared.run(
+        &mut fake_render(b"new"),
+        "code",
+        ReplacePolicy::Always,
+        None,
+        Default::default(),
+        &|event| {
+            if matches!(event, Event::Publishing) {
+                fs::write(&take, b"audio").unwrap();
+            }
+        },
+    );
+    assert!(matches!(failed(result), Error::OverSource { .. }));
+    assert_eq!(fs::read(&take).unwrap(), b"audio");
 }
 
 #[test]
@@ -531,7 +596,8 @@ fn render_options_pass_through() {
                 sample_rate: 44_100,
                 channels: 1,
                 size: 50,
-                modified: std::time::UNIX_EPOCH,
+                missing: 0,
+                stamp: "a".into(),
             }),
         )]
         .into(),

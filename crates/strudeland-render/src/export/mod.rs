@@ -19,10 +19,10 @@ mod request;
 mod wording;
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub use destination::{Destination, Preview, PreviewFile};
-pub use error::{Error, RunError, WrittenPath};
+pub use error::{Error, RunError, WrittenPath, over_source};
 pub use pipeline::{Pipeline, RealPipeline};
 pub(crate) use publish::publish_file;
 pub use publish::{PublishStep, ReplacePolicy, check_chosen_folder};
@@ -32,7 +32,7 @@ pub use wording::dialog_text;
 
 use destination::{MixNames, Place, stem_target};
 use publish::Mode;
-use strudeland_project::{ProjectSnapshot, render_exists};
+use strudeland_project::{ProjectSnapshot, SourceFile, render_exists};
 
 use crate::{
     BitDepth, EncoderOptions, ExportFile, ExportPreset, ExportRole, LoopPoints, Loudness,
@@ -114,6 +114,9 @@ fn resolve(
             let mut preview = Vec::with_capacity(order.len());
             for role in order {
                 let path = names.path(role)?;
+                if stat {
+                    refuse_source(&path, &request.song)?;
+                }
                 let exists = stat
                     && render_exists(&path).map_err(|source| Error::Project {
                         at: path.clone(),
@@ -149,6 +152,21 @@ fn resolve(
         }
     };
     Ok((Prepared { request, targets }, preview))
+}
+
+/// Refuses a mix file that would replace a file the project is made of.
+fn refuse_source(path: &Path, song: &Path) -> Result<(), Error> {
+    match SourceFile::at(path, song) {
+        Ok(None) => Ok(()),
+        Ok(Some(source)) => Err(Error::OverSource {
+            path: path.to_owned(),
+            source,
+        }),
+        Err(source) => Err(Error::Project {
+            at: path.to_owned(),
+            source,
+        }),
+    }
 }
 
 /// A step of an export, reported from the calling thread.
@@ -222,7 +240,8 @@ impl Prepared {
         }
     }
 
-    /// Renders and publishes. A mix is checked against the policy and the preview before it
+    /// Renders and publishes. A mix that would replace a file the project is made of is refused
+    /// ([`Error::OverSource`]). It is checked against the policy and the preview before it
     /// renders, then its files are published in table order. A stem set ignores the policy
     /// and the preview: it never replaces. `project` is what the song may use of its project,
     /// captured by the caller.
@@ -261,6 +280,7 @@ impl Prepared {
                 code,
                 &opts,
                 MixRun {
+                    song: &request.song,
                     preset,
                     files,
                     place,
@@ -277,6 +297,7 @@ impl Prepared {
 }
 
 struct MixRun<'a> {
+    song: &'a Path,
     preset: Option<ExportPreset>,
     files: Vec<Target>,
     place: Place,
@@ -328,12 +349,16 @@ fn run_mix(
     progress: &dyn Fn(Event<'_>),
 ) -> Result<Finished, RunError> {
     let MixRun {
+        song,
         preset,
         files,
         place,
         policy,
         preview,
     } = run;
+    for target in &files {
+        refuse_source(&target.path, song)?;
+    }
     let modes = modes(&files, policy, preview)?;
     let forward = |p| progress(Event::Pipeline(p));
     let rendered = match preset {
@@ -367,7 +392,10 @@ fn run_mix(
             mode,
             place: &place,
         };
-        if let Err(source) = pipeline.publish(&step, &file.output.bytes) {
+        // Again now: a render can take minutes, and a recording may have been saved meanwhile.
+        let publish = refuse_source(&target.path, song)
+            .and_then(|()| pipeline.publish(&step, &file.output.bytes));
+        if let Err(source) = publish {
             return Err(RunError {
                 source: Box::new(source),
                 written: published

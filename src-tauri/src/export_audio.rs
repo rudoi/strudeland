@@ -149,6 +149,7 @@ fn export_message(error: &export::Error) -> String {
             None => e.to_string(),
         },
         export::Error::Project { source, .. } => source.to_string(),
+        export::Error::OverSource { path, source } => export::over_source(path, *source),
         export::Error::FolderChanged { path } => {
             format!("the selected output folder changed: {}", path.display())
         }
@@ -858,6 +859,13 @@ mod tests {
                     source: outside,
                 },
                 &outside_text,
+            ),
+            (
+                export::Error::OverSource {
+                    path: "/p/recordings/take.wav".into(),
+                    source: strudeland_project::SourceFile::Recording,
+                },
+                "/p/recordings/take.wav is a recording of a project; choose another output file",
             ),
             (
                 export::Error::FolderChanged {

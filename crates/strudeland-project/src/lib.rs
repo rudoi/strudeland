@@ -12,6 +12,7 @@ mod project;
 mod recents;
 mod recording_input;
 mod recordings;
+mod source_file;
 mod template;
 
 pub use app_data::{AppData, Loaded};
@@ -36,6 +37,7 @@ pub use recordings::{
     SidecarTiming, WavInfo, format_rfc3339_utc, is_recording_file_name, read_wav_header,
     recording_dir_entries,
 };
+pub use source_file::SourceFile;
 pub use template::{MAIN_SONG, new_song};
 
 // Windows file symlinks require Developer Mode or the symlink privilege. Exercise them when
