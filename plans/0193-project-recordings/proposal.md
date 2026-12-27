@@ -133,8 +133,9 @@ after the last bar and the gates all read that field.
 
 ### Engine
 
-- A decoder turns WAV bytes into planar `f32` at 44.1 kHz with Chromium's scaling and resampler,
-  so the result matches `decodeAudioData`.
+- A decoder turns WAV bytes into planar `f32` at 44.1 kHz with Chromium's scaling and its 32-tap
+  sinc resampler, so the result matches `decodeAudioData`. [chromium-notes.md](chromium-notes.md)
+  has the rules to port. The files get the Chromium licence header that `tests/licence.rs` checks.
 - A buffer source ports the rest of `RenderFromBuffer`: any rate, detune, loop points, start
   offset, end of buffer, one or two channels. The noise source moves onto it, and its committed
   vectors must not change.
