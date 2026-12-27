@@ -1081,6 +1081,20 @@ describe('format on save', () => {
     expect(h.item(PA)?.dirty).toBe(true);
   });
 
+  test('a save that outlasts its play does not evaluate', async () => {
+    const h = await opened();
+    h.type('// new');
+    const hold = deferred();
+    h.fake.holdSaves = hold.promise;
+    let wanted = true;
+    const saving = h.session.saveAndEvaluate(() => wanted);
+    wanted = false;
+    hold.resolve();
+    await saving;
+    expect(h.item(PA)?.dirty).toBe(false);
+    expect(h.rt.evaluated).toEqual([]);
+  });
+
   test('control saves format stashed state and leave the visible song alone', async () => {
     const h = await opened({ formatOnSave: () => true });
     await h.session.switchSong(PB);

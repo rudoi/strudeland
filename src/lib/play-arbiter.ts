@@ -124,6 +124,8 @@ function derive(
 export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
   const { session, runtime, recording, memos } = deps;
   let playRequests = 0;
+  /** Counts what ends a play that still saves its song: a stop and a take. */
+  let playEnds = 0;
   let destroyed = false;
   let startPending = false;
   let state = derive(null, false, false, startPending);
@@ -171,7 +173,8 @@ export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
     deps.stopAuditions();
     playRequests++;
     memos?.stopPlayback();
-    void session.saveAndEvaluate().finally(() => playRequests--);
+    const ends = playEnds;
+    void session.saveAndEvaluate(() => ends === playEnds).finally(() => playRequests--);
     return true;
   }
 
@@ -199,6 +202,7 @@ export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
         const ends = takePhase !== 'starting' && takePhase !== 'stopping';
         return { stopped: ends ? stopped : null, wasPlaying, done: recording.stop() };
       }
+      playEnds++;
       memos?.stopPlayback();
       runtime.stop();
       return { stopped, wasPlaying, done: Promise.resolve() };
@@ -218,6 +222,7 @@ export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
     },
     record(choice) {
       if (destroyed) return Promise.resolve();
+      playEnds++;
       memos?.stopPlayback();
       return recording?.record(choice) ?? Promise.resolve();
     },

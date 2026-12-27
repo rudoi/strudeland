@@ -149,6 +149,25 @@ describe('aliases of a recording', () => {
     expect(sounds().saved).toBe(first);
   });
 
+  test('an alias over another recording goes with the song, also after a failed evaluate', () => {
+    const recordings = createRecordingSounds(async () => ({ duration: 1 }) as AudioBuffer);
+    const two = new Map([...bank('data:,a'), ['other', ['data:,b']] as [string, string[]]]);
+    recordings.replace(two);
+    soundAlias('take', 'other');
+    recordings.keep();
+    recordings.replace(new Map());
+    for (const name of ['take', 'other']) expect(sounds()[name]).toBeUndefined();
+  });
+
+  test('a recording declared under the name of an old alias stays', () => {
+    const recordings = createRecordingSounds(async () => ({ duration: 1 }) as AudioBuffer);
+    recordings.replace(bank('data:,a'));
+    soundAlias('take', 'saved');
+    recordings.replace(new Map([['saved', ['data:,b']]]));
+    expect(sounds().take).toBeUndefined();
+    expect(sounds().saved).toBeDefined();
+  });
+
   test('ordinary sounds and their aliases stay', () => {
     const recordings = createRecordingSounds(async () => ({ duration: 1 }) as AudioBuffer);
     const drum = { onTrigger: () => {}, data: {} };

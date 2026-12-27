@@ -84,7 +84,10 @@ export function createRecordingSounds(
   }
 
   function claim(name: string, set: () => void): void {
-    const replaced = registered(name);
+    const taken = registered(name);
+    // Another recording, through an alias: it must not come back when this one goes.
+    const ours = [...own.values()].find(({ sound }) => sound === taken);
+    const replaced = ours ? ours.replaced : taken;
     set();
     own.set(name, { sound: registered(name), replaced });
   }
@@ -98,9 +101,11 @@ export function createRecordingSounds(
     });
   }
 
-  /** Points each alias at what its name plays now, and removes one whose recording is gone. */
+  /** Points each alias at what its name plays now, and removes one whose recording is gone. A
+   *  recording registered under the alias stays. */
   function follow(found: [alias: string, name: string][]): void {
     for (const [alias, name] of found) {
+      if (own.has(alias)) continue;
       soundMap.setKey(alias, own.has(name) ? registered(name) : undefined);
     }
   }

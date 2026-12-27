@@ -115,7 +115,7 @@ export interface SongPlayback {
   headerChanged(): void;
   /** The project changed: stop, reset the transport and forget the evaluated song. */
   projectChanged(): void;
-  /** `from` was renamed to `to`: the evaluated song follows, retitled. */
+  /** `from` was renamed to `to`: the evaluated song and its evaluates in flight follow, retitled. */
   renamed(from: string, to: string): void;
   /**
    * `path` was removed (call after `activeChanged`). If it is the evaluated song: stop it if it
@@ -382,7 +382,7 @@ export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
         publish();
       } else if (ok && gen === currentGen()) {
         evaluated = {
-          song: { path, title: titleFrom(path, opts.metaTitle) },
+          song: { path: flight.path, title: titleFrom(flight.path, opts.metaTitle) },
           metaTitle: opts.metaTitle,
         };
         publish();
@@ -404,6 +404,7 @@ export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
     },
 
     renamed(from, to) {
+      for (const flight of inFlight) if (flight.path === from) flight.path = to;
       if (evaluated?.song.path !== from) return;
       evaluated = {
         ...evaluated,
