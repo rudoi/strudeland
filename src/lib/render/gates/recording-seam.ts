@@ -9,19 +9,8 @@
 
 import { ampToDb, firstNonFinite, peak } from '../dsp';
 import type { RenderEvent } from '../schedule';
+import { RECORDING_SEAM_FAIL_DB, RECORDING_SEAM_MIN_PEAK } from '../thresholds';
 import { roundDb, roundSec, type GateResult } from './types';
-
-// The two limits are here and not in thresholds.ts, because that file is part of the headless
-// host's bundle inputs: an edit there needs `bun run host:build`.
-
-/** The largest difference of a sample over the largest sample, in dB. Evidence:
- *  plans/0193-project-recordings/seam-measurement.md. Placed on whole frames, the seams of both
- *  songs measured there were equal or at most -199.4 dB; without it the 7/8 song gave -11.1 to
- *  -37.2 dB. */
-export const RECORDING_SEAM_FAIL_DB = -120;
-/** The peak (linear, -60 dBFS) below which a side counts as silent. The quietest second of the
- *  corpus recording `long-take` peaks above 0.1. */
-export const RECORDING_SEAM_MIN_PEAK = 1e-3;
 
 /** The largest sample of any channel. */
 const peakOf = (channels: Float32Array[]): number => Math.max(0, ...channels.map(peak));

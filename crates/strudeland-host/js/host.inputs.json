@@ -95,7 +95,7 @@
     "src/lib/render/page-job.ts": "aec2af75ee3022bc4e37f808d3e329f00825c93911f77ce3c4cbf394c3911d20",
     "src/lib/render/plan.ts": "43c4d4bd36f902bf03367fbfc4322187f77ffca40765d4974a809860150ff648",
     "src/lib/render/schedule.ts": "8f71565f976d82a76319d382d41dcbc106ffaf836eab9b1dd6dfe9553c6b7619",
-    "src/lib/render/thresholds.ts": "5d724732d426a5e17e8a77af9b5f93916d816a286f2333fbbf67bd33c6dfe089",
+    "src/lib/render/thresholds.ts": "1cb5372ff421fb57b3389d536dc4eb84f47759fe505d3ea4d477da76c55d2237",
     "src/lib/render/timing.ts": "a6ec0899423b10d0f21ea74c04c0249e529d1ed300ef108d24e987a2b00a6047",
     "src/lib/strudel/instruments.ts": "a9aee0178c3013271b00316add1c354ba419f47be3de2aa503a21a84afed2029",
     "src/lib/strudel/live-clock.ts": "2694c5187f5d593ef1a75760a11877f5517aebdb5847291a897fa08296f7fda9",
@@ -152,5 +152,5 @@
     "vendor/strudel/packages/transpiler/plugin-widgets.mjs": "5aafb2454330002b4594a1d5c3c588560455b6537ef535bc85fda2a4ee5f69e9",
     "vendor/strudel/packages/transpiler/transpiler.mjs": "0d680c8fb69c7ea2843a67ecbc4f07dacdd234362361afcc8b61b6cef315eb2c"
   },
-  "combined": "8aeb81f02463c81be8a98baa275d02e021c60fbb118719b1f971b3b562d3b7c2"
+  "combined": "adccdd214808d4fca156f3c24ebc60680192e8ed0b9324ee8445438568b555e6"
 }

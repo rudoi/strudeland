@@ -193,3 +193,11 @@ export const FRAME_TOL = 0;
 // calibrated: see plans/0047-deterministic-voices/evidence/twin-null-final.json decision.TWIN_BITEXACT_HOLDS (12 of 23 non-stochastic fixtures differ, all at
 // float level: worst residual -80 dB, band max 0.003 dB)
 export const TWIN_BITEXACT_HOLDS = false;
+// The largest difference of a sample between the two sides of a seam inside a recording, over the
+// largest sample.
+// calibrated: see plans/0193-project-recordings/seam-measurement.md (placed on whole frames, every
+// seam of both songs is equal or at most -199.4 dB; without it the 7/8 song gives -11.1 to -37.2 dB)
+export const RECORDING_SEAM_FAIL_DB = -120;
+// The peak (linear, -60 dBFS) below which a side of such a seam counts as silent and is not judged.
+// The quietest second of the corpus recording `long-take` peaks above 0.1.
+export const RECORDING_SEAM_MIN_PEAK = 1e-3;

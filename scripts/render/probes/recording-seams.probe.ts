@@ -35,13 +35,12 @@ import {
 import type { RenderRequest, RenderResult } from '../../../src/lib/render/contract';
 import {
   differenceDb,
-  RECORDING_SEAM_FAIL_DB,
   recordingSeam,
   takesAcross,
 } from '../../../src/lib/render/gates/recording-seam';
 import { seamConsistency } from '../../../src/lib/render/gates/seam';
 import { lookbackSeconds } from '../../../src/lib/render/lookback';
-import { SEAM_TOLERANCE_DB } from '../../../src/lib/render/thresholds';
+import { RECORDING_SEAM_FAIL_DB, SEAM_TOLERANCE_DB } from '../../../src/lib/render/thresholds';
 import { layoutSegments, renderTiming } from '../../../src/lib/render/timing';
 import { decodeWav } from '../../../src/lib/render/wav';
 import { CORPUS_RECORDINGS, folderRecordings } from '../corpus-recordings';

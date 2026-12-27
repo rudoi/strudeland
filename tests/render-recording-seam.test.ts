@@ -14,11 +14,11 @@ import { renderChunkPlans } from '../src/lib/render/chunks';
 import type { EngineJob } from '../src/lib/render/engine-job';
 import {
   differenceDb,
-  RECORDING_SEAM_FAIL_DB,
   recordingSeam,
   takesAcross,
   type RecordingSeamInput,
 } from '../src/lib/render/gates/recording-seam';
+import { RECORDING_SEAM_FAIL_DB } from '../src/lib/render/thresholds';
 import { layoutSegments, renderTiming } from '../src/lib/render/timing';
 import { encodeWav } from '../src/lib/render/wav';
 import { buildStructure } from '../src/lib/strudel/structure';

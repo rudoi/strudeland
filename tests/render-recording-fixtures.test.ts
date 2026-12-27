@@ -11,7 +11,8 @@ import { recordingEvents, sameFrameFraction } from '../scripts/render/recording-
 import { renderChunkPlans } from '../src/lib/render/chunks';
 import type { FixtureEntry } from '../src/lib/render/corpus';
 import type { EngineJob } from '../src/lib/render/engine-job';
-import { RECORDING_SEAM_MIN_PEAK, takesAcross } from '../src/lib/render/gates/recording-seam';
+import { takesAcross } from '../src/lib/render/gates/recording-seam';
+import { RECORDING_SEAM_MIN_PEAK } from '../src/lib/render/thresholds';
 import type { RenderEvent } from '../src/lib/render/schedule';
 import { recordingOf, resolveSample, sliceSeconds } from '../src/lib/strudel/recordings';
 import { host } from './helpers/host-vm';
