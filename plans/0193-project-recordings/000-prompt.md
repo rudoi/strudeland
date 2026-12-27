@@ -24,4 +24,8 @@ Read [proposal.md](proposal.md) and, for stage 2, [chromium-notes.md](chromium-n
 - The guitar take never enters the repository.
 - Existing jobs, goldens and audio hashes stay byte-identical unless the stage says otherwise.
 - Commits are plain Conventional Commits without task numbers, stage numbers or plan paths.
+- After stage 6: rebase, the full gate, `/simplify`, `/code-review high`, the docs gate, push and
+  a PR. Then stop. An independent review follows, and the orchestrator merges or not.
+- Before waiting for anyone, commit, then write a valid `STOP.json` in this folder (never
+  committed) and send the orchestrator a message with `tell.sh`. Review pages stay local.
 - Prose, comments and messages use plain words and no dashes as connectors.

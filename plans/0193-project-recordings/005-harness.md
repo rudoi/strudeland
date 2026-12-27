@@ -22,7 +22,9 @@ the seam gate must catch on `recording-long`, if stage 2 showed the gate can see
 
 1. Copy the user's project to `target/acceptance/` in this worktree, without
    its renders, and change the copy of `songs/my-song.js` to the new line.
-2. Render one pass of all 112 bars with decay. Compare with
+2. Render one pass of all 112 bars with decay, with the worktree's own build of the CLI:
+   `strudeland render songs/my-song.js --preset one-shot --loops 1 --bit-depth 24`.
+   Note the time it takes, since long takes lengthen every chunk. Compare with
    `renders/my-song-full.wav` after matching the level: guitar at bars 25, 73 and 89, the
    short release between the last two entries, no retrigger in the outro.
 3. Render the `intro-loop` preset and check the loop seam.

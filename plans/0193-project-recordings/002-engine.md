@@ -23,7 +23,8 @@ take has no seam. Stages 3 to 5 do not start until the seam measurement passes.
    everything else at `t`; the source's own hold end is `t + slice` when `clip`, `loop` and
    `release` are all null, else the hap's end. `params.duration` stays the hap's for filters,
    modulators, `FX` and `FXrelease`. `speed` 0 plays nothing. `loop` follows JS truthiness, so
-   `loop(0)` does not loop but does switch the hold end to the hap.
+   `loop(0)` does not loop but does switch the hold end to the hap. `legato` is
+   Strudel's other name for `clip` and arrives as `clip`; a planner test holds that.
 5. Refusals for sample sounds only, by key name: `cut`, `stretch` (already refused) and the
    modulator targets that noise also refuses. `begin`, `end`, `speed`, `unit`, `loop`,
    `loopBegin`, `loopEnd` and `nudge` stay ignored for synths. `controls.md` and its class test
@@ -36,7 +37,8 @@ take has no seam. Stages 3 to 5 do not start until the seam measurement passes.
 In `tests/render/engine-micro/`, at the usual threshold of -140 dB: `sample-plain`,
 `sample-stereo-pan`, `sample-speed`, `sample-reverse`, `sample-begin-end`, `sample-loop-points`,
 `sample-loop-false-clip`, `sample-note-map`, `sample-vib`, `sample-penv`, `sample-unit-c`,
-`sample-nudge`, `sample-48k`, `sample-24bit`, `sample-filter-env` (slice shorter than the hap).
+`sample-nudge`, `sample-48k`, `sample-16bit`, `sample-24bit`, `sample-float`, `sample-filter-env` (slice shorter than the hap),
+`sample-sends` (gain, delay and room on an own orbit), `sample-duck` and `sample-bus`.
 The decoder is also compared with Chromium's decoded buffer directly, so a miss in `sample-48k`
 points at the resampler or the source.
 
