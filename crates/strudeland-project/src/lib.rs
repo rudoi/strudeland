@@ -23,9 +23,9 @@ pub use instruments::{
 };
 pub use prefs::Prefs;
 pub use project::{
-    MANIFEST_FILE, Manifest, PendingFile, Project, ProjectInfo, RenderSet, SCHEMA, SONG_EXT,
-    SONGS_DIR, SongEntry, atomic_create_bytes, atomic_write_bytes, is_song_file, is_song_file_name,
-    list_songs, render_exists, render_filename, song_rel_path,
+    MANIFEST_FILE, Manifest, PendingFile, Project, ProjectInfo, ProjectSnapshot, RenderSet, SCHEMA,
+    SONG_EXT, SONGS_DIR, SongEntry, atomic_create_bytes, atomic_write_bytes, is_song_file,
+    is_song_file_name, list_songs, render_exists, render_filename, song_rel_path,
 };
 pub use recents::{MAX_RECENTS, RECENTS_FILE, RecentProject, Recents};
 pub use recording_input::RecordingInput;

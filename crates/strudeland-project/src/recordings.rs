@@ -458,8 +458,8 @@ pub struct WavInfo {
 /// audio, so a render that reads a WAV later compares its size and time with the header here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordingSnapshot {
-    /// The project root the WAVs are read from.
-    pub root: PathBuf,
+    /// The folder the WAVs are read from, canonical.
+    pub dir: PathBuf,
     /// By stem: the header, or why the recording cannot be used, in words for the user.
     pub entries: BTreeMap<String, Result<RecordingHeader, String>>,
 }
@@ -644,7 +644,7 @@ fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, 
         sample_rate: layout.sample_rate,
         channels: layout.channels,
         size: meta.len(),
-        modified: meta.modified().unwrap_or(UNIX_EPOCH),
+        modified: modified(meta),
     })
 }
 
@@ -816,11 +816,14 @@ fn mtime_secs(meta: &fs::Metadata) -> u64 {
 /// Opens the recordings folder under a canonical project root, refusing directory links and
 /// junctions. A project without a recordings folder has no entries.
 pub fn recording_dir_entries(root: &Path) -> Result<Option<fs::ReadDir>, ProjectError> {
-    let dir = root.join(RECORDINGS_DIR);
-    match check_dir(&dir, RECORDINGS_DIR, "") {
-        Ok(()) => fs::read_dir(&dir)
+    dir_entries(&root.join(RECORDINGS_DIR))
+}
+
+fn dir_entries(dir: &Path) -> Result<Option<fs::ReadDir>, ProjectError> {
+    match check_dir(dir, RECORDINGS_DIR, "") {
+        Ok(()) => fs::read_dir(dir)
             .map(Some)
-            .map_err(|e| ProjectError::io(&dir, e)),
+            .map_err(|e| ProjectError::io(dir, e)),
         Err(ProjectError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
             Ok(None)
         }
@@ -831,6 +834,120 @@ pub fn recording_dir_entries(root: &Path) -> Result<Option<fs::ReadDir>, Project
 /// A listed WAV: its stem, path and metadata.
 type ListedWav = (String, PathBuf, fs::Metadata);
 
+/// The WAVs in `dir` that [`Project::recordings`] lists, in its order, and the names of the JSON
+/// files beside them.
+fn listed_wavs(dir: &Path) -> Result<(Vec<ListedWav>, HashSet<String>), ProjectError> {
+    let mut wavs = Vec::new();
+    let mut sidecars = HashSet::new();
+    let Some(entries) = dir_entries(dir)? else {
+        return Ok((wavs, sidecars));
+    };
+    for entry in entries {
+        let entry = entry.map_err(|e| ProjectError::io(dir, e))?;
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if name.ends_with(JSON_EXT) {
+            sidecars.insert(name);
+            continue;
+        }
+        let Some(stem) = name.strip_suffix(WAV_EXT) else {
+            continue;
+        };
+        if !is_valid_stem(stem) {
+            continue;
+        }
+        // Not followed through a symlink, so a symlinked WAV is skipped.
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_file() || redirects(&meta) {
+            continue;
+        }
+        wavs.push((stem.to_owned(), entry.path(), meta));
+    }
+    wavs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    Ok((wavs, sidecars))
+}
+
+/// Runs the directory check on an existing `dir`; `false` when it is missing. `name` is the file
+/// the error message names.
+fn dir_exists(dir: &Path, name: &str) -> Result<bool, ProjectError> {
+    match fs::symlink_metadata(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(ProjectError::io(dir, e)),
+        Ok(_) => check_dir(dir, RECORDINGS_DIR, name).map(|()| true),
+    }
+}
+
+/// Validates the stem, checks `dir` and requires `<stem>.wav` in it to be a regular file
+/// (`RecordingNotFound` otherwise, `PathOutsideProject` for a symlink).
+fn wav_meta(dir: &Path, stem: &str) -> Result<fs::Metadata, ProjectError> {
+    validate_stem(stem)?;
+    let name = wav_name(stem);
+    if dir_exists(dir, &name)?
+        && let FileKind::File(meta) = file_kind(&dir.join(&name), &name)?
+    {
+        return Ok(meta);
+    }
+    Err(ProjectError::RecordingNotFound(stem.to_string()))
+}
+
+/// The whole of `<stem>.wav` in `dir`, checked as [`wav_meta`] does.
+fn wav_bytes(dir: &Path, stem: &str) -> Result<Vec<u8>, ProjectError> {
+    wav_meta(dir, stem)?;
+    let path = dir.join(wav_name(stem));
+    fs::read(&path).map_err(|e| ProjectError::io(&path, e))
+}
+
+/// The mtime, the Unix epoch when unavailable.
+fn modified(meta: &fs::Metadata) -> SystemTime {
+    meta.modified().unwrap_or(UNIX_EPOCH)
+}
+
+impl RecordingSnapshot {
+    /// The WAVs of a folder that belongs to no project (the render harness).
+    pub fn of_folder(dir: &Path) -> Result<RecordingSnapshot, ProjectError> {
+        RecordingSnapshot::of(dir.canonicalize().map_err(|e| ProjectError::io(dir, e))?)
+    }
+
+    fn of(dir: PathBuf) -> Result<RecordingSnapshot, ProjectError> {
+        let (wavs, _) = listed_wavs(&dir)?;
+        let entries = wavs
+            .into_iter()
+            .map(|(stem, path, meta)| {
+                let header = playable_header(&path, &meta);
+                (stem, header)
+            })
+            .collect();
+        Ok(RecordingSnapshot { dir, entries })
+    }
+
+    /// The whole WAV of `stem`, or `None` when it is no longer the file this snapshot saw: it is
+    /// gone, or its size or time is another one.
+    pub fn read(&self, stem: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+        let Some(Ok(seen)) = self.entries.get(stem) else {
+            return Err(ProjectError::RecordingNotFound(stem.to_string()));
+        };
+        let check = || {
+            let meta = wav_meta(&self.dir, stem)?;
+            Ok(meta.len() == seen.size && modified(&meta) == seen.modified)
+        };
+        let read = || {
+            if !check()? {
+                return Ok(None);
+            }
+            let bytes = wav_bytes(&self.dir, stem)?;
+            // Once more, for a file that was written to while it was read.
+            Ok((check()? && bytes.len() as u64 == seen.size).then_some(bytes))
+        };
+        match read() {
+            Err(ProjectError::RecordingNotFound(_)) => Ok(None),
+            result => result,
+        }
+    }
+}
+
 impl Project {
     fn recordings_dir(&self) -> PathBuf {
         self.root().join(RECORDINGS_DIR)
@@ -839,12 +956,7 @@ impl Project {
     /// Runs the directory check on an existing `recordings/`; `false` when it is missing.
     /// `name` is the file the error message names.
     fn check_recordings_dir(&self, name: &str) -> Result<bool, ProjectError> {
-        let dir = self.recordings_dir();
-        match fs::symlink_metadata(&dir) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(ProjectError::io(&dir, e)),
-            Ok(_) => check_dir(&dir, RECORDINGS_DIR, name).map(|()| true),
-        }
+        dir_exists(&self.recordings_dir(), name)
     }
 
     /// `recordings/<stem>.wav` (no checks).
@@ -888,7 +1000,7 @@ impl Project {
     /// without a WAV are not listed. Each entry's sidecar is read once; a bad sidecar never fails
     /// the listing. A missing `recordings/` gives an empty vec.
     pub fn recordings(&self) -> Result<Vec<RecordingEntry>, ProjectError> {
-        let (wavs, sidecars) = self.listed_wavs()?;
+        let (wavs, sidecars) = listed_wavs(&self.recordings_dir())?;
         Ok(wavs
             .into_iter()
             .map(|(stem, path, meta)| self.entry(&stem, &path, &meta, Some(&sidecars)))
@@ -898,54 +1010,7 @@ impl Project {
     /// The recordings a song can name: the WAVs [`recordings`](Project::recordings) lists, each
     /// with its header or the reason it cannot be played. Reads headers only.
     pub fn recording_snapshot(&self) -> Result<RecordingSnapshot, ProjectError> {
-        let (wavs, _) = self.listed_wavs()?;
-        Ok(RecordingSnapshot {
-            root: self.root().to_path_buf(),
-            entries: wavs
-                .into_iter()
-                .map(|(stem, path, meta)| {
-                    let header = playable_header(&path, &meta);
-                    (stem, header)
-                })
-                .collect(),
-        })
-    }
-
-    /// The WAVs of [`recordings`](Project::recordings) in its order, and the names of the JSON
-    /// files beside them.
-    fn listed_wavs(&self) -> Result<(Vec<ListedWav>, HashSet<String>), ProjectError> {
-        let mut wavs = Vec::new();
-        let mut sidecars = HashSet::new();
-        let Some(entries) = recording_dir_entries(self.root())? else {
-            return Ok((wavs, sidecars));
-        };
-        let dir = self.recordings_dir();
-        for entry in entries {
-            let entry = entry.map_err(|e| ProjectError::io(&dir, e))?;
-            let Ok(name) = entry.file_name().into_string() else {
-                continue;
-            };
-            if name.ends_with(JSON_EXT) {
-                sidecars.insert(name);
-                continue;
-            }
-            let Some(stem) = name.strip_suffix(WAV_EXT) else {
-                continue;
-            };
-            if !is_valid_stem(stem) {
-                continue;
-            }
-            // Not followed through a symlink, so a symlinked WAV is skipped.
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if !meta.is_file() || redirects(&meta) {
-                continue;
-            }
-            wavs.push((stem.to_owned(), entry.path(), meta));
-        }
-        wavs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
-        Ok((wavs, sidecars))
+        RecordingSnapshot::of(self.recordings_dir())
     }
 
     fn entry(
@@ -990,23 +1055,13 @@ impl Project {
 
     /// The whole WAV of a memo (behind the app's `recording_read`).
     pub fn read_recording_bytes(&self, stem: &str) -> Result<Vec<u8>, ProjectError> {
-        validate_stem(stem)?;
-        let path = self.recording_wav_path(stem);
-        self.require_wav(stem)?;
-        fs::read(&path).map_err(|e| ProjectError::io(&path, e))
+        wav_bytes(&self.recordings_dir(), stem)
     }
 
     /// Validates the stem, checks `recordings/` and requires `<stem>.wav` to be a regular file
     /// (`RecordingNotFound` otherwise, `PathOutsideProject` for a symlink).
     fn require_wav(&self, stem: &str) -> Result<fs::Metadata, ProjectError> {
-        let name = wav_name(stem);
-        if !self.check_recordings_dir(&name)? {
-            return Err(ProjectError::RecordingNotFound(stem.to_string()));
-        }
-        match file_kind(&self.recording_wav_path(stem), &name)? {
-            FileKind::File(meta) => Ok(meta),
-            _ => Err(ProjectError::RecordingNotFound(stem.to_string())),
-        }
+        wav_meta(&self.recordings_dir(), stem)
     }
 
     /// The absolute `recordings/.<stem>.wav.partial` a take writes to, creating `recordings/`
@@ -2929,7 +2984,7 @@ mod tests {
             );
         }
         let snapshot = p.recording_snapshot().unwrap();
-        assert_eq!(snapshot.root, p.root());
+        assert_eq!(snapshot.dir, p.root().join("recordings"));
         assert_eq!(snapshot.entries.len(), cases.len());
         for (stem, _, _, _, channels) in cases {
             let meta = fs::metadata(p.recording_wav_path(stem)).unwrap();
@@ -3059,6 +3114,59 @@ mod tests {
         let found: Vec<&String> = snapshot.entries.keys().collect();
         assert_eq!(found, ["a", "b"]);
         assert_eq!(stems(&p), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_snapshot_reads_only_the_files_it_saw() {
+        let (_t, p) = new_project();
+        let take = tagged(16, TAG_PCM, 16, 1, &[1, 2, 3, 4]);
+        for stem in ["same", "longer", "later", "gone", "back"] {
+            put(&p, &format!("{stem}.wav"), &take);
+        }
+        put(&p, "bad.wav", b"hello");
+        let snapshot = p.recording_snapshot().unwrap();
+        let path = |stem: &str| p.recording_wav_path(stem);
+        let touch = |stem: &str, time| {
+            let file = OpenOptions::new().write(true).open(path(stem)).unwrap();
+            file.set_modified(time).unwrap();
+        };
+        let time = |stem: &str| snapshot.entries[stem].as_ref().unwrap().modified;
+        // Another size with the old time, and the old size with another time.
+        put(&p, "longer.wav", &[take.clone(), vec![0, 0]].concat());
+        touch("longer", time("longer"));
+        touch("later", time("later") + std::time::Duration::from_millis(1));
+        fs::remove_file(path("gone")).unwrap();
+        // Written again as it was: the same file for a render.
+        put(&p, "back.wav", &take);
+        touch("back", time("back"));
+
+        assert_eq!(snapshot.read("same").unwrap(), Some(take.clone()));
+        assert_eq!(snapshot.read("back").unwrap(), Some(take));
+        for stem in ["longer", "later", "gone"] {
+            assert_eq!(snapshot.read(stem).unwrap(), None, "{stem}");
+        }
+        // Stems it never had, and one no song can play.
+        for stem in ["never", "../x", "bad"] {
+            assert!(
+                matches!(snapshot.read(stem), Err(ProjectError::RecordingNotFound(_))),
+                "{stem}"
+            );
+        }
+        // The folder went as a whole.
+        fs::rename(rec(&p), p.root().join("elsewhere")).unwrap();
+        assert_eq!(snapshot.read("same").unwrap(), None);
+    }
+
+    #[test]
+    fn a_folder_outside_a_project_has_a_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let take = tagged(16, TAG_PCM, 16, 1, &[1, 2, 3, 4]);
+        fs::write(tmp.path().join("take.wav"), &take).unwrap();
+        fs::write(tmp.path().join("notes.txt"), "x").unwrap();
+        let snapshot = RecordingSnapshot::of_folder(tmp.path()).unwrap();
+        assert_eq!(snapshot.entries.len(), 1);
+        assert_eq!(snapshot.read("take").unwrap(), Some(take));
+        assert!(RecordingSnapshot::of_folder(&tmp.path().join("none")).is_err());
     }
 
     #[test]

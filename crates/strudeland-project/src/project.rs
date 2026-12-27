@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ProjectError;
-use crate::instruments::INSTRUMENTS_DIR;
+use crate::instruments::{INSTRUMENTS_DIR, InstrumentSnapshot};
+use crate::recordings::RecordingSnapshot;
 use crate::template::{MAIN_SONG, new_song};
 
 /// The `project.json` schema this crate reads and writes.
@@ -57,6 +58,15 @@ pub struct ProjectInfo {
 pub struct Project {
     root: PathBuf,
     manifest: Manifest,
+}
+
+/// What a song may use from its project, captured once for a whole render. The default is a song
+/// outside a project.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProjectSnapshot {
+    pub instruments: InstrumentSnapshot,
+    /// `None` only outside a project. A project without recordings has an empty snapshot.
+    pub recordings: Option<RecordingSnapshot>,
 }
 
 /// An exclusively created render directory that must stay in place through publication.
@@ -640,6 +650,14 @@ impl Project {
     pub fn open(dir: &Path) -> Result<Project, ProjectError> {
         let root = dir.canonicalize().map_err(|e| ProjectError::io(dir, e))?;
         Project::load(root)
+    }
+
+    /// The instrument pins and the recordings as they are now.
+    pub fn snapshot(&self) -> Result<ProjectSnapshot, ProjectError> {
+        Ok(ProjectSnapshot {
+            instruments: self.instrument_snapshot()?,
+            recordings: Some(self.recording_snapshot()?),
+        })
     }
 
     /// Finds the project a song file belongs to. The canonical path's parent directory must be
