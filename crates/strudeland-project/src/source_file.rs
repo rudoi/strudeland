@@ -39,6 +39,20 @@ impl SourceFile {
     /// compared by identity, so a symlink, a hard link, another case or `..` in the path makes no
     /// difference. `None` when nothing is at `target`: a new file replaces nothing, wherever it is.
     pub fn at(target: &Path, song: &Path) -> Result<Option<SourceFile>, ProjectError> {
+        SourceFile::among(target, song, None)
+    }
+
+    /// [`SourceFile::at`] for a song that takes its recordings from the folder `recordings`, in
+    /// no project: every file in it is one, too.
+    pub fn among(
+        target: &Path,
+        song: &Path,
+        recordings: Option<&Path>,
+    ) -> Result<Option<SourceFile>, ProjectError> {
+        let folder = recordings
+            .map(|dir| dir.canonicalize().map_err(|e| ProjectError::io(dir, e)))
+            .transpose()?;
+        let in_folder = |path: &Path| folder.as_ref().is_some_and(|dir| path.starts_with(dir));
         let failed = |e| ProjectError::io(target, e);
         // The name itself, and what it leads to when it is a link. Both must be free of sources.
         match fs::symlink_metadata(target) {
@@ -50,6 +64,9 @@ impl SourceFile {
             return Ok(None);
         };
         let named = parent.canonicalize().map_err(failed)?.join(name);
+        if in_folder(&named) {
+            return Ok(Some(SourceFile::Recording));
+        }
         if let Some(source) = source_by_place(&named)? {
             return Ok(Some(source));
         }
@@ -60,19 +77,31 @@ impl SourceFile {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(failed(e)),
         }
-        if let Some(source) = source_by_place(&target.canonicalize().map_err(failed)?)? {
+        let real = target.canonicalize().map_err(failed)?;
+        if in_folder(&real) {
+            return Ok(Some(SourceFile::Recording));
+        }
+        if let Some(source) = source_by_place(&real)? {
             return Ok(Some(source));
         }
         let file = Handle::from_path(target).map_err(failed)?;
         if is_file(&file, song) {
             return Ok(Some(SourceFile::Song));
         }
-        // A hard link elsewhere to a recording of the song's own project.
-        if let Some((project, _)) = Project::find(song)
-            && let Some(entries) = recording_dir_entries(project.root())?
-            && entries.flatten().any(|entry| {
+        // A hard link elsewhere to a recording of the song's own project, or of the folder.
+        let holds = |entries: fs::ReadDir| {
+            entries.flatten().any(|entry| {
                 entry.file_type().is_ok_and(|kind| kind.is_file()) && is_file(&file, &entry.path())
             })
+        };
+        if let Some((project, _)) = Project::find(song)
+            && let Some(entries) = recording_dir_entries(project.root())?
+            && holds(entries)
+        {
+            return Ok(Some(SourceFile::Recording));
+        }
+        if let Some(dir) = &folder
+            && holds(fs::read_dir(dir).map_err(|e| ProjectError::io(dir, e))?)
         {
             return Ok(Some(SourceFile::Recording));
         }

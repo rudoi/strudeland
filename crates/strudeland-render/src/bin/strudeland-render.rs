@@ -228,13 +228,20 @@ fn run_render(a: &RenderArgs) -> Result<(), Failure> {
     let opts = options(a).map_err(Failure::BadInput)?;
     let code = std::fs::read_to_string(&a.song)
         .map_err(|e| Failure::BadInput(format!("{}: {e}", a.song.display())))?;
-    if let Some(source) =
-        SourceFile::at(&a.out, &a.song).map_err(|e| Failure::BadInput(e.to_string()))?
-    {
-        return Err(Failure::BadInput(over_source(&a.out, source)));
+    // Before the render, and again before each write: a render can take minutes.
+    let refuse_source =
+        |path: &Path| match SourceFile::among(path, &a.song, a.recordings.as_deref()) {
+            Ok(None) => Ok(()),
+            Ok(Some(source)) => Err(Failure::BadInput(over_source(path, source))),
+            Err(e) => Err(Failure::BadInput(e.to_string())),
+        };
+    refuse_source(&a.out)?;
+    if let Some(info) = &a.info {
+        refuse_source(info)?;
     }
     let audio = render_audio(&code, &opts, &|_| {})?;
     let out = finish(&audio, &opts.output, &|_| {})?;
+    refuse_source(&a.out)?;
     write_output(&out, &OutputTarget::file(&a.out), &|_| {})?;
     if let Some(path) = &a.info {
         let info = Info {
@@ -248,6 +255,7 @@ fn run_render(a: &RenderArgs) -> Result<(), Failure> {
             summary: &out.summary,
         };
         let bytes = serde_json::to_vec(&info).map_err(|e| Failure::Failed(e.to_string()))?;
+        refuse_source(path)?;
         write_file(path, &bytes)?;
     }
     Ok(())

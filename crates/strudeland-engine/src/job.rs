@@ -276,6 +276,10 @@ pub struct RenderError {
     /// `floor(cycle)` of the hap the error belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar: Option<i64>,
+    /// The sound of the hap when it plays a recording: such a voice is missing from the audio or
+    /// not what the song says. Not part of the binary's output.
+    #[serde(skip)]
+    pub recording: Option<String>,
 }
 
 impl RenderError {
@@ -287,7 +291,12 @@ impl RenderError {
         } else {
             message
         };
-        RenderError { kind, message, bar }
+        RenderError {
+            kind,
+            message,
+            bar,
+            recording: None,
+        }
     }
 }
 

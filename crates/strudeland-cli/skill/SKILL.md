@@ -517,7 +517,9 @@ SONG **as it is on disk**, not the app's editor buffer: unsaved edits are not re
   One that changes between the evaluation of the song and that read fails the render (`recording
   'NAME' changed while rendering, render again`); a later change does not affect the render. A song
   outside a project has no recordings. NAME can have the letters a to z in either case, digits,
-  spaces, `-` and `_`. `strudeland memo list` prints the names. `cut` on a memo is not supported yet and fails the render. The app plays memos
+  spaces, `-` and `_`. `strudeland memo list` prints the names. A note of a memo that the engine
+  cannot play fails the render too (`the recording 'NAME' cannot be played in bar N`), where other
+  sounds leave a warning. `cut` on a memo is not supported yet and fails the render. The app plays memos
   on superdough only: with `meta.engine: 'rust'` it skips them while the song plays live.
 - Unsupported sounds fail the whole render with exit 1, nothing written, listing each as
   `s=... keys=... first at bar N` (other samples, zzfx, sbd, bytebeat and kabelsalat are not supported

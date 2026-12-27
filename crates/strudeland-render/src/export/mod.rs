@@ -155,6 +155,12 @@ fn resolve(
 }
 
 /// Refuses a mix file that would replace a file the project is made of.
+/// Whether nothing is at `path`, not even a link that leads nowhere.
+fn is_free(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
 fn refuse_source(path: &Path, song: &Path) -> Result<(), Error> {
     match SourceFile::at(path, song) {
         Ok(None) => Ok(()),
@@ -385,16 +391,28 @@ fn run_mix(
     let mut published: Vec<Published> = Vec::with_capacity(files.len());
     let mut seen: Vec<String> = Vec::new();
     for (index, ((file, target), mode)) in rendered.into_iter().zip(files).zip(modes).enumerate() {
-        let step = PublishStep {
-            index,
-            role: target.role,
-            path: &target.path,
-            mode,
-            place: &place,
+        // Looked at before the check for sources: what appears after it is not replaced.
+        let free = mode == (Mode::Write { verify: false }) && is_free(&target.path);
+        let mut publish = |mode| {
+            // Again now: a render can take minutes, and a recording may have been saved meanwhile.
+            refuse_source(&target.path, song)?;
+            let step = PublishStep {
+                index,
+                role: target.role,
+                path: &target.path,
+                mode,
+                place: &place,
+            };
+            pipeline.publish(&step, &file.output.bytes)
         };
-        // Again now: a render can take minutes, and a recording may have been saved meanwhile.
-        let publish = refuse_source(&target.path, song)
-            .and_then(|()| pipeline.publish(&step, &file.output.bytes));
+        let publish = if free {
+            match publish(Mode::Create) {
+                Err(e) if e.is_unsupported() => publish(mode),
+                result => result,
+            }
+        } else {
+            publish(mode)
+        };
         if let Err(source) = publish {
             return Err(RunError {
                 source: Box::new(source),

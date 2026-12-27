@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use strudeland_project::{
-    InstrumentSnapshot, Project, RecordingHeader, RecordingSnapshot, SourceFile,
+    InstrumentSnapshot, Project, ProjectError, RecordingHeader, RecordingSnapshot, SourceFile,
 };
 
 use super::*;
@@ -200,6 +200,54 @@ fn a_recording_saved_while_rendering_is_not_replaced() {
     );
     assert!(matches!(failed(result), Error::OverSource { .. }));
     assert_eq!(fs::read(&take).unwrap(), b"audio");
+}
+
+#[test]
+fn a_recording_saved_while_the_file_is_written_is_not_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let (project, song) = project(dir.path());
+    let take = project.root().join("recordings/take.wav");
+    let prepared = prepare(mix(&song, None), Destination::Explicit(take.clone())).unwrap();
+    // After every check, when only the publish itself is left.
+    let mut fake = FakePipeline {
+        before_publish: Some(|path| fs::write(path, b"audio").unwrap()),
+        ..fake_render(b"new")
+    };
+    let policy = ReplacePolicy::Always;
+    let result = prepared.run(&mut fake, "code", policy, None, Default::default(), &|_| {});
+    assert!(matches!(failed(result), Error::Project { .. }));
+    assert_eq!(fs::read(&take).unwrap(), b"audio");
+}
+
+/// Some file systems cannot rename without replacing. The CLI writes there as it did before.
+#[test]
+fn a_file_system_without_exclusive_renames_still_gets_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_project, song) = project(dir.path());
+    let out = dir.path().join("out.wav");
+    for (kind, written) in [
+        (std::io::ErrorKind::Unsupported, true),
+        (std::io::ErrorKind::InvalidInput, true),
+        (std::io::ErrorKind::PermissionDenied, false),
+    ] {
+        let refused = Error::Project {
+            at: out.clone(),
+            source: ProjectError::Io {
+                path: out.clone(),
+                source: kind.into(),
+            },
+        };
+        let mut fake = FakePipeline {
+            publish_error: Some((0, refused)),
+            ..fake_render(b"new")
+        };
+        let prepared = prepare(mix(&song, None), Destination::Explicit(out.clone())).unwrap();
+        let policy = ReplacePolicy::Always;
+        let result = prepared.run(&mut fake, "code", policy, None, Default::default(), &|_| {});
+        assert_eq!(result.is_ok(), written, "{kind:?}");
+        assert_eq!(out.exists(), written, "{kind:?}");
+        let _ = fs::remove_file(&out);
+    }
 }
 
 #[test]

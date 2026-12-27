@@ -226,6 +226,45 @@ fn recordings_come_from_the_given_folder() {
 }
 
 #[test]
+fn the_song_and_the_given_recordings_are_never_written_over() {
+    let dir = tempfile::tempdir().unwrap();
+    // A folder of its own, in no project.
+    let folder = dir.path().join("takes");
+    std::fs::create_dir(&folder).unwrap();
+    let take = folder.join("take.wav");
+    std::fs::copy(corpus_path("recordings/stereo-float.wav"), &take).unwrap();
+    let song = dir.path().join("song.js");
+    std::fs::write(&song, "samples({ take: 'recording:take' });\n$: s('take')").unwrap();
+    let link = dir.path().join("link.wav");
+    std::fs::hard_link(&take, &link).unwrap();
+    let before = [&take, &song].map(|p| std::fs::read(p).unwrap());
+    let free = dir.path().join("out.wav");
+    for (out, info) in [
+        (&take, None),
+        (&link, None),
+        (&song, None),
+        (&free, Some(&take)),
+        (&free, Some(&link)),
+        (&free, Some(&song)),
+    ] {
+        let (song, folder) = (path(&song), path(&folder));
+        let mut args = vec![
+            "render", "--song", &song, "--length", "1", "--format", "wav",
+        ];
+        args.extend(["--recordings", &folder]);
+        let (out, info) = (path(out), info.map(|info| path(info)));
+        args.extend(["--out", &out]);
+        if let Some(info) = &info {
+            args.extend(["--info", info]);
+        }
+        let o = run(&args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {}", stderr(&o));
+        assert!(!free.exists(), "{args:?}");
+    }
+    assert_eq!([&take, &song].map(|p| std::fs::read(p).unwrap()), before);
+}
+
+#[test]
 fn failures_exit_1() {
     let dir = tempfile::tempdir().unwrap();
     let wav = path(&dir.path().join("a.wav"));

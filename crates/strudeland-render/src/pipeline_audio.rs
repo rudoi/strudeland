@@ -831,6 +831,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_recording_the_engine_refuses_fails_the_render_by_name() {
+        // It would start before the buffer does. No plan says so; the engine has the last word.
+        let early = [json!({ "s": "take", "nudge": -5 })];
+        let chunks = || vec![playing_take(chunk(0, 1, 0, 1000, 0, 1, &early))];
+        for mode in ["mix", "stems"] {
+            let (tmp, _project, opts) = with_recordings(1);
+            let set = tmp.path().join("set");
+            let target = explicit_target(&set).unwrap();
+            let mode = match mode {
+                "mix" => AudioMode::Standard,
+                _ => stem_mode(&target, AUDIO_BUDGET_BYTES),
+            };
+            let result = render_planned(
+                planned((0, 1), 1000, chunks(), None),
+                PlanTiming {
+                    started: Instant::now(),
+                    plan_ms: 0.0,
+                },
+                &opts,
+                mode,
+                &EngineChunks,
+                &|_| {},
+            );
+            let text = render_err(result);
+            assert!(
+                text.starts_with("the recording 'take' cannot be played in bar 1: "),
+                "{text}"
+            );
+            assert!(!set.exists());
+        }
+    }
+
+    #[test]
     fn every_chunk_and_the_repeat_share_one_decoded_recording() {
         let (_tmp, project, opts) = with_recordings(2);
         // No job names it, so it is not read.

@@ -35,6 +35,19 @@ pub enum Error {
     PreviewRequired,
 }
 
+impl Error {
+    /// Whether the file system has no rename that refuses an occupied name (exFAT and some
+    /// network shares).
+    pub(super) fn is_unsupported(&self) -> bool {
+        use io::ErrorKind::{InvalidInput, Unsupported};
+        matches!(
+            self,
+            Error::Project { source: ProjectError::Io { source, .. }, .. }
+                if matches!(source.kind(), Unsupported | InvalidInput)
+        )
+    }
+}
+
 /// An export that stopped. `written` lists the files published before `source` stopped it;
 /// empty, nothing was published.
 #[derive(Debug)]
