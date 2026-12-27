@@ -30,7 +30,9 @@ pub(crate) mod periodic;
 pub(crate) mod pulse;
 pub(crate) mod render;
 pub(crate) mod render_core;
+pub(crate) mod resample;
 pub(crate) mod reverb;
+pub(crate) mod sample;
 pub(crate) mod shaper;
 mod stems;
 pub(crate) mod supersaw;
@@ -68,6 +70,7 @@ pub use js::Mulberry32;
 #[doc(hidden)]
 pub use js::number_to_string;
 use render::Engine;
+pub use sample::{SampleBank, SampleBuffer, SampleError};
 pub use shaper::{DISTORTION_NAMES, distortion_algorithm};
 pub use stems::{StemGrouping, StemId, StemLayout, render_with_stems};
 
