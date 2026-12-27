@@ -18,7 +18,7 @@ Lines marked "inferred" were not confirmed in the source; the micro cases decide
 `media::SincResampler` (`media/base/sinc_resampler.cc`), a fresh one per channel.
 
 - Destination frames: `(int)(frames / (source_rate / 44100.0))`, in `f64`, truncated. The planner
-  gets this number from Rust, never from its own arithmetic.
+  uses the same `f64` expression in one TypeScript helper, and a test holds it to the decoder.
 - `request_frames` 64 gives a 32-tap kernel with 32 sub-offsets (33 kernels), Blackman alpha 0.16.
   The kernel mixes `f32` and `f64`; keep the types as written.
 - The first block is 48 frames, later ones 64. The read position is an `f64` that accumulates and
