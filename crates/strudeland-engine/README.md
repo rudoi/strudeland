@@ -179,6 +179,10 @@ differ from the engine's matrix order.
 
 A sound that the job's `samples` name plays a recording (`sample.rs`, `voice.rs`), as superdough's
 sampler does. `render` takes the decoded WAVs as a `SampleBank`; one that is missing is a job error.
+A stem is a plain name (letters, digits, spaces, `-` and `_`), so a job cannot name a file outside
+the `--recordings` folder. `SampleBuffer::from_wav` refuses a file with samples that are not finite
+numbers, and one whose header promises more audio than there is. A data size of `0xFFFFFFFF`, which a
+recorder leaves when it never wrote the size, promises nothing.
 `n` wraps around the stems of a sound, and in a map by note the closest note plays, the first in the
 song's order when two are equally close. The source starts at the onset plus `nudge` and lasts as
 long as its slice, unless `clip`, `loop` or `release` is set: then it lasts as long as the hap. Its

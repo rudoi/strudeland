@@ -13,8 +13,11 @@ passes and stems share this snapshot. Standalone sources use an empty snapshot.
 
 `RenderOptions.recordings` holds the project's recordings the same way (`recordings`): the planner
 gets their WAV headers, and only the recordings a planned job names are read and decoded. A file
-that changed since the snapshot fails the render. A folder that cannot be read fails only songs
-that name a recording. The harness binary takes the folder as `--recordings DIR`.
+that changed between the snapshot and that read fails the render, and so does one that is cut off
+or has samples that are not finite numbers. Once the recordings are decoded, before the first chunk
+renders, a change on disk no longer matters. What they take decoded is known from the headers, and
+more than 512 MiB (`stems::AUDIO_BUDGET_BYTES`) is refused before anything is read. A folder that
+cannot be read fails only songs that name a recording. The harness binary takes the folder as `--recordings DIR`.
 
 1. **Plan** (`plan`): `Host::plan_render` evaluates the song once and plans every chunk's engine
    job (the length request is the song's clip, a section, the first N bars or an explicit window).
@@ -87,8 +90,9 @@ is refused.
 
 A set is limited to 128 stems. The audio buffer budget is 512 MiB and counts the chunks in
 flight: one per worker, one for the file writer, each as large as the largest chunk, plus each
-worker's scratch space and one interleave block. Decoded recordings come on top, about 21 MB per
-stereo minute, shared by all workers. `--jobs` is a ceiling for a stem render. When
+worker's scratch space and one interleave block. Decoded recordings, about 21 MB per stereo minute
+and twice that when a job plays one backwards, are shared by all workers and come out of the same
+budget. `--jobs` is a ceiling for a stem render. When
 the budget cannot hold that many workers, the render lowers the count (never below one) and adds
 the warning `stem render: workers capped from N to M to stay within the 512 MiB audio buffer
 budget`. When one chunk cannot fit with a single worker, the render is refused with `one chunk

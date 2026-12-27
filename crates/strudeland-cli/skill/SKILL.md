@@ -493,7 +493,9 @@ SONG **as it is on disk**, not the app's editor buffer: unsaved edits are not re
   `renders/<song>-<section>.<ext>` with `--section`, `renders/<song>-len<N>.<ext>` with
   `--length N` and `renders/<song>-loops<N>.<ext>` with `--loops N`, so a short check never
   replaces the full render; outside a project `--out` is required. An existing file of the same
-  name is replaced without asking. `--format` is `wav`, `mp3`,
+  name is replaced without asking, except a file that a project is made of (a recording, a song, an
+  instrument or `project.json`): naming one with `--out` is exit 4, before anything is rendered.
+  `--format` is `wav`, `mp3`,
   `ogg` or `opus`; without it the `--out` extension decides, else wav.
 - Loudness: by default the output is leveled to -23 LUFS with a -1 dBTP true-peak ceiling (EBU R128:
   dynamic songs reach it by gain alone, so every render plays at the same level; the player sets its
@@ -509,9 +511,13 @@ SONG **as it is on disk**, not the app's editor buffer: unsaved edits are not re
   cannot play in that lookback region fails the render too.
 - `samples({ take: 'recording:NAME' })` (single quotes) plays the memo NAME of the song's own
   project with `s('take')`. A memo that is missing or cannot be read fails the render with exit 1
-  and writes nothing, as does one that changes during the render (`recording 'NAME' changed while
-  rendering, render again`). A song outside a project has no recordings. `strudeland memo list`
-  prints the names. `cut` on a memo is not supported yet and fails the render. The app plays memos
+  and writes nothing. That includes a WAV that is cut off (`the file is cut off: N of M frames are
+  there`), one with samples that are not finite numbers, and memos that would take more than
+  512 MiB once decoded (`too long to render`). The memos are read before the first bar is rendered.
+  One that changes between the evaluation of the song and that read fails the render (`recording
+  'NAME' changed while rendering, render again`); a later change does not affect the render. A song
+  outside a project has no recordings. NAME can have the letters a to z in either case, digits,
+  spaces, `-` and `_`. `strudeland memo list` prints the names. `cut` on a memo is not supported yet and fails the render. The app plays memos
   on superdough only: with `meta.engine: 'rust'` it skips them while the song plays live.
 - Unsupported sounds fail the whole render with exit 1, nothing written, listing each as
   `s=... keys=... first at bar N` (other samples, zzfx, sbd, bytebeat and kabelsalat are not supported
