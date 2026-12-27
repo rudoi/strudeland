@@ -53,6 +53,8 @@ test('superdough is active at first; a rust song swaps at once while stopped', a
     engine: 'superdough',
     backend: 'superdough',
     live: null,
+    startPending: false,
+    recordingWarnings: [],
     engineWarnings: [],
   });
   expect(await rt.evaluate(PLAIN, { engine: 'rust', seed: 5 })).toBe(true);

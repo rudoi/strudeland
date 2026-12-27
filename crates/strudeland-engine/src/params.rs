@@ -168,12 +168,61 @@ pub struct VoiceParams {
     pub busgain: f64,
     /// The bus the `bus` sound reads: `bus_key(n ?? 0)` (synth.mjs:385).
     pub bus_sound_key: String,
+    /// The controls only a recording reads.
+    pub sample: SampleParams,
     /// The `value.FX` entries in order (superdough's `FX = [...FX, value]` without the last):
     /// their keys are `FxKey::Index(n)`. Only plain-object entries of an array are read (any other
     /// shape is the `FX` signature, refused before rendering).
     pub fx: Vec<EntryParams>,
     /// The hap value's own entry, the last of the loop (`FxKey::Main`).
     pub main: EntryParams,
+}
+
+/// The controls superdough's sampler reads and no synth does (sampler.mjs).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SampleParams {
+    /// Raw `n`: the index into the sound's stems.
+    pub n: Option<Value>,
+    /// `Number(speed)`, default 1; below 0 plays the buffer backwards.
+    pub speed: f64,
+    /// `speed === 0`, the number: the hap plays nothing.
+    pub stopped: bool,
+    /// `unit === 'c'`: the speed counts in buffer lengths a second.
+    pub unit_is_cycles: bool,
+    /// `begin` (0) and `end` (1), as parts of the buffer.
+    pub begin: f64,
+    pub end: f64,
+    /// Whether `loop` is truthy.
+    pub looping: bool,
+    /// `loopBegin` (0) and `loopEnd` (1), as parts of the buffer.
+    pub loop_begin: f64,
+    pub loop_end: f64,
+    /// Seconds added to the source's start only.
+    pub nudge: f64,
+    /// Whether `clip`, `loop` or `release` is set (not `null`): the source and its envelopes last
+    /// as long as the hap, otherwise as long as the slice.
+    pub follows_hap: bool,
+}
+
+impl SampleParams {
+    fn parse(map: &ValueMap) -> SampleParams {
+        let or_default = |key: &str, default: f64| num(map, key).unwrap_or(default);
+        SampleParams {
+            n: map.get("n").cloned(),
+            speed: or_default("speed", 1.0),
+            stopped: matches!(map.get("speed"), Some(Value::Num(x)) if *x == 0.0),
+            unit_is_cycles: matches!(map.get("unit"), Some(Value::Str(u)) if u == "c"),
+            begin: or_default("begin", 0.0),
+            end: or_default("end", 1.0),
+            looping: map.get("loop").is_some_and(js_truthy),
+            loop_begin: or_default("loopBegin", 0.0),
+            loop_end: or_default("loopEnd", 1.0),
+            nudge: or_default("nudge", 0.0),
+            follows_hap: ["clip", "loop", "release"]
+                .iter()
+                .any(|k| !matches!(map.get(*k), None | Some(Value::Null))),
+        }
+    }
 }
 
 impl VoiceParams {
@@ -706,6 +755,7 @@ pub fn parse_voice_params(
         bus: crate::bus::send_key(map),
         busgain: or_default("busgain", 1.0),
         bus_sound_key: crate::bus::sound_read_key(map),
+        sample: SampleParams::parse(map),
         fx,
         main: parse_entry_params(map, cps),
     })

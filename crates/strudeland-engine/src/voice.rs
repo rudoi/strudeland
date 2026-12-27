@@ -28,8 +28,9 @@
 //! silence instead of ringing on (`AudioHandler::ProcessIfNecessary`, `PropagatesSilence`).
 
 use crate::QUANTUM;
-use crate::adsr::{Curve, get_adsr_values, get_param_adsr};
+use crate::adsr::{Curve, DEFAULT_ADSR, get_adsr_values, get_param_adsr};
 use crate::biquad::{Biquad, FilterKind};
+use crate::buffer_source::BufferSource;
 use crate::bus::BusBank;
 use crate::chain::{
     DEFAULT_SOUND, EntryTimes, FmStep, MAX_PARAM_SLOTS, Node, NodeTable, ParamLfo, ParamRef,
@@ -52,6 +53,7 @@ use crate::params::{
 };
 use crate::periodic::{WaveError, WaveKind, WaveTables, uses_partials, waveform_n};
 use crate::pulse::{self, PulseNode};
+use crate::sample::Samples;
 use crate::shaper::ShaperKind;
 use crate::supersaw::{self, SupersawNode};
 
@@ -858,6 +860,78 @@ pub enum Source {
     /// The `bus` sound: a bus of the job's [`BusBank`] connected to `envGain` from the pause
     /// frame until `stop_frame`.
     Bus(BusSource),
+    /// A recording.
+    Sample(Box<SampleSource>),
+}
+
+/// A recording's source (`getSampleBufferSource`, sampler.mjs): the buffer, one or two channels,
+/// with the vibrato into its `detune`. The pitch envelope runs on the same param.
+#[derive(Debug, Clone)]
+pub struct SampleSource {
+    pub buffer: BufferSource,
+    pub vibrato: Option<Vibrato>,
+    /// How long the slice between `begin` and `end` plays, in seconds: the part of the buffer
+    /// over the rate, which has passed through the `playbackRate` param as a float.
+    slice: f64,
+}
+
+impl SampleSource {
+    /// The source started at `t + nudge`, not stopped yet.
+    fn build(
+        params: &VoiceParams,
+        s: &str,
+        t: f64,
+        samples: &Samples,
+        ctx: &mut BuildContext,
+    ) -> Result<SampleSource, VoiceError> {
+        let p = &params.sample;
+        let now = ctx.now;
+        let (recording, transpose) = samples
+            .pick(s, params)?
+            .ok_or_else(|| hap_error(format!("could not load \"{s}\"")))?;
+        let playback = p.playback(recording, transpose);
+        let mut buffer = BufferSource::new(if playback.reversed {
+            recording.reversed_channels().to_vec()
+        } else {
+            recording.channels().to_vec()
+        });
+        buffer
+            .playback_rate
+            .set_value(idl_float(playback.rate, "value")?, now)?;
+        let duration = recording.duration();
+        if p.looping {
+            buffer.set_loop(
+                idl_double(p.loop_begin * duration, "loopStart")?,
+                idl_double(p.loop_end * duration, "loopEnd")?,
+            );
+        }
+        let slice = (p.end - p.begin) * (duration / f64::from(buffer.playback_rate.value()));
+        let vibrato = build_vibrato(params, t, ctx.tables, now)?;
+        buffer.start(t + p.nudge, p.begin * duration, now)?;
+        Ok(SampleSource {
+            buffer,
+            vibrato,
+            slice,
+        })
+    }
+
+    /// One quantum into `bus`, as wide as the buffer. Returns whether the bus carries signal.
+    fn process(&mut self, quantum_start: u64, bus: &mut VoiceBus, m: &ModView) -> bool {
+        let SampleSource {
+            buffer, vibrato, ..
+        } = self;
+        let det = ParamSlot(0);
+        let connected = vibrato.is_some() || m.connected(Node::Source, det);
+        let mut pull = |q: u64, bufs: &mut Vec<[f32; QUANTUM]>| {
+            if let Some(vib) = vibrato.as_mut() {
+                bufs.push(vib.render(q, m));
+            }
+            m.extend(Node::Source, det, bufs);
+        };
+        let input: Option<Input> = if connected { Some(&mut pull) } else { None };
+        bus.channels = buffer.channel_count();
+        buffer.process(quantum_start, bus.active(), input)
+    }
 }
 
 /// The `bus` sound's source (synth.mjs:374-407): `getBus(value.n ?? 0)` connected to `envGain`
@@ -1439,7 +1513,10 @@ impl Voice {
                 .chain(std::iter::once(params.bus_sound_key.clone()))
                 .collect(),
         );
-        match Voice::build(params, voice_seed, start, tables, noise, orbit, &buses)? {
+        let samples = Samples::default();
+        match Voice::build(
+            params, voice_seed, start, tables, noise, orbit, &buses, &samples,
+        )? {
             (v, None) => Ok(v),
             (_, Some(e)) => Err(e),
         }
@@ -1449,7 +1526,9 @@ impl Voice {
     /// (an `ir` error from `getReverb`, a non-finite `room` or `dry` level), the source has
     /// started and the chain feeds those sends, but `post` never reaches the summing node
     /// (`connectToOutput` is not reached): the voice is returned unconnected with the error.
-    /// `buses` holds every bus of the job (the bus send's and the bus sound's index).
+    /// `buses` holds every bus of the job (the bus send's and the bus sound's index), `samples`
+    /// its recordings.
+    #[allow(clippy::too_many_arguments)]
     pub fn build(
         params: &VoiceParams,
         voice_seed: u32,
@@ -1458,6 +1537,7 @@ impl Voice {
         noise: &mut NoiseCache,
         orbit: &mut Orbit,
         buses: &BusBank,
+        samples: &Samples,
     ) -> Result<(Voice, Option<VoiceError>), VoiceError> {
         let s = sound_name(params.s.as_ref());
         let bus_index = |key: &str| {
@@ -1467,16 +1547,15 @@ impl Voice {
         };
         let send_bus = params.bus.as_deref().map(bus_index).transpose()?;
         let not_found = || hap_error(format!("sound {s} not found"));
-        let kind = SourceKind::of(&s).ok_or_else(not_found)?;
+        let kind = SourceKind::of(&s, samples.names()).ok_or_else(not_found)?;
         let node_table = NodeTable::plan(params, kind);
-        let is_bus = kind == SourceKind::Bus;
         let adsr = get_adsr_values(
             [params.attack, params.decay, params.sustain, params.release],
             Curve::Linear,
-            if is_bus {
-                BUS_ADSR_DEFAULTS
-            } else {
-                AMP_ADSR_DEFAULTS
+            match kind {
+                SourceKind::Bus => BUS_ADSR_DEFAULTS,
+                SourceKind::Sample => DEFAULT_ADSR,
+                _ => AMP_ADSR_DEFAULTS,
             },
         );
         let t = start.t;
@@ -1519,11 +1598,21 @@ impl Voice {
                 bus: bus_index(&params.bus_sound_key)?,
                 stop_frame: 0,
             }),
+            SourceKind::Sample => Source::Sample(Box::new(SampleSource::build(
+                params, &s, t, samples, &mut ctx,
+            )?)),
         };
         let hold_end = t + start.hap_duration;
+        // The sampler lets a recording play its whole slice unless `clip`, `loop` or `release` is
+        // set. Only the source and its own envelopes go by it; the chain keeps the hap's end.
+        let source_hold_end = match &source {
+            Source::Sample(x) if !params.sample.follows_hap => t + x.slice,
+            _ => hold_end,
+        };
         // The synth sounds: `osc -> Gain(0.3) -> envGain`; the worklet synths connect straight
         // to `envGain`, whose envelope peaks at their own level.
-        // The bus sound connects straight to its `envGain` (`gainNode(0)`, linear ADSR to 1).
+        // The bus sound connects straight to its `envGain` (`gainNode(0)`, linear ADSR to 1), and
+        // so does a recording (a plain `GainNode`; the gain of 1 behind it changes nothing).
         let mut stages = Vec::new();
         let head = node_table
             .specs()
@@ -1535,10 +1624,10 @@ impl Voice {
             match spec {
                 StageSpec::SynthGain => stages.push(Stage::Gain(GainNode::constant(SYNTH_GAIN))),
                 StageSpec::EnvGain => {
-                    let envelope = if is_bus {
-                        bus_envelope(adsr, t, hold_end, now)?
-                    } else {
-                        amp_envelope(adsr, t, hold_end, worklet_peak.unwrap_or(1.0), now)?
+                    let envelope = match kind {
+                        SourceKind::Bus => bus_envelope(adsr, t, hold_end, now)?,
+                        SourceKind::Sample => sample_envelope(adsr, t, source_hold_end, now)?,
+                        _ => amp_envelope(adsr, t, hold_end, worklet_peak.unwrap_or(1.0), now)?,
                     };
                     stages.push(Stage::Gain(GainNode::new(envelope)));
                 }
@@ -1557,12 +1646,19 @@ impl Voice {
             let end = t + params.duration + adsr[3] + 0.01;
             w.pw_lfo = pulse_width_lfo(params, t, end, now)?;
         }
+        // The recording's pitch envelope, after its amp envelope (sampler.mjs).
+        if let Source::Sample(x) = &mut source
+            && params.pitch_env
+        {
+            pitch_envelope(&mut x.buffer.detune, params, t, source_hold_end, now)?;
+        }
         // `envEnd = holdEnd + release + 0.01` with the release `getADSRValues` returned.
-        let env_end = idl_double(hold_end + adsr[3] + 0.01, "stop time")?;
+        let env_end = idl_double(source_hold_end + adsr[3] + 0.01, "stop time")?;
         match &mut source {
             Source::Osc(o) => o.stop(env_end)?,
             Source::Constant(c) => c.stop(env_end)?,
             Source::Noise(n) => n.stop(env_end)?,
+            Source::Sample(x) => x.buffer.stop(env_end)?,
             // No stop: the processor gates itself on its `end` param (the same time).
             Source::Worklet(_) => {}
             // `webAudioTimeout(ac, .., begin, end)`: a `ConstantSourceNode` started at `begin`
@@ -1590,6 +1686,7 @@ impl Voice {
             now,
             cycle: start.cycle,
             phase_sec: start.phase_sec,
+            phaser_sec: matches!(source, Source::Sample(_)).then_some(start.phase_sec),
             cps: start.cps,
         };
         // The entries' stages, then the `FXrelease` gain and `post`, one per planned spec (so a
@@ -1619,6 +1716,11 @@ impl Voice {
             Source::Worklet(w) => (2, w.source_end()),
             // The bus is a 2-channel explicit sum; its input to `envGain` goes at `stop_frame`.
             Source::Bus(b) => (2, SourceEnd::Scheduled(Some(b.stop_frame))),
+            // It may also finish at the end of its buffer (`Teardown::source_finished`).
+            Source::Sample(x) => (
+                x.buffer.channel_count(),
+                SourceEnd::Scheduled(Some(stop_frame)),
+            ),
             // Every signal-path source (carrier, noise mix, constant, noise) stops at `envEnd`.
             _ => (1, SourceEnd::Scheduled(Some(stop_frame))),
         };
@@ -1746,12 +1848,14 @@ impl Voice {
                     WorkletSynth::Supersaw(n) => n.params.get(k)?.value(),
                     WorkletSynth::Pulse(n) => n.params.get(k)?.value(),
                 },
+                Source::Sample(x) => [&x.buffer.detune, &x.buffer.playback_rate].get(k)?.value(),
                 Source::Constant(_) | Source::Noise(_) | Source::Bus(_) => return None,
             },
             Node::Vibrato => {
                 let osc = match &self.source {
                     Source::Osc(o) => &o.vibrato.as_ref()?.osc,
                     Source::Worklet(w) => &w.vibrato.as_ref()?.0,
+                    Source::Sample(x) => &x.vibrato.as_ref()?.osc,
                     _ => return None,
                 };
                 [&osc.frequency, &osc.detune].get(k)?.value()
@@ -1759,6 +1863,7 @@ impl Voice {
             Node::VibratoGain => match &self.source {
                 Source::Osc(o) => o.vibrato.as_ref()?.depth.value(),
                 Source::Worklet(w) => w.vibrato.as_ref()?.1.gain.value(),
+                Source::Sample(x) => x.vibrato.as_ref()?.depth.value(),
                 _ => return None,
             },
             Node::FmOsc(pos) => match self.fm()?.modulators.get(pos)?.source() {
@@ -1969,6 +2074,13 @@ impl Voice {
                 !bus.silent
             }
             Source::Bus(b) => b.process(q, &mut bus, buses),
+            Source::Sample(x) => {
+                let playing = x.process(q, &mut bus, &m);
+                if x.buffer.schedule().finished() {
+                    self.teardown.source_finished(q + QUANTUM as u64);
+                }
+                playing
+            }
         };
         bus.silent = !playing;
         // The teardown table: the first stage's input goes with the source; each stage passes the
@@ -2151,23 +2263,7 @@ pub fn filter_envelope(
 /// The bus sound's `envGain`: `gainNode(0)` (`.value = 0`, which also inserts `setValueAtTime(0,
 /// now)`), then `getParamADSR(gain, a, d, s, r, 0, 1, begin, end, 'linear')`.
 pub fn bus_envelope(adsr: [f64; 4], begin: f64, end: f64, now: u64) -> Result<Param, VoiceError> {
-    let mut env = Param::gain(1.0);
-    env.set_value(0.0, now)?;
-    let [a, d, s, r] = adsr;
-    get_param_adsr(
-        &mut env,
-        a,
-        d,
-        s,
-        r,
-        0.0,
-        1.0,
-        begin,
-        end,
-        Curve::Linear,
-        now,
-    )?;
-    Ok(env)
+    linear_envelope(Some(0.0), adsr, begin, end, 1.0, now)
 }
 
 /// The synth amp envelope: `gainNode(1)` (`.value = 1`, which also inserts `setValueAtTime(1,
@@ -2180,22 +2276,37 @@ pub fn amp_envelope(
     peak: f64,
     now: u64,
 ) -> Result<Param, VoiceError> {
+    linear_envelope(Some(1.0), adsr, begin, end, peak, now)
+}
+
+/// A recording's `envGain`: a `GainNode` whose gain is never set, so it is 1 until the envelope
+/// begins (a source with a negative `nudge` sounds before it), then `getParamADSR(gain, a, d, s, r,
+/// 0, 1, begin, end, 'linear')`.
+pub fn sample_envelope(
+    adsr: [f64; 4],
+    begin: f64,
+    end: f64,
+    now: u64,
+) -> Result<Param, VoiceError> {
+    linear_envelope(None, adsr, begin, end, 1.0, now)
+}
+
+/// A gain whose value is set to `initial` at `now` when there is one, then the linear envelope from
+/// 0 to `peak`.
+fn linear_envelope(
+    initial: Option<f32>,
+    [a, d, s, r]: [f64; 4],
+    begin: f64,
+    end: f64,
+    peak: f64,
+    now: u64,
+) -> Result<Param, VoiceError> {
     let mut env = Param::gain(1.0);
-    env.set_value(1.0, now)?;
-    let [a, d, s, r] = adsr;
-    get_param_adsr(
-        &mut env,
-        a,
-        d,
-        s,
-        r,
-        0.0,
-        peak,
-        begin,
-        end,
-        Curve::Linear,
-        now,
-    )?;
+    if let Some(value) = initial {
+        env.set_value(value, now)?;
+    }
+    let curve = Curve::Linear;
+    get_param_adsr(&mut env, a, d, s, r, 0.0, peak, begin, end, curve, now)?;
     Ok(env)
 }
 
@@ -3442,6 +3553,7 @@ mod tests {
             &mut NoiseCache::new(0),
             &mut bus(),
             &BusBank::of_keys(vec!["1".into()]),
+            &Samples::default(),
         )
         .unwrap();
         assert!(late.unwrap().detail.starts_with("TypeError"));
@@ -3460,6 +3572,7 @@ mod tests {
             &mut NoiseCache::new(0),
             &mut bus(),
             &BusBank::default(),
+            &Samples::default(),
         )
         .unwrap();
         assert!(late.is_none() && v.mods().mods.len() == 1);
@@ -3477,6 +3590,7 @@ mod tests {
             &mut NoiseCache::new(0),
             orbit,
             &BusBank::default(),
+            &Samples::default(),
         )
     }
 
@@ -4857,6 +4971,7 @@ mod tests {
             &mut NoiseCache::new(0),
             orbit,
             &BusBank::of_keys(keys.iter().map(|k| k.to_string()).collect()),
+            &Samples::default(),
         )
     }
 

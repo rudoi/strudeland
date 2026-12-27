@@ -25,6 +25,7 @@ import {
   type EngineProcessRunner,
   type JobFile,
 } from './rust-engine';
+import { CORPUS_RECORDINGS } from './corpus-recordings';
 import type { JobSource } from './job-source';
 import { sha256 } from '../sha256';
 
@@ -61,6 +62,7 @@ const jobKey = (req: RenderRequest, codeSha: string): string =>
     req.overlapBars,
     req.lookbackSec,
     req.mode,
+    req.recordings,
   ]);
 
 export class RustRenderer implements Renderer {
@@ -129,6 +131,7 @@ export class RustRenderer implements Renderer {
       name,
       this.runner,
       this.o.keepWav,
+      req.recordings ? CORPUS_RECORDINGS : undefined,
     );
     return assembleResult({
       req,

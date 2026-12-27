@@ -1,9 +1,9 @@
 //! Why an export failed. [`Error`] has no `Display`: each adapter words it.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use strudeland_project::ProjectError;
+use strudeland_project::{ProjectError, SourceFile};
 
 use crate::RenderError;
 use crate::output::io_error;
@@ -15,6 +15,8 @@ pub enum Error {
     /// A project rule or a write failed. `at` is the path the CLI names for an error that has
     /// none of its own.
     Project { at: PathBuf, source: ProjectError },
+    /// The export would replace a file the project is made of, such as a recording.
+    OverSource { path: PathBuf, source: SourceFile },
     /// The chosen folder is no longer the directory the user picked.
     FolderChanged { path: PathBuf },
     /// The chosen folder could not be resolved.
@@ -31,6 +33,19 @@ pub enum Error {
     ReplacementNotApproved,
     /// `ReplacePolicy::CreateNew` needs the preview the user approved.
     PreviewRequired,
+}
+
+impl Error {
+    /// Whether the file system has no rename that refuses an occupied name (exFAT and some
+    /// network shares).
+    pub(super) fn is_unsupported(&self) -> bool {
+        use io::ErrorKind::{InvalidInput, Unsupported};
+        matches!(
+            self,
+            Error::Project { source: ProjectError::Io { source, .. }, .. }
+                if matches!(source.kind(), Unsupported | InvalidInput)
+        )
+    }
 }
 
 /// An export that stopped. `written` lists the files published before `source` stopped it;
@@ -62,12 +77,25 @@ pub struct WrittenPath {
     pub absolute: PathBuf,
 }
 
+/// The refusal of [`Error::OverSource`], the same for the CLI and the dialog.
+pub fn over_source(path: &Path, source: SourceFile) -> String {
+    format!(
+        "{} is {}; choose another output file",
+        path.display(),
+        source.describe()
+    )
+}
+
 /// The pipeline's wording, which the CLI prints.
 impl From<Error> for RenderError {
     fn from(error: Error) -> Self {
         match error {
             Error::Render(e) => e,
             Error::Project { at, source } => io_error(&at, source),
+            Error::OverSource { path, source } => RenderError::Usage {
+                flag: "--out",
+                message: over_source(&path, source),
+            },
             Error::FolderChanged { path } => RenderError::Io {
                 path,
                 source: io::Error::other("the chosen output folder changed"),
@@ -115,6 +143,13 @@ mod tests {
                     },
                 },
                 "/p/renders/a.wav: denied",
+            ),
+            (
+                Error::OverSource {
+                    path: "/p/recordings/take.wav".into(),
+                    source: SourceFile::Recording,
+                },
+                "/p/recordings/take.wav is a recording of a project; choose another output file",
             ),
             (
                 Error::FolderChanged {

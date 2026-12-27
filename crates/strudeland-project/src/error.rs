@@ -35,6 +35,9 @@ pub enum ProjectError {
     /// The stem.
     #[error("memo {0} not found")]
     RecordingNotFound(String),
+    /// Why the audio of a recording cannot be played, in words that follow "cannot be read: ".
+    #[error("{0}")]
+    UnplayableRecording(String),
     /// The text starts with `recordings/<stem>.json: `.
     #[error("invalid memo sidecar: {0}")]
     InvalidSidecar(String),

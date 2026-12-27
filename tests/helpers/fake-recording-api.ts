@@ -2,7 +2,7 @@
  * An in-memory `RecordingApi`: every call is logged in `fake.calls` (name and arguments), results
  * are scripted through the fields of `fake`, a method can be made to reject once (`failNext`) or
  * to wait (`hold`), and `emitState`/`emitLevel` play the Rust events. The memo library (`list`,
- * `rename`, `delete`, `read`) works on `fake.memos`, one list per project root; an unknown root is
+ * `snapshot`, `rename`, `delete`, `read`) works on `fake.memos`, one list per project root; an unknown root is
  * `projectChanged`.
  */
 import type { RecordingApi } from '../../src/lib/recording/api';
@@ -95,6 +95,10 @@ export function fakeRecordingApi(
     /** One list per project root. */
     memos: new Map<string, RecordingEntry[]>((opts.roots ?? ['/p']).map((r) => [r, []])),
     bytes: new Map<string, Uint8Array>(),
+    /** Why a song cannot play a memo, by `<root>:<stem>`. */
+    unplayable: new Map<string, string>(),
+    /** Why an export refuses a WAV that plays, by `root:stem`. */
+    cutOff: new Map<string, string>(),
     failures: new Map<Method, RecordingError[]>(),
     holds: new Map<Method, Promise<void>>(),
     /** Make the next call of `method` reject with `error` (queued, one per call). */
@@ -193,6 +197,27 @@ export function fakeRecordingApi(
     async list(root) {
       await enter('list', [root]);
       return memosOf(root).map((m) => ({ ...m }));
+    },
+    async snapshot(root) {
+      await enter('snapshot', [root]);
+      return Object.fromEntries(
+        memosOf(root).map(({ stem, frames, sampleRate, size, modifiedMs }) => {
+          const error = fake.unplayable.get(`${root}:${stem}`);
+          if (error !== undefined) return [stem, { error }];
+          const cutOff = fake.cutOff.get(`${root}:${stem}`);
+          return [
+            stem,
+            {
+              frames: frames!,
+              sampleRate: sampleRate!,
+              channels: 1,
+              size,
+              stamp: `${size}:${modifiedMs}`,
+              ...(cutOff !== undefined ? { cutOff } : {}),
+            },
+          ];
+        }),
+      );
     },
     async rename(root, stem, newStem) {
       await enter('rename', [root, stem, newStem]);

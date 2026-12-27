@@ -11,7 +11,14 @@ import {
   type CorpusIo,
 } from '../src/lib/render/corpus';
 import { okHeader } from './helpers/song-header';
-import { hat, kick, makeSamples, SAMPLE_RATE, tone } from '../scripts/render/make-samples';
+import {
+  hat,
+  kick,
+  makeRecordings,
+  makeSamples,
+  SAMPLE_RATE,
+  tone,
+} from '../scripts/render/make-samples';
 
 const DIR = fileURLToPath(new URL('./render/corpus/', import.meta.url));
 const MANIFEST = fileURLToPath(new URL('./render/corpus.json', import.meta.url));
@@ -38,6 +45,7 @@ const SECTIONED = `const meta = {
 $: song(meta, {})
 `;
 const NO_LOOP = `const meta = { sections: [{ name: 'a', bars: 4 }] };\n$: note("c3")\n`;
+const RECORDED = `samples({ take: 'recording:a' });\n$: s("take")\n`;
 const SAMPLED = `await samples({ kick: 'kick.wav' }, '/samples/');\n$: s("kick")\n`;
 
 function fakeIo(
@@ -60,6 +68,7 @@ const fixture = (over: Record<string, unknown> = {}) => ({
   gates: ['twin', 'mix'],
   stochastic: false,
   usesSamples: false,
+  usesRecordings: false,
   rust: 'supported',
   tags: [],
   ...over,
@@ -112,6 +121,9 @@ describe('the committed corpus', () => {
     expect(supported.sort()).toEqual(
       [
         'bass-line',
+        'recording-shots',
+        'recording-long',
+        'recording-moved',
         'stems-5',
         'stems-shared',
         'silence-entry-perc',
@@ -299,6 +311,60 @@ describe('the committed corpus', () => {
 });
 
 // ---- samples
+
+describe('makeRecordings', () => {
+  test('equals the committed bytes, and nothing else is committed', () => {
+    const made = makeRecordings();
+    expect(readdirSync(`${DIR}recordings`).sort()).toEqual(Object.keys(made).sort());
+    for (const [file, bytes] of Object.entries(made)) {
+      expect(Buffer.from(bytes).equals(readFileSync(`${DIR}recordings/${file}`))).toBe(true);
+    }
+  });
+
+  test('formats and lengths', () => {
+    const header = (bytes: Uint8Array) => {
+      const view = new DataView(bytes.buffer);
+      const [channels, rate, bits] = [
+        view.getUint16(22, true),
+        view.getUint32(24, true),
+        view.getUint16(34, true),
+      ];
+      const block = view.getUint16(32, true);
+      expect(block).toBe((channels * bits) / 8);
+      expect(view.getUint32(40, true)).toBe(bytes.length - 44);
+      expect(view.getUint32(4, true)).toBe(bytes.length - 8);
+      return {
+        tag: view.getUint16(20, true),
+        channels,
+        rate,
+        bits,
+        frames: (bytes.length - 44) / block,
+      };
+    };
+    const made = makeRecordings();
+    expect(Object.fromEntries(Object.entries(made).map(([f, b]) => [f, header(b)]))).toEqual({
+      'stereo-float.wav': { tag: 3, channels: 2, rate: 44100, bits: 32, frames: 44100 },
+      'mono-48k.wav': { tag: 1, channels: 1, rate: 48000, bits: 16, frames: 48000 },
+      'stereo-24.wav': { tag: 1, channels: 2, rate: 44100, bits: 24, frames: 22050 },
+      'long-take.wav': { tag: 1, channels: 1, rate: 44100, bits: 16, frames: 264600 },
+    });
+  });
+
+  test('the 24-bit samples are the quiet sines, with their sign', () => {
+    const bytes = makeRecordings()['stereo-24.wav']!;
+    const view = new DataView(bytes.buffer);
+    const sample = (frame: number, ch: number) => {
+      const at = 44 + (frame * 2 + ch) * 3;
+      return (view.getInt8(at + 2) * 65536 + view.getUint16(at, true)) / 0x7fffff;
+    };
+    for (const frame of [1000, 1030, 1077, 9000]) {
+      for (const [ch, hz] of [440, 660].entries()) {
+        const want = 0.02 * Math.sin((2 * Math.PI * hz * frame) / 44100);
+        expect(sample(frame, ch)).toBeCloseTo(want, 6);
+      }
+    }
+  });
+});
 
 describe('makeSamples', () => {
   const SIZES: Record<string, [frames: number, bytes: number]> = {
@@ -511,6 +577,39 @@ describe('validateCorpus', () => {
     const io = fakeIo({ 'a.js': SAMPLED });
     expect(messages(manifest([fixture()]), io)).toEqual([msg]);
     expect(messages(manifest([fixture({ usesSamples: true })]), io)).toEqual([]);
+  });
+
+  test('usesRecordings is a boolean that matches the song', () => {
+    expect(messages(manifest([fixture({ usesRecordings: 1 })]))).toEqual([
+      'usesRecordings must be a boolean',
+    ]);
+    const msg = 'usesRecordings does not match the song';
+    expect(messages(manifest([fixture({ usesRecordings: true })]))).toEqual([msg]);
+    const io = fakeIo({ 'a.js': RECORDED });
+    expect(messages(manifest([fixture()]), io)).toEqual([msg]);
+    expect(messages(manifest([fixture({ usesRecordings: true })]), io)).toEqual([]);
+  });
+
+  test('a song that names a recording does not use the corpus samples', () => {
+    const io = fakeIo({ 'a.js': RECORDED });
+    const both = fixture({ usesRecordings: true, usesSamples: true });
+    expect(messages(manifest([both]), io)).toEqual(['usesSamples does not match the song']);
+  });
+
+  test('seamTakes: sound names, with the seam gate and usesRecordings', () => {
+    const io = fakeIo({ 'a.js': RECORDED });
+    const seam = { gates: ['seam'], windowBars: [0, 16], expectChunks: 2 };
+    const of = (over: Record<string, unknown>, fake = io) =>
+      messages(manifest([fixture({ usesRecordings: true, ...seam, ...over })]), fake);
+    expect(of({ seamTakes: ['take'] })).toEqual([]);
+    const names = 'seamTakes must be a non-empty array of sound names';
+    expect(of({ seamTakes: [] })).toEqual([names]);
+    expect(of({ seamTakes: 'take' })).toEqual([names]);
+    const needs = 'seamTakes needs the seam gate and usesRecordings';
+    expect(
+      messages(manifest([fixture({ usesRecordings: true, seamTakes: ['take'] })]), io),
+    ).toEqual([needs]);
+    expect(of({ seamTakes: ['take'], usesRecordings: false }, fakeIo())).toEqual([needs]);
   });
 
   test('usesSamples needs a non-empty samples list', () => {

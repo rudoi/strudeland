@@ -431,8 +431,12 @@ describe('chunkRequest', () => {
       toBar: 9,
       overlapBars: 1,
       lookbackSec: p.lookbackSec,
+      endBar: 99,
     });
     expect(base.fromBar).toBe(0);
+    // The chunk that reaches the end of the window has nothing after it.
+    for (const toBar of [9, 10])
+      expect('endBar' in chunkRequest({ ...base, toBar }, p)).toBe(false);
   });
 });
 

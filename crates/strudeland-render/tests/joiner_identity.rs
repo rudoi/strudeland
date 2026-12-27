@@ -6,7 +6,7 @@
 mod common;
 
 use common::{corpus_song, options, window};
-use strudeland_engine::EngineJob;
+use strudeland_engine::{EngineJob, SampleBank};
 use strudeland_host::{
     ChunkWindow, Host, Layout, LengthRequest, LookbackSec, Mode, RenderPlanRequest, SingleChunk,
 };
@@ -17,6 +17,7 @@ use strudeland_render::render_audio;
 fn single(plan: &ChunkWindow) -> RenderPlanRequest {
     RenderPlanRequest {
         instruments: Default::default(),
+        recordings: None,
         preset: None,
         length: LengthRequest::Window {
             from_bar: plan.from_bar,
@@ -28,6 +29,7 @@ fn single(plan: &ChunkWindow) -> RenderPlanRequest {
             overlap_bars: 0,
             lookback_sec: LookbackSec::Seconds(plan.lookback_sec),
             mode: Mode::Mix,
+            end_bar: None,
         }),
         timeout_sec: None,
     }
@@ -55,6 +57,7 @@ fn batch_and_per_chunk_renders_join_bit_identically() {
             &code,
             &RenderPlanRequest {
                 instruments: Default::default(),
+                recordings: None,
                 preset: None,
                 length,
                 include_events: None,
@@ -84,7 +87,9 @@ fn batch_and_per_chunk_renders_join_bit_identically() {
         assert_eq!(one.chunks.len(), 1, "chunk {k}: a single-chunk plan");
         let job = &one.chunks[0].json;
         assert!(*job == batch.json, "chunk {k}: the job text differs");
-        let rendered = strudeland_engine::render(&EngineJob::from_json(job).unwrap()).unwrap();
+        let rendered =
+            strudeland_engine::render(&EngineJob::from_json(job).unwrap(), &SampleBank::new())
+                .unwrap();
         assert!(
             rendered.errors.is_empty(),
             "chunk {k}: {:?}",

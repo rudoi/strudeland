@@ -3093,6 +3093,35 @@ registerSubControls('bmod', [
   ['fxi'],
 ]);
 
+let ownModulators = false;
+/**
+ * Runs `query` so that each hap it returns has modulators of its own. `modulate` otherwise writes
+ * into the value its haps share: a hap queried over several cycles comes in one fragment per
+ * cycle, and each of them adds its modulators to the same value.
+ *
+ * @noAutocomplete
+ * @param {Function} query
+ * @returns {any} what `query` returns
+ */
+export const withOwnModulators = (query) => {
+  const before = ownModulators;
+  ownModulators = true;
+  try {
+    return query();
+  } finally {
+    ownModulators = before;
+  }
+};
+
+/** `v` with a copy of its modulators of `type`, down to the config `id`. */
+const copyModulators = (v, type, id) => {
+  const t = v[type];
+  if (t === undefined) return { ...v };
+  const copy = { ...t, __ids: new Set(t.__ids) };
+  if (copy[id] !== undefined) copy[id] = { ...copy[id] };
+  return { ...v, [type]: copy };
+};
+
 Pattern.prototype.modulate = function (type, config, idPat) {
   config = { control: undefined, ...config };
   const modulatorKeys = ['lfo', 'env', 'bmod'];
@@ -3119,6 +3148,7 @@ Pattern.prototype.modulate = function (type, config, idPat) {
           }
           defaultValue = control;
         }
+        if (ownModulators) v = copyModulators(v, type, id);
         v[type] ??= { __ids: new Set() };
         const t = v[type];
         id ??= t.__ids.size;

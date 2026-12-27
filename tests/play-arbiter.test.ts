@@ -108,6 +108,7 @@ function world(name: StateName = 'idle', opts: { armOk?: boolean; wired?: boolea
     },
   };
   let hold: Promise<void> = Promise.resolve();
+  let saving: Promise<void> | null = null;
   const session = {
     playback: {
       store: derived(rt.runtime.store, (s) => ({ started: s.started })),
@@ -116,8 +117,12 @@ function world(name: StateName = 'idle', opts: { armOk?: boolean; wired?: boolea
         return opts.armOk ?? true;
       },
     },
-    async saveAndEvaluate() {
+    async saveAndEvaluate(wanted?: () => boolean) {
       log.push('saveAndEvaluate');
+      if (saving) {
+        await saving;
+        if (wanted?.() === false) return;
+      }
       const gen = stopGen;
       await hold;
       if (gen === stopGen) rt.setStarted(true);
@@ -164,6 +169,8 @@ function world(name: StateName = 'idle', opts: { armOk?: boolean; wired?: boolea
     started: () => get(rt.runtime.store).started,
     audition: () => audition,
     setAudition: (on: boolean) => void (audition = on),
+    /** Holds the save of the next play, which comes before its evaluate. */
+    holdSave: (p: Promise<void>) => void (saving = p),
     /** Let the in-flight evaluate resolve. */
     release: async () => {
       release?.();
@@ -577,6 +584,19 @@ describe('the store', () => {
     });
   }
 
+  test('canStop: whatever sounds, or a song that still loads', () => {
+    for (const [state] of rows) {
+      const s = get(world(state).arbiter.store);
+      expect([state, s.canStop]).toEqual([state, s.stopTarget !== null]);
+    }
+    const w = world();
+    w.rt.patch({ startPending: true });
+    expect(get(w.arbiter.store)).toMatchObject({ canStop: true, stopTarget: null });
+    w.arbiter.stop();
+    expect(w.log).toEqual(STOP_SONG);
+    expect(get(w.arbiter.store).canStop).toBe(false);
+  });
+
   test('takePhase follows the controller, and is null without one', () => {
     expect(get(world('take with song').arbiter.store).takePhase).toBe('recording');
     expect(get(world('idle').arbiter.store).takePhase).toBe('armed');
@@ -681,6 +701,20 @@ describe('the verbs', () => {
     const w = world('in-flight evaluate');
     await w.release();
     expect(w.started()).toBe(true);
+  });
+
+  test('a take or a stop while play still saves the song: the song never starts', async () => {
+    for (const end of ['record', 'stop', 'nothing'] as const) {
+      const w = world();
+      const save = deferred();
+      w.holdSave(save.promise);
+      w.arbiter.play();
+      if (end === 'record') await w.arbiter.record({ kind: 'none' } as any);
+      if (end === 'stop') w.arbiter.stop();
+      save.resolve();
+      await flush();
+      expect([end, w.started()]).toEqual([end, end === 'nothing']);
+    }
   });
 
   test('stop during a take: done is the take’s stop', async () => {

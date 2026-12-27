@@ -39,6 +39,7 @@
     }
     if ($play.stopTarget === 'memo') return 'Stop the memo and any song or metronome backing.';
     if ($rt.started) return 'Stop song playback.';
+    if ($rt.startPending) return 'Cancel the start of the song.';
     return 'Playback is already stopped.';
   });
 
@@ -69,7 +70,7 @@
   >
     {$rt.started ? 're-evaluate' : 'play'}
   </Button>
-  <Button onclick={stop} disabled={$play.stopTarget === null} help={stopHelp}>stop</Button>
+  <Button onclick={stop} disabled={!$play.canStop} help={stopHelp}>stop</Button>
   <RecordControls {recording} {session} {arbiter} />
   {@render readout(tempo.cps.toFixed(3), 'cps')}
   {@render readout(

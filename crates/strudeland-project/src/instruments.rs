@@ -306,38 +306,9 @@ fn catalog(dir: &ScopedDirectory) -> Result<BTreeMap<String, u64>, ProjectError>
 fn open_member(dir: &ScopedDirectory, name: &str, lock: bool) -> Result<File, ProjectError> {
     let path = dir.path().join(name);
     dir.check_current()?;
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    let file = {
-        use rustix::fs::{Mode, OFlags, openat};
-        let access = if lock {
-            OFlags::RDWR | OFlags::CREATE
-        } else {
-            OFlags::RDONLY
-        };
-        openat(
-            dir.file(),
-            name,
-            access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-            Mode::from_bits_truncate(0o666),
-        )
-        .map(File::from)
-        .map_err(io::Error::from)
-    };
-    #[cfg(windows)]
-    let file = {
-        use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
-        fs::OpenOptions::new()
-            .read(true)
-            .write(lock)
-            .create(lock)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(&path)
-    };
-    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    let file: io::Result<File> = Err(io::Error::from(io::ErrorKind::Unsupported));
-    let file = file.map_err(|e| ProjectError::io(&path, e))?;
-    let meta = file.metadata().map_err(|e| ProjectError::io(&path, e))?;
+    let (file, meta) = dir
+        .open_file(name, lock)
+        .map_err(|e| ProjectError::io(&path, e))?;
     if !meta.is_file() || redirects(&meta) {
         return Err(invalid(
             &path.display().to_string(),

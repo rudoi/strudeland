@@ -192,10 +192,13 @@ export function renderChunkPlans(input: RenderChunkInput): ChunkPlan[] {
 
 // ---- request and slicing helpers
 
-/** The render request for one chunk: `base` with the window, overlap and lookback of `plan`. */
+/** The render request for one chunk of `base`: `base` with the window, overlap and lookback of
+ *  `plan`, and its own end as `endBar` where it goes on past the chunk. */
 export function chunkRequest(base: RenderRequest, plan: ChunkPlan): RenderRequest {
+  const goesOn = base.toBar > plan.contentEndBar + plan.overlapBars;
   return {
     ...base,
+    ...(goesOn ? { endBar: base.toBar } : {}),
     fromBar: plan.contentStartBar,
     toBar: plan.contentEndBar,
     overlapBars: plan.overlapBars,

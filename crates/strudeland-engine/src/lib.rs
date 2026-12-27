@@ -4,6 +4,7 @@
 
 pub(crate) mod adsr;
 pub(crate) mod biquad;
+pub(crate) mod buffer_source;
 pub(crate) mod bus;
 pub(crate) mod capability;
 pub(crate) mod chain;
@@ -30,7 +31,9 @@ pub(crate) mod periodic;
 pub(crate) mod pulse;
 pub(crate) mod render;
 pub(crate) mod render_core;
+pub(crate) mod resample;
 pub(crate) mod reverb;
+pub(crate) mod sample;
 pub(crate) mod shaper;
 mod stems;
 pub(crate) mod supersaw;
@@ -68,6 +71,7 @@ pub use js::Mulberry32;
 #[doc(hidden)]
 pub use js::number_to_string;
 use render::Engine;
+pub use sample::{SampleBank, SampleBuffer, SampleError};
 pub use shaper::{DISTORTION_NAMES, distortion_algorithm};
 pub use stems::{StemGrouping, StemId, StemLayout, render_with_stems};
 
@@ -97,7 +101,8 @@ pub struct Rendered {
     pub unsupported: Vec<UnsupportedSignature>,
 }
 
-/// Validates and renders a job.
-pub fn render(job: &EngineJob) -> Result<Rendered, JobError> {
-    Ok(Engine::new(job)?.run())
+/// Validates and renders a job. `bank` holds the recordings its `samples` name; one that is
+/// missing is a job error.
+pub fn render(job: &EngineJob, bank: &SampleBank) -> Result<Rendered, JobError> {
+    Ok(Engine::new(job, bank)?.run())
 }

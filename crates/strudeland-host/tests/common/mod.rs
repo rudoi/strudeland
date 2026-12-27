@@ -4,8 +4,10 @@
 use std::path::PathBuf;
 
 use strudeland_host::{
-    Layout, LengthRequest, LookbackSec, Mode, PlannedRender, RenderPlanRequest, SingleChunk,
+    Layout, LengthRequest, LookbackSec, Mode, PlannedRender, ProjectRecordings, RecordingInfo,
+    RenderPlanRequest, SingleChunk,
 };
+use strudeland_project::RecordingSnapshot;
 
 /// The repository root.
 pub fn repo_root() -> PathBuf {
@@ -18,6 +20,26 @@ pub fn corpus_song(file: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
+/// The recordings a corpus fixture's request carries: the corpus recordings when the manifest
+/// marks it `usesRecordings`, and none otherwise.
+pub fn fixture_recordings(fixture: &serde_json::Value) -> Option<ProjectRecordings> {
+    if !fixture["usesRecordings"].as_bool().unwrap() {
+        return None;
+    }
+    let dir = repo_root().join("tests/render/corpus/recordings");
+    let snapshot = RecordingSnapshot::of_folder(&dir).unwrap();
+    let infos = snapshot.entries.into_iter().map(|(stem, entry)| {
+        let header = entry.unwrap_or_else(|e| panic!("{stem}: {e}"));
+        let info = RecordingInfo::Header {
+            frames: header.frames,
+            sample_rate: header.sample_rate,
+            channels: header.channels,
+        };
+        (stem, info)
+    });
+    Some(ProjectRecordings::Listed(infos.collect()))
+}
+
 /// The single-chunk request for `[from_bar, to_bar)` in `layout`, with `chunk`'s overlap,
 /// lookback and mode.
 pub fn single_chunk(
@@ -28,6 +50,7 @@ pub fn single_chunk(
 ) -> RenderPlanRequest {
     RenderPlanRequest {
         instruments: Default::default(),
+        recordings: None,
         length: LengthRequest::Window {
             from_bar,
             to_bar,
@@ -50,6 +73,7 @@ pub fn request(to_bar: u32) -> RenderPlanRequest {
             overlap_bars: 0,
             lookback_sec: LookbackSec::Seconds(0.0),
             mode: Mode::Mix,
+            end_bar: None,
         },
     )
 }

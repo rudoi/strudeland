@@ -7,14 +7,12 @@ import { afterAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import { HOST_JS, REPO_ROOT } from '../scripts/host/build';
+import { REPO_ROOT } from '../scripts/host/build';
 import { chunkRequest, renderChunkPlans } from '../src/lib/render/chunks';
 import type { RenderRequest } from '../src/lib/render/contract';
 import { singleChunkRequest } from '../src/lib/render/job-plan';
 import { loggedError, loggerMessage } from '../src/lib/render/logged-errors';
-
-const HOST_SOURCE = readFileSync(join(REPO_ROOT, HOST_JS), 'utf8');
-const script = new vm.Script(HOST_SOURCE, { filename: 'host.js' });
+import { host } from './helpers/host-vm';
 
 /** The single-chunk request of a two-bar linear window, 'auto' lookback, mix. */
 const REQUEST = JSON.stringify({
@@ -22,50 +20,6 @@ const REQUEST = JSON.stringify({
   chunk: { overlapBars: 0, lookbackSec: 'auto', mode: 'mix' },
 });
 const SONG = 'note("c e").s("sine")';
-
-interface Host {
-  console: { level: string; text: string }[];
-  call(fn: 'planRender' | 'query', ...args: unknown[]): Promise<any>;
-  get(name: string): any;
-}
-
-/** A fresh context with the bundle loaded. */
-function host(): Host {
-  const logged: { level: string; text: string }[] = [];
-  const sink =
-    (level: string) =>
-    (...a: unknown[]) =>
-      void logged.push({ level, text: a.map(String).join(' ') });
-  const ctx = vm.createContext({
-    console: {
-      log: sink('log'),
-      info: sink('info'),
-      debug: sink('debug'),
-      warn: sink('warn'),
-      error: sink('error'),
-    },
-    performance: { now: () => 0 },
-    setTimeout: () => 0,
-    clearTimeout: () => {},
-  });
-  vm.runInContext('Math.random = () => { throw new Error("Math.random is not available"); };', ctx);
-  script.runInContext(ctx);
-  ctx.__args = undefined;
-  return {
-    console: logged,
-    get: (name) => (ctx as any)[name],
-    async call(fn, ...args) {
-      (ctx as any).__args = args;
-      const ret = vm.runInContext(`strudelandHost.${fn}(...__args)`, ctx);
-      expect(ret).toBeUndefined();
-      // Drain microtasks (the embedder does the same); nothing waits on a timer.
-      for (let i = 0; i < 100 && (ctx as any).__strudelandResult === undefined; i++) {
-        await new Promise((r) => setImmediate(r));
-      }
-      return JSON.parse(vm.runInContext('JSON.stringify(__strudelandResult ?? null)', ctx));
-    },
-  };
-}
 
 test('the bundle loads with no DOM and installs the entry only', () => {
   const h = host();

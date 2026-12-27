@@ -11,7 +11,9 @@
 //! later leveled to -23 LUFS, which moves the leftover with it). They are never loosened to
 //! absorb a defect.
 
-use strudeland_engine::{EngineJob, SAMPLE_RATE, decay, render, unsupported_signatures};
+use strudeland_engine::{
+    EngineJob, SAMPLE_RATE, SampleBank, decay, render, unsupported_signatures,
+};
 use strudeland_host::{ExportPreset, Host, LengthRequest, PlannedRender, RenderPlanRequest};
 
 const SR: f64 = SAMPLE_RATE as f64;
@@ -46,6 +48,7 @@ fn plan(host: &Host, voice: &str) -> PlannedRender {
     let request = RenderPlanRequest {
         length: LengthRequest::Length { bars: 1 },
         instruments: Default::default(),
+        recordings: None,
         preset: Some(ExportPreset::OneShot),
         include_events: None,
         chunk: None,
@@ -77,10 +80,12 @@ fn render_past(name: &str, job_text: &str, extra: u64) -> (Vec<Vec<f32>>, u64) {
     let refused = unsupported_signatures(&job);
     assert!(refused.is_empty(), "{name}: unsupported {refused:?}");
     let frames = job.frames;
-    let short = render(&job).unwrap_or_else(|e| panic!("{name}: render failed: {e:?}"));
+    let short =
+        render(&job, &SampleBank::new()).unwrap_or_else(|e| panic!("{name}: render failed: {e:?}"));
     let mut longer = job.clone();
     longer.frames += extra;
-    let long = render(&longer).unwrap_or_else(|e| panic!("{name}: long render failed: {e:?}"));
+    let long = render(&longer, &SampleBank::new())
+        .unwrap_or_else(|e| panic!("{name}: long render failed: {e:?}"));
     assert!(short.errors.is_empty(), "{name}: errors {:?}", short.errors);
     assert!(long.errors.is_empty(), "{name}: errors {:?}", long.errors);
     assert_eq!(

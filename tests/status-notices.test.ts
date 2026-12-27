@@ -8,7 +8,13 @@ import {
 } from '../src/lib/status-notices';
 
 const quiet: StatusNoticesInput = {
-  runtime: { evalError: null, outputError: null, tempoOverride: false, engineWarnings: [] },
+  runtime: {
+    evalError: null,
+    outputError: null,
+    tempoOverride: false,
+    recordingWarnings: [],
+    engineWarnings: [],
+  },
   session: { error: null, metaError: null, notice: null },
   prefs: { error: null },
   control: { status: 'off', path: null, detail: null },
@@ -91,6 +97,17 @@ describe('statusNotices', () => {
       'tempo override',
       { runtime: { tempoOverride: true } },
       [{ id: 'tempo-override', tone: 'warning', text: 'setcps in the code overrides meta.bpm' }],
+    ],
+    [
+      'a recording that plays although an export refuses it',
+      { runtime: { recordingWarnings: ["recording 'a': the file is cut off"] } },
+      [
+        {
+          id: "recording:recording 'a': the file is cut off",
+          tone: 'warning',
+          text: "recording 'a': the file is cut off",
+        },
+      ],
     ],
     [
       'engine warning without keys',

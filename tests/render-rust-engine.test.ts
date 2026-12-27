@@ -25,6 +25,7 @@ import {
   type JobFile,
   type ProcessResult,
 } from '../scripts/render/rust-engine';
+import { corpusRecordings } from '../scripts/render/corpus-recordings';
 import { HarnessError } from '../scripts/render/transfer';
 import { expectedFrames, type RenderError, type RenderRequest } from '../src/lib/render/contract';
 import { planEngineJob, type EngineJob } from '../src/lib/render/engine-job';
@@ -414,6 +415,28 @@ describe('runEngine', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('the folder of the recordings is passed on when there is one', async () => {
+    const dir = tmp();
+    try {
+      const { runner, calls } = fakeEngine();
+      await runEngine('/e', tinyJob(), dir, 'r', runner, false, '/songs/recordings');
+      await runEngine('/e', tinyJob(), dir, 'r', runner);
+      expect(calls[0]!.args.slice(5)).toEqual(['--recordings', '/songs/recordings']);
+      expect(calls[1]!.args).toHaveLength(5);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the corpus recordings are described from their headers', () => {
+    expect(corpusRecordings()).toEqual({
+      'long-take': { frames: 264600, sampleRate: 44100, channels: 1 },
+      'mono-48k': { frames: 48000, sampleRate: 48000, channels: 1 },
+      'stereo-24': { frames: 22050, sampleRate: 44100, channels: 2 },
+      'stereo-float': { frames: 44100, sampleRate: 44100, channels: 2 },
+    });
   });
 
   test('a job file renders more than once and is neither rewritten nor deleted', async () => {

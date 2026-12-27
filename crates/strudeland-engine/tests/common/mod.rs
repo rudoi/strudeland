@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use strudeland_engine::EngineJob;
+use strudeland_engine::{EngineJob, SampleBank, SampleBuffer};
 
 /// The repository root.
 pub fn repo_root() -> PathBuf {
@@ -38,6 +38,18 @@ pub fn try_load_job(file: &str) -> Result<EngineJob, String> {
 /// The job `tests/refs/<file>`; panics on any error.
 pub fn load_job(file: &str) -> EngineJob {
     try_load_job(file).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The corpus recordings a job names, decoded.
+pub fn corpus_bank(job: &EngineJob) -> SampleBank {
+    let mut bank = SampleBank::new();
+    for stem in job.samples.values().flat_map(|s| s.lists()).flatten() {
+        let path = repo_root().join(format!("tests/render/corpus/recordings/{stem}.wav"));
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let buffer = SampleBuffer::from_wav(&bytes).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        bank.insert(stem.clone(), buffer);
+    }
+    bank
 }
 
 /// One pause of [`base_job`] with its single hap (value 0).

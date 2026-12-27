@@ -2,7 +2,7 @@
 //! [`SingleChunk`] exactly one) mirrors `RenderPlanInput` in `src/lib/render/contract.ts`, plus
 //! the host-only `timeoutSec`; the bundle validates its length request and its chunk.
 
-use std::{fmt, time::Duration};
+use std::{collections::BTreeMap, fmt, time::Duration};
 
 use serde::{Deserialize, Deserializer, Serialize, de};
 use strudeland_project::{InstrumentSnapshot, validate_instrument_snapshot};
@@ -99,6 +99,9 @@ pub struct SingleChunk {
     pub overlap_bars: u32,
     pub lookback_sec: LookbackSec,
     pub mode: Mode,
+    /// The end of the render the chunk is part of, where it goes on past the chunk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_bar: Option<u32>,
 }
 
 /// The longest planning timeout a request may set, in seconds (one day).
@@ -142,6 +145,33 @@ pub enum ExportPreset {
     OneShot,
 }
 
+/// What the song's project has under one stem (`RecordingInfo` in `recordings.ts`): a WAV's header,
+/// or why it cannot be read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum RecordingInfo {
+    Header {
+        frames: u64,
+        sample_rate: u32,
+        channels: u16,
+    },
+    Unreadable {
+        error: String,
+    },
+}
+
+/// A project's recordings by stem.
+pub type RecordingInfos = BTreeMap<String, RecordingInfo>;
+
+/// What a render knows of the project's recordings (`ProjectRecordings` in `recordings.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ProjectRecordings {
+    Listed(RecordingInfos),
+    /// Why the recordings folder cannot be read. Only a song that names a recording is refused.
+    Unreadable(String),
+}
+
 /// A whole render's planning request: every chunk's engine job in one host call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -153,6 +183,10 @@ pub struct RenderPlanRequest {
         skip_serializing_if = "InstrumentSnapshot::is_empty"
     )]
     pub instruments: InstrumentSnapshot,
+    /// The recordings of the song's project: empty when it has none, `None` when the song is in
+    /// no project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recordings: Option<ProjectRecordings>,
     pub length: LengthRequest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<ExportPreset>,
@@ -277,6 +311,7 @@ mod tests {
                     overlap_bars: 1,
                     lookback_sec: LookbackSec::Auto,
                     mode: Mode::Stems,
+                    end_bar: None,
                 },
             ),
             (
@@ -285,6 +320,7 @@ mod tests {
                     overlap_bars: 0,
                     lookback_sec: LookbackSec::Seconds(2.5),
                     mode: Mode::Mix,
+                    end_bar: None,
                 },
             ),
         ] {
@@ -323,6 +359,7 @@ mod tests {
         RenderPlanRequest {
             length,
             instruments: Default::default(),
+            recordings: None,
             preset: None,
             include_events: None,
             chunk: None,
@@ -399,6 +436,7 @@ mod tests {
                 overlap_bars: 1,
                 lookback_sec: LookbackSec::Auto,
                 mode: Mode::Mix,
+                end_bar: None,
             }),
             timeout_sec: Some(5.0),
             ..plan_req(LengthRequest::Window {
@@ -441,6 +479,61 @@ mod tests {
         let entry = request.instruments.remove("lead").unwrap();
         request.instruments.insert("../lead".into(), entry);
         assert!(request.validate().unwrap_err().contains("../lead"));
+    }
+
+    #[test]
+    fn recordings_keep_no_project_apart_from_an_empty_one() {
+        let request = |recordings| RenderPlanRequest {
+            recordings,
+            ..plan_req(LengthRequest::Length { bars: 1 })
+        };
+        let infos = RecordingInfos::from([
+            (
+                "a take".to_string(),
+                RecordingInfo::Header {
+                    frames: 48_000,
+                    sample_rate: 48_000,
+                    channels: 2,
+                },
+            ),
+            (
+                "bad".to_string(),
+                RecordingInfo::Unreadable {
+                    error: "no audio in the file".into(),
+                },
+            ),
+        ]);
+        for (recordings, wire) in [
+            (None, r#"{"length":{"kind":"length","bars":1}}"#),
+            (
+                Some(ProjectRecordings::Listed(RecordingInfos::new())),
+                r#"{"recordings":{},"length":{"kind":"length","bars":1}}"#,
+            ),
+            (
+                Some(ProjectRecordings::Unreadable("denied".into())),
+                r#"{"recordings":"denied","length":{"kind":"length","bars":1}}"#,
+            ),
+            (
+                Some(ProjectRecordings::Listed(infos)),
+                r#"{"recordings":{"a take":{"frames":48000,"sampleRate":48000,"channels":2},"bad":{"error":"no audio in the file"}},"length":{"kind":"length","bars":1}}"#,
+            ),
+        ] {
+            let r = request(recordings);
+            assert_eq!(r.to_json().unwrap(), wire);
+            assert_eq!(serde_json::from_str::<RenderPlanRequest>(wire).unwrap(), r);
+        }
+        for bad in [
+            r#"{"recordings":{"a":{"frames":1,"sampleRate":1}},"length":{"kind":"clip"}}"#,
+            r#"{"recordings":{"a":{"error":"x","frames":1}},"length":{"kind":"clip"}}"#,
+            r#"{"recordings":{"a":{"error":1}},"length":{"kind":"clip"}}"#,
+            r#"{"recordings":1,"length":{"kind":"clip"}}"#,
+            r#"{"recordings":["a"],"length":{"kind":"clip"}}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<RenderPlanRequest>(bad).is_err(),
+                "accepted: {bad}"
+            );
+        }
     }
 
     #[test]

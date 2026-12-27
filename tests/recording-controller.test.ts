@@ -611,6 +611,20 @@ describe('record', () => {
     });
   });
 
+  test('record while a song still loads cancels its start, also with the song off', async () => {
+    const h = await armed();
+    h.playback.arm({ start: 'verse' });
+    const loading = deferred();
+    h.rt.hold(loading.promise);
+    const play = h.rt.runtime.evaluate('song');
+    await h.c.record({ song: false, metronome: false, countIn: false });
+    expect(h.log.slice(0, 2)).toEqual(['resumeAudio', 'runtime.stop']);
+    expect(h.st().phase).toBe('recording');
+    loading.resolve();
+    await play;
+    expect(get(h.rt.runtime.store).started).toBe(false);
+  });
+
   test('a section armed while stopped is saved: start here, or loop this section', async () => {
     const h = await armed();
     h.playback.arm({ start: 'verse' });

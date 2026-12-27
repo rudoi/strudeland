@@ -21,7 +21,7 @@ for the overview and [CONTRIBUTING.md](CONTRIBUTING.md) for contributor guidance
 | Render the corpus, run gates and parity against goldens (needs Chromium once: `bunx playwright install chromium`; exit 0 pass, 1 a fixture failed or errored or a mutation was missed, 2 harness error: Chromium or the render build missing, bad arguments). `--engine rust` renders with the Rust engine (cargo-built, or `STRUDELAND_ENGINE_BIN`), judges it against the superdough goldens with `PROFILES.engine` and reports fixtures it cannot play as `unsupported`; with `--update-goldens` it exits 2. `--planner host` (requires `--engine rust`; default `page`) plans each engine job with one single-chunk `plan-render` of the headless host (cargo-built, or `STRUDELAND_HOST_BIN`) instead of the render page, and skips the render-page build; `--planner batch` plans like `host` and renders each fixture's main window through the whole Rust pipeline (a `PipelineRenderer`: `strudeland-render`, cargo-built, or `STRUDELAND_RENDER_BIN`) | `bun run render:check [fixture\|glob\|tag:<tag>]… [--engine superdough\|rust] [--planner page\|host\|batch] [--update-goldens] [--keep-wav] [--no-mutations] [--concurrency N] [--rebuild] [--out DIR]` |
 | Check (or with `--write` regenerate) the engine's JS vectors (`crates/strudeland-engine/tests/vectors/`; exit 1: they differ) | `bun run engine:vectors [--write]` |
 | Check (or with `--write` regenerate) the engine's Chromium references (`crates/strudeland-engine/tests/refs/`: micro cases and fixture jobs; also writes `v8-math.json` (a Chromium-evaluated JS math reference) and renders the measured-floor cases (`mod-lfo-note`, `vowel-formants`) eight times; needs Chromium; exit 1: they differ, over budget or a case failed, 2: bad arguments or harness error) | `bun run engine:refs [--write] [name…]` |
-| Render an engine job with the Rust engine (the binary `render:check --engine rust` runs; exit 1: render errors, 2: bad input) | `cargo run -p strudeland-engine -- render --job <file> --out <file.wav>` |
+| Render an engine job with the Rust engine (the binary `render:check --engine rust` runs; exit 1: render errors, 2: bad input; `--recordings`: the folder of the recordings the job names) | `cargo run -p strudeland-engine -- render --job <file> --out <file.wav> [--recordings DIR]` |
 | List what the Rust engine cannot play in a job (the unsupported signatures, one line of JSON `[{ s, keys, firstBar }]`; the only unsupported detection, called by `rust-engine.ts`; exit 0, 2: bad job) | `cargo run -p strudeland-engine -- signatures --job <file\|->` |
 | Rebuild the headless host's bundle `crates/strudeland-host/js/host.js` (and `host.inputs.json`) after a Strudel sync or an edit of anything it bundles | `bun run host:build` |
 | Regenerate the committed Tauri IPC bindings `src/lib/ipc/bindings.ts` (command names and argument keys, event names, command error kinds) from `src-tauri/src` after a command, event or kind change (exit 1: a command it cannot read, 2: bad arguments) | `bun run ipc:build` |
@@ -79,12 +79,16 @@ the V8 download the host brings.
   `live-clock.ts` (the live clock: the audible playhead and cps across live tempo and meter
   edits, over a `ClockPort` the runtime builds on the scheduler; the edit history and phase
   offset, snapshotted as one value; no Strudel imports),
-  `song.ts` (the `song(meta, parts)` pattern, registered in the eval scope; it follows the live
+  `recordings.ts` (project recordings in songs, `samples({ take: 'recording:stem' })`: reads and
+  checks the map, words every message, wraps `samples` and `getDuration` for the app, the render page
+  and the host; no Strudel, DOM or Tauri imports), `song.ts` (the `song(meta, parts)` pattern, registered in the eval scope; it follows the live
   transport segments unless a query passes its own in `controls._segments`, as `runtime.query`
   does with `LINEAR_SEGMENTS`). `src/lib/audio/` the `AudioBackend` seam (`SuperdoughBackend` in
   `superdough.ts` adds the Web Audio graph and the master latency: the graph feeds previews, the
   metronome, the output clock and memo playback; the master latency feeds the take's output
-  delay; and `scope-tap.ts`, the
+  delay; `recording-sounds.ts`, which registers a song's recordings as superdough sounds and
+  fades them out on a requested stop; and
+  `scope-tap.ts`, the
   master-output analyser behind `readScope`; `playback-api.ts`, the only Tauri caller for live
   playback, and `rust.ts`, the Rust backend over it, tested with `tests/helpers/fake-playback-api.ts`). The master meter and limiter: `master-dsp.ts`
   (the limiter and level maths), `master-worklet.ts` and `master-tap.ts` (the superdough tap);
@@ -227,12 +231,18 @@ the V8 download the host brings.
   defects the gates must catch), `make-samples.ts`, and `probes/*.probe.ts` (calibration). Use
   `PROBE_EVIDENCE_DIR=<dir>` and `PROBE_LABEL=<suffix>` to direct calibration captures.
   `stem-twin.probe.ts` bisects a twin difference by stem and prints its results.
+  `recording-seams.probe.ts` compares the seams inside recordings sample by sample, in two built-in
+  songs or in any song (`--song FILE --recordings DIR`, chunk settings in its usage text). It shares
+  `gates/recording-seam.ts` with `render:check`, which adds that comparison to the seam gate of the
+  fixtures that list `seamTakes`. A seam that shows nothing fails.
   `tests/render/` the corpus (`corpus.json`, `corpus/*.js`, `samples/`) and `goldens/*.json`.
 - `crates/strudeland-engine/` the single-threaded Rust renderer of engine jobs, ported from
   superdough and Blink at the Chromium tag Playwright drives. `job` (schema 2 and validation),
   `capability` (what the engine plays: the key allowlist audited in `controls.md`, the
   sounds, chain and modulator keys, the unsupported detection behind the binary's `signatures`
   subcommand, called by `scripts/render/rust-engine.ts`, and the `controls --json` dump),
+  `sample` (recordings: the decoded `SampleBank`, a port of superdough's sampler),
+  `buffer_source` and `resample` (Blink's buffer source and the resampler of `decodeAudioData`),
   `params` (the typed controls a voice reads, superdough's defaults and its mutation of a hap
   value), `coerce` (JS `Number`, `String`, truthiness and `Math.max`/`min`), `js` (superdough's seeding and `String(number)`),
   `jsmath` (V8's `Math.*` bit for bit: CORE-MATH and V8 ports, the host `pow`/`tanh`),
@@ -318,13 +328,16 @@ the V8 download the host brings.
   sidecar build, the input selection over the saved `RecordingInput` and the repair skip;
   `TakeError`; the fakes in `testing`). `crates/strudeland-project/src/recordings.rs`
   names, lists, renames and deletes memos, owns the sidecar (schema 1) and repairs `.partial` files.
+  `Project::snapshot` returns the instrument pins and recordings (`RecordingSnapshot`) of one render.
   `src-tauri/src/recording.rs` the wire types, the mapping of `TakeError` and `TakeEvent` to
   `CommandError` and `recording://state`, `SystemPlatform` (the microphone permission),
   `AppSink`, `RecorderState` and the commands (the saved input is `strudeland-project`'s
   `RecordingInput`, `recording.json` in the app data dir);
   `src-tauri/Info.plist` (`NSMicrophoneUsageDescription`) and `Entitlements.plist` (audio input).
   `src/lib/recording/`: `api.ts` (the only Tauri caller for recording), `controller.ts` (the take
-  state machine), `backing.ts`, `sync.ts`, `memos.ts`, `memo-ui.ts`, `types.ts`. `src/lib/audio/`
+  state machine), `song-recordings.ts` (the open project's recordings for the song that plays: read
+  through `recording_snapshot`, loaded inside `samples()`, registered when the pattern takes over),
+  `backing.ts`, `sync.ts`, `memos.ts`, `memo-ui.ts`, `types.ts`. `src/lib/audio/`
   `metronome.ts`, `memo-player.ts`, `output-clock.ts`; UI in `RecordControls`, `MemoList`,
   `DevicePicker` and `ui/Meter`. Tests use `tests/helpers/fake-recording-api.ts` and
   `fake-audio-graph.ts`.
@@ -490,6 +503,19 @@ the V8 download the host brings.
   provisional until it is validated by loopback measurement. See the
   [capture-timestamp probe](crates/strudeland-record/README.md#the-capture-timestamp-question).
   Change the constant and the pinned test together.
+- Recordings in songs: `src/lib/strudel/recordings.ts` owns the `recording:` address, its checks and
+  its messages; the app, the render page and the host all go through it. Renders place recordings,
+  and only recordings, on whole frames counted from the song's start (`chunkHapTiming` in `plan.ts`),
+  and each chunk of a song with recordings begins on a multiple of the render quantum counted from
+  there (`recordingWindow`), with every take that a negative `nudge` starts before its end. So a
+  chunk seam inside a take is equal sample by sample, moving pitch included. A recording's onset on the
+  first frame of a quantum moves on by one frame, because the worklet LFOs begin in the first quantum
+  after it and get it as a float32. The planner queries a song with recordings through
+  `withOwnModulators`, so a note has the same `lfo`, `env` and `bmod` in every chunk; other songs keep
+  the copies their queries add. An export never writes
+  over a file a project is made of (`SourceFile` in `crates/strudeland-project`). A corpus fixture that plays recordings sets
+  `usesRecordings` and takes its WAVs from `tests/render/corpus/recordings/` (generated by
+  `make-samples.ts`, never a user's recording); its `seamTakes` lists the seams that lie inside a take.
 - Transcription: constants live in `crates/strudeland-transcribe/src/consts.rs`; the provisional
   ones are retuned only against real memos and every change goes in the crate README's tuning log.
   Segmentation requires a pitched frame at the voicing threshold. The report keeps per-bar tie

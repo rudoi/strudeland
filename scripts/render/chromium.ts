@@ -1,12 +1,14 @@
 /**
- * Headless Chromium for the render page: a local static server (`dist-render/` and the corpus
- * samples) and one fresh page per render. Imports Playwright: never import this from a test.
+ * Headless Chromium for the render page: a local static server (`dist-render/`, the corpus
+ * samples and a folder of recordings) and one fresh page per render. Imports Playwright: never
+ * import this from a test.
  */
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { RenderError } from '../../src/lib/render/contract';
+import { CORPUS_RECORDINGS } from './corpus-recordings';
 import { HarnessError, pageError, resolveStatic, withTimeout } from './transfer';
 
 export const CALL_TIMEOUT_MS = 60_000;
@@ -42,6 +44,9 @@ export class Chromium {
   private browser: Browser | null = null;
   private opening: Promise<void> | null = null;
 
+  /** `recordings` is the folder served at `/recordings/`. */
+  constructor(private readonly recordings: string = CORPUS_RECORDINGS) {}
+
   /** `http://127.0.0.1:<port>` (a secure context, which `audioWorklet.addModule` needs). */
   get origin(): string {
     if (!this.server) throw new Error('chromium not open');
@@ -61,13 +66,18 @@ export class Chromium {
     if (!existsSync(resolve(DIST_DIR, 'index.html'))) {
       throw new HarnessError('build-missing', 'render page not built: run bun run render:build');
     }
+    const folders = [
+      { path: '/samples/', dir: SAMPLES_DIR },
+      { path: '/recordings/', dir: this.recordings },
+    ];
     this.server = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
       async fetch(req) {
         const path = new URL(req.url).pathname;
-        const file = path.startsWith('/samples/')
-          ? resolveStatic(SAMPLES_DIR, path.slice('/samples'.length))
+        const folder = folders.find((d) => path.startsWith(d.path));
+        const file = folder
+          ? resolveStatic(folder.dir, path.slice(folder.path.length))
           : resolveStatic(DIST_DIR, path === '/' ? '/index.html' : path);
         if (file === null) return new Response('not found', { status: 404 });
         const f = Bun.file(file);

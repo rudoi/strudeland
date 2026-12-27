@@ -6,11 +6,13 @@
 import { SAMPLE_RATE } from './contract';
 import { LOOKBACK_MARGIN_SEC } from './thresholds';
 import { hapTiming, type RenderTiming } from './timing';
+import { recordingOf, sliceSeconds, type DeclaredRecordings } from '../strudel/recordings';
 
 export interface RenderEvent {
   /** Onset in layout seconds. */
   tSec: number;
-  /** Whole duration in seconds (not the clipped hap part). */
+  /** Whole duration in seconds (not the clipped hap part). For a recording, how long it plays
+   *  (`voiceSec`). */
   durSec: number;
   /** floor(whole.begin) (layout bar). */
   bar: number;
@@ -58,6 +60,9 @@ export interface EventSource {
   value: Record<string, unknown>;
   wholeBeginCycles: number;
   wholeDurCycles: number;
+  /** `Number(hap.duration)`, which `clip` and `duration` change; default the whole's length. Only
+   *  a recording's `durSec` counts it: a take cut off early at a chunk seam is heard. */
+  playedDurCycles?: number;
 }
 
 /** A finite number from a number or numeric string, else null. */
@@ -256,11 +261,30 @@ function exportFilterTailSec(v: Record<string, unknown>): number {
   return Math.min(FILTER_MAX_TAIL_SEC, implicitSeconds + seconds * (doubled ? 2 : 1));
 }
 
+/** How long a hap's voice sounds before its release. Superdough's sampler plays the whole slice
+ *  when `clip`, `loop` and `release` are all unset, however long the hap is; with one of them set
+ *  a recording lasts as long as the hap plays. Every other voice counts for the hap's whole. The
+ *  effects of an `FX` entry live until the hap ends, so there it is the longer of the two. */
+function voiceSec(
+  v: Record<string, unknown>,
+  wholeSec: number,
+  playedSec: () => number,
+  recordings: DeclaredRecordings | undefined,
+): number {
+  const played = recordingOf(v, recordings);
+  if (played === null) return wholeSec;
+  const hapSec = playedSec();
+  if (v.clip != null || v.loop != null || v.release != null) return hapSec;
+  const slice = sliceSeconds(v, played.bank, recordings!.infos);
+  return fxEntries(v).length > 0 ? Math.max(slice, hapSec) : slice;
+}
+
 function toEvent(
   src: EventSource,
   cps: number,
   engineTiming = false,
   timing?: RenderTiming,
+  recordings?: DeclaredRecordings,
 ): RenderEvent {
   const raw: unknown = src.value;
   let v: Record<string, unknown>;
@@ -273,10 +297,13 @@ function toEvent(
   const delayAmount = timingNum(v.delay);
   const note = typeof v.note === 'number' || typeof v.note === 'string' ? v.note : null;
   const time = hapTiming(src.wholeBeginCycles, src.wholeDurCycles, 0, cps, timing);
+  const playedSec = () =>
+    hapTiming(src.wholeBeginCycles, src.playedDurCycles ?? src.wholeDurCycles, 0, cps, timing)
+      .duration;
 
   return {
     tSec: time.phaseSec ?? time.t,
-    durSec: time.duration,
+    durSec: voiceSec(v, time.duration, playedSec, recordings),
     bar: Math.floor(src.wholeBeginCycles),
     s: typeof v.s === 'string' ? v.s : '',
     orbit: timingNum(v.orbit ?? undefined) ?? 1,
@@ -325,9 +352,12 @@ export function eventsFromValues(
   sources: EventSource[],
   cps: number,
   timing?: RenderTiming,
+  recordings?: DeclaredRecordings,
 ): RenderEvent[] {
   if (!Number.isFinite(cps) || cps <= 0) throw new RangeError(`invalid cps ${cps}`);
-  return sources.map((s) => toEvent(s, cps, false, timing)).sort((a, b) => a.tSec - b.tSec);
+  return sources
+    .map((s) => toEvent(s, cps, false, timing, recordings))
+    .sort((a, b) => a.tSec - b.tSec);
 }
 
 /** The export's lifetime model follows the engine duration and numeric coercions. Keep the
@@ -338,11 +368,12 @@ export function exportTimingEvent(
   duration: number,
   cps: number,
   timing?: RenderTiming,
+  recordings?: DeclaredRecordings,
 ) {
   const src = { value, wholeBeginCycles: onset, wholeDurCycles: duration };
   const djf = Math.fround(engineNum(value.djf ?? undefined) ?? 0.5);
   return {
-    ...toEvent(src, cps, true, timing),
+    ...toEvent(src, cps, true, timing, recordings),
     filterTailSec: exportFilterTailSec(value),
     djFilter: djf < 0.49 || djf > 0.51,
   };

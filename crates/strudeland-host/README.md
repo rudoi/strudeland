@@ -44,8 +44,11 @@ module state leaks from one song to the next.
 `plan_render` (`plan-render`) plans a whole render in one call, for `strudeland render`, instead of
 one request (and one evaluation of the song) per chunk. The request is a `RenderPlanRequest`:
 `{"length":{"kind":"clip"|"section"|"length"|"window",...},"preset"?,"includeEvents"?,
-"chunk"?,"timeoutSec"?,"instruments"?}`. The optional `instruments` object maps
+"chunk"?,"timeoutSec"?,"instruments"?,"recordings"?}`. The optional `instruments` object maps
 project pin IDs to validated instrument definitions. Requests without pins omit this field.
+`recordings` maps every stem of the song's project to its WAV header or to the reason it cannot be
+read. It is one string, the reason, when the folder itself cannot be read, and is left out for a song
+outside a project.
 The bundle's `planRender` (`src/lib/render/job-plan.ts`):
 
 1. resolves the length request against the song's `meta` (a clip with `loops`, a section, the

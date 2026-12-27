@@ -70,6 +70,10 @@ pub enum ScheduleError {
         "RangeError: Failed to execute '{0}' on 'AudioScheduledSourceNode': The {0} time provided ({1}) is less than the minimum bound (0)."
     )]
     Negative(&'static str, String),
+    #[error(
+        "RangeError: Failed to execute 'start' on 'AudioBufferSourceNode': The offset provided ({0}) is less than the minimum bound (0)."
+    )]
+    NegativeOffset(String),
     #[error("InvalidStateError: Failed to execute '{0}' on 'AudioScheduledSourceNode': {1}")]
     State(&'static str, &'static str),
 }
@@ -216,11 +220,11 @@ impl Schedule {
         })
     }
 
-    fn finish(&mut self) {
+    /// `Finish()`, also called by a buffer source at the end of its buffer.
+    pub fn finish(&mut self) {
         self.state = PlaybackState::Finished;
     }
 
-    #[cfg(test)]
     pub fn finished(&self) -> bool {
         self.state == PlaybackState::Finished
     }

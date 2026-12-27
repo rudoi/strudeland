@@ -473,6 +473,26 @@ are listed at the end.
 | zrand | - | ignored | - | - | - |
 | zzfx | - | ignored | - | - | - |
 
+## Recordings
+
+The table above is about synth voices. The keys below do nothing for a synth; superdough's sampler
+(`sampler.mjs`) reads them, so for a recording of the project they have a class of their own. Every
+other key has the class it has above; `clip`, `loop` and `release` also decide whether a recording
+lasts as long as the hap or as long as its slice. A recording also refuses the modulator targets
+that a noise source refuses, since it has no `frequency` either.
+
+| key | class | engine module | owner |
+|---|---|---|---|
+| begin | implemented | voice | - |
+| cut | unsupported | - | #18 |
+| end | implemented | voice | - |
+| loop | implemented | voice | - |
+| loopBegin | implemented | voice | - |
+| loopEnd | implemented | voice | - |
+| nudge | implemented | voice | - |
+| speed | implemented | sample | - |
+| unit | implemented | sample | - |
+
 ## Sounds the engine refuses
 
 | sound | owner |
@@ -482,4 +502,4 @@ are listed at the end.
 | wt_* | #18 |
 | z_* | #53 |
 | zzfx | #53 |
-| (samples and soundfonts: any other name) | #18 |
+| (samples and soundfonts: any other name that is not a recording) | #18 |

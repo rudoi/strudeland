@@ -211,8 +211,13 @@ describe('eventSources and schedule events', () => {
     const { selected } = selectHaps([hap(21, 21.5, { s: 'b' }), hap(20, 22, { s: 'a', note: 60 })]);
     const src = eventSources(selected);
     expect(src).toEqual([
-      { value: { s: 'a', note: 60 }, wholeBeginCycles: 20, wholeDurCycles: 2 },
-      { value: { s: 'b' }, wholeBeginCycles: 21, wholeDurCycles: 0.5 },
+      {
+        value: { s: 'a', note: 60 },
+        wholeBeginCycles: 20,
+        wholeDurCycles: 2,
+        playedDurCycles: 2,
+      },
+      { value: { s: 'b' }, wholeBeginCycles: 21, wholeDurCycles: 0.5, playedDurCycles: 0.5 },
     ]);
     const events = eventsFromValues(src, cps);
     expect(events.map((e) => e.tSec)).toEqual([40, 42]);

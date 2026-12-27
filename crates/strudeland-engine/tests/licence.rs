@@ -110,6 +110,39 @@ fn the_compressor_carries_its_blink_header() {
 }
 
 #[test]
+fn the_recording_files_carry_their_chromium_headers() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sources: [(&str, &[&str]); 3] = [
+        (
+            "buffer_source.rs",
+            &["modules/webaudio/audio_buffer_source_handler.cc"],
+        ),
+        (
+            "resample.rs",
+            &[
+                "media/base/sinc_resampler.cc",
+                "platform/audio/audio_bus.cc",
+            ],
+        ),
+        (
+            "sample.rs",
+            &[
+                "media/base/audio_sample_types.h",
+                "platform/audio/audio_bus.cc",
+            ],
+        ),
+    ];
+    for (file, sources) in sources {
+        let text = std::fs::read_to_string(src.join(file)).unwrap();
+        assert!(has_header(&text), "{file} ports Chromium");
+        let first = text.lines().next().unwrap();
+        for f in sources {
+            assert!(first.contains(f), "{file} header names {f}");
+        }
+    }
+}
+
+#[test]
 fn the_rule_detects_blink_mentions() {
     assert!(mentions_blink("see oscillator_handler.cc."));
     assert!(mentions_blink("platform/audio/biquad.cc"));

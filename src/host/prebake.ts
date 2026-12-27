@@ -9,6 +9,11 @@ import * as draw from '@strudel/draw';
 import * as mini from '@strudel/mini';
 import * as tonal from '@strudel/tonal';
 import { registerInstrumentOperation } from '../lib/strudel/instruments';
+import {
+  recordingScope,
+  snapshotRecordings,
+  type RecordingSource,
+} from '../lib/strudel/recordings';
 import { song } from '../lib/strudel/song';
 import { shims } from './shims';
 import { SUPERDOUGH_FUNCTIONS } from './superdough-names';
@@ -36,9 +41,22 @@ export function superdoughStubs(): Record<string, () => unknown> {
   return stubs;
 }
 
-/** Runs once per runtime, before the first evaluate. `shims` and the stubs come last, so they
- *  win over any same-named export of the real modules. */
-export async function hostPrebake(): Promise<void> {
-  await core.evalScope(core, mini, tonal, draw, { song }, shims, superdoughStubs());
+/** Runs once per runtime, before the first evaluate. `shims` and the stubs come after the real
+ *  modules, so they win over any same-named export; the recording functions wrap two of the stubs
+ *  and come last. Without `recordings` the song is in no project. */
+export async function hostPrebake(
+  recordings: RecordingSource = snapshotRecordings(null),
+): Promise<void> {
+  const stubs = superdoughStubs();
+  await core.evalScope(
+    core,
+    mini,
+    tonal,
+    draw,
+    { song },
+    shims,
+    stubs,
+    recordingScope(recordings, { samples: stubs.samples!, getDuration: stubs.getDuration! }),
+  );
   registerInstrumentOperation();
 }

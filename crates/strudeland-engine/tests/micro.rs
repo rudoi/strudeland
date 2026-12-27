@@ -23,7 +23,7 @@ use strudeland_engine::wav::read_f32;
 use strudeland_engine::{ErrorKind, render};
 
 mod common;
-use common::{refs_dir, repo_root, try_load_job};
+use common::{corpus_bank, refs_dir, repo_root, try_load_job};
 
 fn sources_dir() -> PathBuf {
     repo_root().join("tests/render/engine-micro")
@@ -98,9 +98,10 @@ fn kind_name(k: ErrorKind) -> &'static str {
 }
 
 /// The evidence directories a threshold may cite.
-const EVIDENCE_PREFIXES: [&str; 2] = [
+const EVIDENCE_PREFIXES: [&str; 3] = [
     "plans/0010-rust-engine-core/evidence/",
     "plans/0011-engine-effects/evidence/",
+    "plans/0193-project-recordings/evidence/",
 ];
 
 /// Whether a case gated on platform `p` is judged here. Only `"macos"` exists (the compressor
@@ -137,7 +138,7 @@ fn check_case(name: &str, threshold: &Value, judge_null: bool) -> Result<Option<
     if reference.sample_rate != 44100 {
         return Err(format!("reference is {} Hz", reference.sample_rate));
     }
-    let rendered = render(&job).map_err(|e| format!("render: {e}"))?;
+    let rendered = render(&job, &corpus_bank(&job)).map_err(|e| format!("render: {e}"))?;
     let (rc, ec) = (reference.channels.len(), rendered.channels.len());
     if rc != ec {
         return Err(format!("{ec} channels, the reference has {rc}"));
@@ -199,7 +200,7 @@ fn check_case(name: &str, threshold: &Value, judge_null: bool) -> Result<Option<
         ));
     }
     if !judge_null {
-        let repeat = render(&job).map_err(|e| format!("repeat render: {e}"))?;
+        let repeat = render(&job, &corpus_bank(&job)).map_err(|e| format!("repeat render: {e}"))?;
         if residual_db(&rendered.channels, &repeat.channels) != Some(f64::NEG_INFINITY) {
             return Err("repeat render differs on the same host".into());
         }
@@ -223,6 +224,73 @@ fn every_micro_case_has_refs_a_threshold_and_a_source() {
     assert_eq!(
         thresholds, sources,
         "thresholds.json cases vs tests/render/engine-micro: every case needs a threshold"
+    );
+}
+
+/// Why a case would pass without testing anything: its reference is silent (`-inf` for any silent
+/// render), or it is a `sample-*` case and no hap of its job plays a recording.
+fn empty_case_problems(name: &str, reference: &[Vec<f32>], job: &Value) -> Vec<String> {
+    let mut problems = Vec::new();
+    if reference.iter().flatten().all(|&x| x == 0.0) {
+        problems.push(format!("{name}: the reference is silent"));
+    }
+    let plays_a_recording = |hap: &Value| {
+        let value = &job["values"][hap["v"].as_u64().expect("a hap has a value") as usize];
+        let sound = value["s"].as_str().unwrap_or("");
+        job["samples"].get(sound).is_some()
+    };
+    let pauses = job["pauses"].as_array().expect("a job has pauses");
+    let mut haps = pauses.iter().flat_map(|p| p["haps"].as_array().unwrap());
+    if name.starts_with("sample-") && !haps.any(plays_a_recording) {
+        problems.push(format!("{name}: no hap plays a recording"));
+    }
+    problems
+}
+
+/// No case is silent on purpose. One that has to be is named here, with its reason.
+#[test]
+fn every_micro_case_sounds() {
+    let mut problems = Vec::new();
+    for name in &indexed_cases() {
+        let wav = std::fs::read(refs_dir().join(format!("{name}.wav"))).unwrap();
+        let reference = read_f32(&wav).unwrap().channels;
+        let job = read_json(&format!("{name}.job.json"));
+        problems.extend(empty_case_problems(name, &reference, &job));
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn the_empty_case_check_catches_each_rule() {
+    let job = |haps: Value| {
+        serde_json::json!({
+            "pauses": [{ "haps": [] }, { "haps": haps }],
+            "values": [{ "s": "sine" }, { "s": "take" }],
+            "samples": { "take": ["long-take"] },
+        })
+    };
+    let recording = job(serde_json::json!([{ "v": 0 }, { "v": 1 }]));
+    let synth = job(serde_json::json!([{ "v": 0 }]));
+    let (sound, silence) = ([vec![0.0, 0.5]], [vec![0.0, -0.0], vec![0.0, 0.0]]);
+    let problems = |name, reference: &[Vec<f32>], job| {
+        let all = empty_case_problems(name, reference, job);
+        all.iter()
+            .map(|p| p.split_once(": ").unwrap().1.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(problems("sample-a", &sound, &recording), [""; 0]);
+    assert_eq!(problems("osc-a", &sound, &synth), [""; 0]);
+    assert_eq!(
+        problems("osc-a", &silence, &synth),
+        ["the reference is silent"]
+    );
+    assert_eq!(
+        problems("sample-a", &sound, &synth),
+        ["no hap plays a recording"]
+    );
+    assert_eq!(
+        problems("sample-a", &silence, &job(serde_json::json!([]))),
+        ["the reference is silent", "no hap plays a recording"]
     );
 }
 

@@ -9,6 +9,7 @@ import {
   type DevicesResult,
   type LevelEvent,
   type RecordingEntry,
+  type RecordingFiles,
   type RecordingStatus,
   type StartFields,
   type StateEvent,
@@ -33,6 +34,8 @@ export interface RecordingApi {
    */
   stop(opts: { sidecar: StopFields | null }): Promise<RecordingEntry>;
   list(root: string): Promise<RecordingEntry[]>;
+  /** The recordings a song can name, as an export finds them. */
+  snapshot(root: string): Promise<RecordingFiles>;
   /** Resolves to the new stem. */
   rename(root: string, stem: string, newStem: string): Promise<string>;
   delete(root: string, stem: string): Promise<void>;
@@ -95,6 +98,7 @@ export function createTauriRecordingApi(): RecordingApi {
       call('recording_start', { root, songStem, fields }) as Promise<{ stem: string }>,
     stop: ({ sidecar }) => call('recording_stop', { sidecar }) as Promise<RecordingEntry>,
     list: (root) => call('recording_list', { root }) as Promise<RecordingEntry[]>,
+    snapshot: (root) => call('recording_snapshot', { root }) as Promise<RecordingFiles>,
     rename: (root, stem, newStem) =>
       call('recording_rename', { root, stem, newStem }) as Promise<string>,
     delete: (root, stem) => call('recording_delete', { root, stem }) as Promise<void>,

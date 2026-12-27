@@ -4,7 +4,7 @@
 //! strudeland-render render --song <file>
 //!     [ --from N --to N --layout clip|linear | --section NAME | --length N ] [--loops N]
 //!     --out <file> [--info <file.json>] [--format wav|mp3|ogg|opus] [--bit-depth 16|24|32f]
-//!     [--loudness on|off] [--jobs N] [--plan-timeout SECS]
+//!     [--loudness on|off] [--jobs N] [--plan-timeout SECS] [--recordings DIR]
 //! strudeland-render bench [--jobs N] [--lengths FILE] [--bars N] [--out-dir DIR] <song…>
 //! ```
 //!
@@ -13,7 +13,8 @@
 //! and `--length` the other length requests; none of them is the song's clip (`--loops` sets its
 //! loop count). The format is `--format`, else the `--out` extension, else WAV (a disagreement is
 //! bad input). Defaults: loudness off (`on` is -23 LUFS with a -1 dBTP ceiling), a 32-bit float
-//! WAV, a 120 s planning timeout. `--info`
+//! WAV, a 120 s planning timeout. `--recordings` is the folder with the WAVs a song names as
+//! `recording:<stem>`; without it the song is in no project. `--info`
 //! writes `{ window, cps, structure, lookbackSec, errors, events, chunks, summary }` (camelCase).
 //! Exit codes: 0 ok; 1 the render failed (stderr `strudeland-render: <message>`, nothing
 //! written); 2 bad input (an unknown flag, an inconsistent length form or a bad length value, a
@@ -39,6 +40,8 @@ use serde::Serialize;
 use strudeland_host::{
     ChunkWindow, Layout, LengthRequest, PlanError, PlannedWindow, Structure, timeout_from_secs,
 };
+use strudeland_project::{RecordingSnapshot, SourceFile};
+use strudeland_render::export::over_source;
 use strudeland_render::{
     BitDepth, EncoderOptions, ExitClass, Format, Loudness, OnOff, OutputOptions, OutputTarget,
     RenderError, RenderOptions, Summary, bench, finish, render_audio, resolve_format, write_output,
@@ -110,6 +113,9 @@ struct RenderArgs {
     /// Planning timeout in seconds.
     #[arg(long, default_value_t = 120.0)]
     plan_timeout: f64,
+    /// The folder of the recordings the song may name (default: the song is in no project).
+    #[arg(long)]
+    recordings: Option<PathBuf>,
 }
 
 /// The length request the flags name.
@@ -166,8 +172,16 @@ fn options(a: &RenderArgs) -> Result<RenderOptions, String> {
             strudeland_host::MAX_TIMEOUT_SEC
         )
     })?;
+    let recordings = a
+        .recordings
+        .as_deref()
+        .map(RecordingSnapshot::of_folder)
+        .transpose()
+        .map_err(|e| format!("--recordings: {e}"))?
+        .map(Ok);
     Ok(RenderOptions {
         instruments: Default::default(),
+        recordings,
         length,
         jobs: a.jobs,
         plan_timeout: Some(plan_timeout),
@@ -214,8 +228,20 @@ fn run_render(a: &RenderArgs) -> Result<(), Failure> {
     let opts = options(a).map_err(Failure::BadInput)?;
     let code = std::fs::read_to_string(&a.song)
         .map_err(|e| Failure::BadInput(format!("{}: {e}", a.song.display())))?;
+    // Before the render, and again before each write: a render can take minutes.
+    let refuse_source =
+        |path: &Path| match SourceFile::among(path, &a.song, a.recordings.as_deref()) {
+            Ok(None) => Ok(()),
+            Ok(Some(source)) => Err(Failure::BadInput(over_source(path, source))),
+            Err(e) => Err(Failure::BadInput(e.to_string())),
+        };
+    refuse_source(&a.out)?;
+    if let Some(info) = &a.info {
+        refuse_source(info)?;
+    }
     let audio = render_audio(&code, &opts, &|_| {})?;
     let out = finish(&audio, &opts.output, &|_| {})?;
+    refuse_source(&a.out)?;
     write_output(&out, &OutputTarget::file(&a.out), &|_| {})?;
     if let Some(path) = &a.info {
         let info = Info {
@@ -229,6 +255,7 @@ fn run_render(a: &RenderArgs) -> Result<(), Failure> {
             summary: &out.summary,
         };
         let bytes = serde_json::to_vec(&info).map_err(|e| Failure::Failed(e.to_string()))?;
+        refuse_source(path)?;
         write_file(path, &bytes)?;
     }
     Ok(())

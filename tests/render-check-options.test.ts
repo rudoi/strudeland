@@ -212,6 +212,7 @@ const fx = (name: string, tags: string[] = []): FixtureEntry => ({
   gates: ['mix'],
   stochastic: false,
   usesSamples: false,
+  usesRecordings: false,
   rust: 'supported',
   tags,
 });

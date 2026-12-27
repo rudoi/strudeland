@@ -32,6 +32,8 @@ pub struct FakePipeline {
     pub stem_targets: Vec<PathBuf>,
     /// The paths of successful publishes.
     pub published: Vec<PathBuf>,
+    /// Called with the path of each publish just before it, as another program that acts then.
+    pub before_publish: Option<fn(&std::path::Path)>,
     /// `(n, error)`: the publish after `n` successful ones returns `error`, once.
     pub publish_error: Option<(usize, Error)>,
     /// `false`: a publish records only and touches no disk; `true`: it also publishes for real.
@@ -91,6 +93,9 @@ impl Pipeline for FakePipeline {
     }
 
     fn publish(&mut self, step: &PublishStep<'_>, bytes: &[u8]) -> Result<(), Error> {
+        if let Some(act) = self.before_publish {
+            act(step.path);
+        }
         if self
             .publish_error
             .as_ref()

@@ -953,6 +953,29 @@ mod tests {
     }
 
     #[test]
+    fn the_recordings_come_from_the_project_of_the_song() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("mix.wav");
+        let out = out.to_str().unwrap();
+        let project = strudeland_project::Project::create(&dir.path().join("p"), "test").unwrap();
+        let in_project = project.root().join("songs/main.js");
+        let recordings = |song: &str| {
+            let mut fake = ok();
+            let result = run(&["render", song, "--out", out], &mut fake);
+            assert_eq!(result.code, 0, "{}", result.stderr);
+            fake.seen.remove(0).1.recordings
+        };
+        // Empty in a project without recordings, none at all outside a project.
+        let snapshot = recordings(in_project.to_str().unwrap()).unwrap().unwrap();
+        assert!(snapshot.entries.is_empty());
+        assert_eq!(recordings(&song(dir.path())), None);
+        std::fs::write(project.recording_wav_path("take"), b"x").unwrap();
+        let snapshot = recordings(in_project.to_str().unwrap()).unwrap().unwrap();
+        assert_eq!(snapshot, project.recording_snapshot().unwrap());
+        assert!(snapshot.entries.contains_key("take"));
+    }
+
+    #[test]
     fn malformed_project_pin_fails_before_rendering_even_with_explicit_output() {
         let dir = tempfile::tempdir().unwrap();
         let project = strudeland_project::Project::create(&dir.path().join("p"), "test").unwrap();

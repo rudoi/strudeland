@@ -5,6 +5,7 @@
  */
 
 import type { InstrumentSnapshot } from '../strudel/instruments';
+import type { ProjectRecordings, RecordingInfos } from '../strudel/recordings';
 import type { SongStructure } from '../strudel/structure';
 import type { AssembledWindow } from './chunks';
 import type { UnsupportedSignature } from './engine-job';
@@ -34,6 +35,10 @@ export interface RenderRequest {
   toBar: number;
   /** Extra bars rendered after toBar, kept in the buffer (seam comparison). Integer >= 0. */
   overlapBars: number;
+  /** The end of the render this chunk is part of, where that is past `toBar + overlapBars`: a
+   *  recording of a bar in between that a negative `nudge` starts before the chunk's end plays in
+   *  it. Integer >= toBar. */
+  endBar?: number;
   /** Seconds rendered before fromBar and kept at the head of the buffer. 'auto' = the renderer
    *  computes the lookback from the schedule; a number (>= 0) overrides it (0 is the seam
    *  mutation). */
@@ -44,11 +49,16 @@ export interface RenderRequest {
   mutation?: HapMutation;
   /** Sample-pack base URL or manifest path forwarded to the renderer; opaque to gates. */
   samples?: Record<string, string>;
+  /** The recordings of the song's project, by stem. Absent: the song is in no project. */
+  recordings?: RecordingInfos;
 }
 
 /** Whole-render wire input. Evaluation captures pins before shared planning begins. */
 export interface RenderPlanInput extends RenderPlanRequest {
   instruments?: InstrumentSnapshot;
+  /** The recordings of the song's project, by stem: empty when it has none, absent when the song
+   *  is in no project. A string says why the recordings folder cannot be read. */
+  recordings?: ProjectRecordings;
 }
 
 /** `unsupported`: a hap uses a sound or control the renderer does not implement (the Rust

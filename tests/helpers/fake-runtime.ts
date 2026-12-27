@@ -1,5 +1,9 @@
 /** A runtime on a fake audio backend, with the scheduler clock and timers under the test's control. */
-import { createRuntime, type RuntimeHooks } from '../../src/lib/strudel/runtime';
+import {
+  createRuntime,
+  type EvaluateRecordings,
+  type RuntimeHooks,
+} from '../../src/lib/strudel/runtime';
 import type { AudioBackend } from '../../src/lib/audio/backend';
 import type { LevelFrame } from '../../src/lib/levels/levels';
 import type { LiveStats } from '../../src/lib/audio/playback-api';
@@ -14,6 +18,8 @@ export function fakeRuntime(
     init?: () => Promise<void>;
     prebake?: () => Promise<void>;
     hooks?: RuntimeHooks;
+    /** The project recordings of each evaluate (absent: none). */
+    recordings?: () => EvaluateRecordings;
     /** Also a fake rust backend (`rb`), on the same fake clock. */
     rust?: boolean;
     /** What the fake rust backend's `resume()` resolves to (default true). */
@@ -136,6 +142,7 @@ export function fakeRuntime(
     backends: { superdough: backend, rust },
     prebake: opts.prebake ?? (async () => {}),
     hooks: opts.hooks,
+    recordings: opts.recordings,
     resumeTimeoutMs: opts.resumeTimeoutMs,
     limiter: opts.limiter,
     setInterval: (fn) => {

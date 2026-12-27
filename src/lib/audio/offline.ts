@@ -25,15 +25,24 @@ import { Orbit, SuperdoughAudioController } from 'superdough/superdoughoutput.mj
 import type { AudioBackend } from './backend';
 import type { RenderError, RenderRequest } from '../render/contract';
 import { eventsFromValues, type RenderEvent } from '../render/schedule';
-import { hapTiming, type RenderTiming } from '../render/timing';
+import type { RenderTiming } from '../render/timing';
+import {
+  mapBank,
+  recordingOf,
+  type DeclaredRecordings,
+  type RecordingBanks,
+} from '../strudel/recordings';
 import {
   bucketByBar,
   channelPlan,
+  chunkHapTiming,
   classifyError,
   eventSources,
   matchesMutation,
   orbitCreationOrder,
+  pauseBar,
   pauseSchedule,
+  preRollFrames,
   selectHaps,
   type Selected,
   type WindowPlan,
@@ -275,6 +284,19 @@ export async function registerCorpusSamples(
   return entries.map(([, f]) => baseUrl + f);
 }
 
+/** Registers the recordings a song declared, played from `<baseUrl><stem>.wav`. Nothing is
+ *  fetched. */
+export function registerRecordings(
+  banks: RecordingBanks,
+  baseUrl: string,
+  register: (sampleMap: Record<string, unknown>) => unknown = samples,
+): unknown {
+  const urlOf = (stem: string) => `${baseUrl}${encodeURIComponent(stem)}.wav`;
+  return register(
+    Object.fromEntries([...banks].map(([name, bank]) => [name, mapBank(bank, urlOf)])),
+  );
+}
+
 // ---- renderOffline
 
 export interface RenderedBuffer {
@@ -343,6 +365,7 @@ export interface OfflineDeps {
     cps: number,
     cycle: number,
     phaseSec?: number,
+    phaserSec?: number,
   ): unknown;
   now(): number;
 }
@@ -362,8 +385,8 @@ export const defaultDeps: OfflineDeps = {
     await Promise.all(urls.map((url) => loadBuffer(url, ctx)));
   },
   sampleUrl: (value) => sampleUrlOf(value),
-  superdough: (value, t, hapDuration, cps, cycle, phaseSec) =>
-    superdough(value, t, hapDuration, cps, cycle, phaseSec),
+  superdough: (value, t, hapDuration, cps, cycle, phaseSec, phaserSec) =>
+    superdough(value, t, hapDuration, cps, cycle, phaseSec, phaserSec),
   now: () => performance.now(),
 };
 
@@ -376,6 +399,8 @@ export interface OfflineJob {
   req: RenderRequest;
   plan: WindowPlan;
   timing?: RenderTiming;
+  /** The recordings the song declared. */
+  recordings?: DeclaredRecordings;
   /** `selectHaps` of the full schedule (`query(0, c1, segments)`); every orbit they use is
    *  created up front so a `duckorbit` target exists before its own first hap. Defaults to the
    *  chunk's own haps. */
@@ -404,11 +429,12 @@ export async function renderOffline(
 ): Promise<OfflineOutput> {
   if (used.has(deps)) throw new Error('render page already used');
   used.add(deps);
-  const { cps, req, plan, timing } = job;
+  const { cps, req, plan, timing, recordings } = job;
   const { c0, c1, frames } = plan;
   const sampleRate = req.sampleRate;
   const nBars = c1 - c0;
-  const { suspendSec } = pauseSchedule(nBars, cps, sampleRate, timing, c0);
+  const preRollSec = preRollFrames(plan, req, cps, timing) / sampleRate;
+  const { suspendSec } = pauseSchedule(nBars, cps, sampleRate, timing, c0, preRollSec);
 
   // 1. select
   const { selected, errors } = selectHaps(job.haps);
@@ -418,7 +444,8 @@ export async function renderOffline(
   );
 
   // 2. events (before mutation and before superdough mutates values)
-  const events = eventsFromValues(eventSources(selected), cps, timing);
+  const events = eventsFromValues(eventSources(selected), cps, timing, recordings);
+  const plays = selected.map((s) => recordingOf(s.value, recordings) !== null);
 
   // 3. mutate
   const mutation = req.mutation;
@@ -426,7 +453,9 @@ export async function renderOffline(
   if (mutation) {
     for (const s of selected) if (matchesMutation(mutation, events[s.index]!)) dropped.add(s.index);
   }
-  const buckets = bucketByBar(selected, c0, nBars, dropped);
+  const buckets = bucketByBar(selected, c0, nBars, dropped, (s) =>
+    pauseBar(s, c0, cps, timing, plays[s.index]!),
+  );
 
   // 4. context
   const t0 = deps.now();
@@ -464,14 +493,7 @@ export async function renderOffline(
       const calls: Promise<unknown>[] = [];
       const meta: { t: number; s: Selected }[] = [];
       for (const s of buckets[j]!) {
-        const time = hapTiming(
-          s.onsetCycle,
-          Number(s.hap.duration),
-          c0,
-          cps,
-          timing,
-          plan.bufferStartSec,
-        );
+        const time = chunkHapTiming(s, req, plan, cps, timing, plays[s.index]!);
         let t = time.t;
         const now = ctx.currentTime;
         if (t < now) {
@@ -489,7 +511,16 @@ export async function renderOffline(
         try {
           calls.push(
             Promise.resolve(
-              deps.superdough(value, t, time.duration, time.cps, s.onsetCycle, time.phaseSec),
+              deps.superdough(
+                value,
+                t,
+                time.duration,
+                time.cps,
+                s.onsetCycle,
+                time.phaseSec,
+                // The engine does the same for a recording (`Source::Sample`).
+                plays[s.index] ? (time.phaseSec ?? s.onsetCycle / time.cps) : undefined,
+              ),
             ),
           );
         } catch (e) {

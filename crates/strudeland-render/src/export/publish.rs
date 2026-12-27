@@ -11,7 +11,8 @@ use crate::ExportRole;
 /// Whether a mix may replace existing files. A stem set never replaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplacePolicy {
-    /// Replace whatever is there, without looking first (the CLI).
+    /// Replace whatever is there (the CLI). A name that is free when its file is published is
+    /// created without clobbering, so a recording saved under it at that moment stays.
     Always,
     /// Replace only the files the approved preview said exist; create the others without
     /// clobbering a file that appeared since (the app). `approved` is the user's answer to the
@@ -23,9 +24,10 @@ pub enum ReplacePolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     /// Write over the path. `verify` (`CreateNew` and the snapshot said the file exists) first
-    /// checks it is still a regular file; `ReplacePolicy::Always` never stats it.
+    /// checks it is still a regular file; `ReplacePolicy::Always` does not.
     Write { verify: bool },
-    /// `CreateNew` and the snapshot said no file: create it, never replacing one.
+    /// `CreateNew` and the snapshot said no file, or `Always` and there is none now: create it,
+    /// never replacing one.
     Create,
 }
 

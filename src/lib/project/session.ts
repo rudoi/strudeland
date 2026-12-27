@@ -153,8 +153,11 @@ export interface Session {
   openPath(path: string, opts: { discard: boolean }): Promise<OpenOutcome>;
   /** Active song; false and `error` set on failure. False without an active song. */
   save(): Promise<boolean>;
-  /** Cmd-Enter: save if dirty, then evaluate the captured source with any save formatting. */
-  saveAndEvaluate(): Promise<void>;
+  /**
+   * Cmd-Enter: save if dirty, then evaluate the captured source with any save formatting, unless
+   * it is no longer `wanted` once saved (a stop or a take came first).
+   */
+  saveAndEvaluate(wanted?: () => boolean): Promise<void>;
   /** Resolve a `changed` conflict by keeping the editor text. Defaults to the active song. */
   keepMine(path?: string): void;
   /** Resolve a `changed` conflict by taking the disk text (undoable). Defaults to the active song. */
@@ -215,6 +218,8 @@ export interface SessionDeps {
    * are logged; the switch goes on.
    */
   beforeProjectChange?: () => Promise<void>;
+  /** Called when another project took over, right after playback stopped, with its root. */
+  onProjectChanged?: (root: string) => void;
   /** Applied to every state `show()` attaches (a song's stashed state or the blank one). */
   prepareState?: (state: EditorState) => EditorState;
   /** Called at the end of `show()` after a state was attached (not on its early return). */
@@ -752,6 +757,7 @@ export function createSession(deps: SessionDeps): Session {
     generation = gen;
     playback.projectChanged(); // playback always stops when the project changes
     project = info;
+    deps.onProjectChanged?.(info.root);
     instruments = undefined;
     instrumentError = null;
     // Empty while the songs are read; `order` and `songs` are only ever swapped in together, so
@@ -1337,12 +1343,12 @@ export function createSession(deps: SessionDeps): Session {
       return (await write(path, textOf(path)!)) !== null;
     },
 
-    async saveAndEvaluate() {
+    async saveAndEvaluate(wanted = () => true) {
       if (!active) return;
       const path = active;
       const doc = textOf(path)!; // read when the key is pressed
       const source = isDirty(path) ? await write(path, doc) : doc;
-      if (source !== null) await evaluateSong(path, source);
+      if (source !== null && wanted()) await evaluateSong(path, source);
     },
 
     keepMine(path) {

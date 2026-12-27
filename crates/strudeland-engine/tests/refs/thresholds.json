@@ -491,6 +491,90 @@
         }
       ]
     },
+    "sample-16bit": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-24bit": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-48k": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-begin-end": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-bus": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-duck": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-empty": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-filter-env": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-float": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-loop-false-clip": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-loop-points": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-note-map": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-nudge": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-penv": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-plain": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-reverse": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-sends": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-speed": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-stereo-pan": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-unit-c": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
+    "sample-vib": {
+      "maxResidualDb": -140,
+      "evidence": "plans/0193-project-recordings/evidence/engine-null-micro-recordings.json"
+    },
     "shape-basic": {
       "maxResidualDb": -140,
       "evidence": "plans/0011-engine-effects/evidence/engine-null-micro-shapers.json"

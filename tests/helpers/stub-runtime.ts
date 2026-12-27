@@ -4,7 +4,8 @@
  * horizon and an audible cycle the test sets.
  * `live: true` makes a successful evaluate start it and apply its tempo and `activeCode`, and a
  * failed one set `evalError`; otherwise evaluate leaves the store alone and tests drive it
- * directly. `stop` always stops, as the runtime's does.
+ * directly. `stop` always stops, as the runtime's does. A held evaluate that starts the song sets
+ * `startPending` until it resolves or a stop cancels it.
  *
  * As in the runtime, the transport model's `started` notifies on every toggle, also one that
  * repeats the value (each stop rewinds the transport), and never on other store changes.
@@ -32,6 +33,7 @@ type QueryAnswer = any[] | null | ((from: number, to: number) => any[] | null);
 export function stubRuntime(opts: { audio?: RuntimeState['audio']; live?: boolean } = {}) {
   const store = writable<RuntimeState>({
     started: false,
+    startPending: false,
     cps: 0.5,
     meter: { num: 4, den: 4 },
     structure: null,
@@ -43,6 +45,7 @@ export function stubRuntime(opts: { audio?: RuntimeState['audio']; live?: boolea
     backend: 'fake',
     engine: 'superdough',
     live: null,
+    recordingWarnings: [],
     engineWarnings: [],
     activeCode: null,
     limiter: false,
@@ -96,12 +99,17 @@ export function stubRuntime(opts: { audio?: RuntimeState['audio']; live?: boolea
     async evaluate(code, o) {
       evaluated.push(code);
       options.push(o);
+      const called = stops;
+      const autostart = o?.autostart !== false;
+      if (hold && autostart) store.update((s) => ({ ...s, startPending: true }));
       await hold;
+      if (get(store).startPending) store.update((s) => ({ ...s, startPending: false }));
       if (opts.live) {
         if (result) {
           const s = get(store);
-          // `autostart: false` installs without starting (and leaves a playing runtime playing).
-          const next = o?.autostart === false ? s.started : s.audio === 'running';
+          // `autostart: false` installs without starting (and leaves a playing runtime playing),
+          // and so does a stop since the call.
+          const next = autostart && called === stops ? s.audio === 'running' : s.started;
           store.update((s) => ({
             ...s,
             evalError: null,
@@ -120,7 +128,7 @@ export function stubRuntime(opts: { audio?: RuntimeState['audio']; live?: boolea
     },
     stop() {
       stops++;
-      toggle({ started: false });
+      toggle({ started: false, startPending: false });
     },
     resumeAudio: async () => true,
     canAudition: () => !get(store).started,

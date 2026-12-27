@@ -149,6 +149,7 @@ fn export_message(error: &export::Error) -> String {
             None => e.to_string(),
         },
         export::Error::Project { source, .. } => source.to_string(),
+        export::Error::OverSource { path, source } => export::over_source(path, *source),
         export::Error::FolderChanged { path } => {
             format!("the selected output folder changed: {}", path.display())
         }
@@ -279,7 +280,7 @@ fn run(
     progress: &dyn Fn(ExportProgress),
 ) -> Result<ExportResult, ExportError> {
     let (project, prepared, fresh) = checked(projects, state, request, preview)?;
-    let instruments = project.instrument_snapshot().map_err(problem)?;
+    let snapshot = project.snapshot().map_err(problem)?;
     let finished = prepared
         .run(
             &mut export::RealPipeline,
@@ -288,7 +289,7 @@ fn run(
                 approved: replacement_approved,
             },
             Some(&fresh),
-            instruments,
+            snapshot,
             &|event| match event {
                 export::Event::Pipeline(p) => progress(p.into()),
                 export::Event::Publishing => progress(ExportProgress::Writing),
@@ -765,6 +766,60 @@ mod tests {
     }
 
     #[test]
+    fn the_open_projects_recording_is_exported() {
+        const TAKE: &str = "const meta = { bpm: 240, meter: '1/4', sections: [{ name: 'body', bars: 1, loop: true }] };\nsamples({ take: 'recording:take' });\nsong(meta, { body: s('take') })";
+        let mut f = Fixture::new();
+        f.request.preset = None;
+        let preview = f.preview();
+        let error = f.run(TAKE, &preview, false, &|_| {}).unwrap_err();
+        assert!(
+            error
+                .message
+                .contains("recording 'take' not found: this project has no recordings/take.wav"),
+            "{error:?}"
+        );
+        assert!(!preview[0].path.exists());
+
+        let samples: Vec<f32> = (0..8_000).map(|i| (i % 100) as f32 / 200.0).collect();
+        let wav = strudeland_render::encode::wav::encode_wav(
+            &[samples.clone(), samples],
+            44_100,
+            strudeland_render::BitDepth::F32,
+        )
+        .unwrap();
+        let path = f.project.recording_wav_path("take");
+        fs::write(&path, wav).unwrap();
+        // Changed after the plan: refused, and the next export plays it.
+        let error = f
+            .run(TAKE, &preview, false, &|event| {
+                if matches!(event, ExportProgress::Planned { .. }) {
+                    let file = fs::File::options().write(true).open(&path).unwrap();
+                    file.set_modified(std::time::UNIX_EPOCH).unwrap();
+                }
+            })
+            .unwrap_err();
+        assert!(
+            error
+                .message
+                .contains("recording 'take' changed while rendering, render again"),
+            "{error:?}"
+        );
+        assert!(!preview[0].path.exists());
+        f.run(TAKE, &preview, false, &|_| {}).unwrap();
+        // 24-bit stereo, leveled: the shape of the sawtooth is the take's.
+        let bytes = fs::read(&preview[0].path).unwrap();
+        let left = |frame: usize| {
+            let at = 44 + frame * 6;
+            i32::from_le_bytes([0, bytes[at], bytes[at + 1], bytes[at + 2]])
+        };
+        assert!(left(1_299) > 1 << 20, "{}", left(1_299));
+        let ratio = f64::from(left(1_299)) / f64::from(left(1_250));
+        assert!((ratio - 99.0 / 50.0).abs() < 0.01, "{ratio}");
+        // After the take, only dither.
+        assert!(left(10_000).abs() < 1 << 12, "{}", left(10_000));
+    }
+
+    #[test]
     fn a_collision_during_publish_preserves_the_new_file_and_reports_partial_output() {
         let mut f = Fixture::new();
         for custom in [false, true] {
@@ -804,6 +859,13 @@ mod tests {
                     source: outside,
                 },
                 &outside_text,
+            ),
+            (
+                export::Error::OverSource {
+                    path: "/p/recordings/take.wav".into(),
+                    source: strudeland_project::SourceFile::Recording,
+                },
+                "/p/recordings/take.wav is a recording of a project; choose another output file",
             ),
             (
                 export::Error::FolderChanged {

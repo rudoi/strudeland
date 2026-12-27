@@ -17,6 +17,7 @@ fn plan_request(length: LengthRequest) -> RenderPlanRequest {
     RenderPlanRequest {
         length,
         instruments: Default::default(),
+        recordings: None,
         preset: None,
         include_events: None,
         chunk: None,
@@ -43,6 +44,7 @@ fn chunk_request(planned: &PlannedRender, i: usize) -> RenderPlanRequest {
             overlap_bars: 0,
             lookback_sec: LookbackSec::Seconds(plan.lookback_sec),
             mode: Mode::Mix,
+            end_bar: None,
         },
     )
 }
@@ -522,6 +524,7 @@ fn a_bad_length_request_is_the_bundles_bad_request() {
                 overlap_bars: 99_997,
                 lookback_sec: LookbackSec::Seconds(0.0),
                 mode: Mode::Mix,
+                end_bar: None,
             }),
             ..request(4)
         },
@@ -530,6 +533,7 @@ fn a_bad_length_request_is_the_bundles_bad_request() {
                 overlap_bars: 0,
                 lookback_sec: LookbackSec::Seconds(f64::NAN),
                 mode: Mode::Mix,
+                end_bar: None,
             }),
             ..request(4)
         },
@@ -538,6 +542,7 @@ fn a_bad_length_request_is_the_bundles_bad_request() {
                 overlap_bars: 0,
                 lookback_sec: LookbackSec::Seconds(-1.0),
                 mode: Mode::Mix,
+                end_bar: None,
             }),
             ..request(4)
         },

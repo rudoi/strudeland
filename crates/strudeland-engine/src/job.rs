@@ -3,12 +3,13 @@
 //! Validation mirrors `validateEngineJob` rule for rule; shape and type violations are serde
 //! errors, the rest are collected by [`EngineJob::validate`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
 
+use crate::coerce::js_to_number_full;
 use crate::render::frame_for_pause;
 
 /// The only job schema this engine reads.
@@ -36,6 +37,10 @@ pub struct EngineJob {
     pub pauses: Vec<Pause>,
     /// Interned control maps (`_` keys removed by the planner).
     pub values: Vec<ValueMap>,
+    /// The recordings the haps play, by the name of their sound (lower case, any `bank` in
+    /// front). Empty when no hap plays one.
+    #[serde(default)]
+    pub samples: SampleNames,
     /// Where a reference job came from; read and ignored.
     #[serde(default)]
     pub provenance: Option<serde_json::Value>,
@@ -89,6 +94,55 @@ pub struct HapRef {
 
 fn optional_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
     f64::deserialize(deserializer).map(Some)
+}
+
+/// The sounds of a job that play recordings, by lower-case name (with the `bank` prefix).
+pub type SampleNames = BTreeMap<String, SampleStems>;
+
+/// The recordings of one sound, as stems in the project's `recordings/`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum SampleStems {
+    /// Picked by `n`.
+    List(Vec<String>),
+    /// Picked by the closest note, then by `n`. In the song's order: of two notes that are
+    /// equally close the first one plays.
+    ByNote(#[serde(deserialize_with = "stems_by_note")] Vec<(String, Vec<String>)>),
+}
+
+impl SampleStems {
+    /// The stem lists, one for [`List`](SampleStems::List) and one per note otherwise.
+    pub fn lists(&self) -> impl Iterator<Item = &[String]> {
+        let (list, by_note) = match self {
+            SampleStems::List(stems) => (Some(stems.as_slice()), [].as_slice()),
+            SampleStems::ByNote(notes) => (None, notes.as_slice()),
+        };
+        list.into_iter()
+            .chain(by_note.iter().map(|(_, stems)| stems.as_slice()))
+    }
+}
+
+/// An object as its members in the order they are written.
+fn stems_by_note<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<(String, Vec<String>)>, D::Error> {
+    struct Members;
+    impl<'de> de::Visitor<'de> for Members {
+        type Value = Vec<(String, Vec<String>)>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object of stem lists")
+        }
+
+        fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut members = Vec::new();
+            while let Some(member) = map.next_entry()? {
+                members.push(member);
+            }
+            Ok(members)
+        }
+    }
+    deserializer.deserialize_map(Members)
 }
 
 /// A control map with sorted keys.
@@ -222,6 +276,10 @@ pub struct RenderError {
     /// `floor(cycle)` of the hap the error belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar: Option<i64>,
+    /// The sound of the hap when it plays a recording: such a voice is missing from the audio or
+    /// not what the song says. Not part of the binary's output.
+    #[serde(skip)]
+    pub recording: Option<String>,
 }
 
 impl RenderError {
@@ -233,7 +291,12 @@ impl RenderError {
         } else {
             message
         };
-        RenderError { kind, message, bar }
+        RenderError {
+            kind,
+            message,
+            bar,
+            recording: None,
+        }
     }
 }
 
@@ -257,7 +320,31 @@ impl JobError {
     }
 }
 
+/// Whether `stem` is a name a project gives a recording: 1 to 64 letters, digits, spaces, `-` and
+/// `_`, with no space at either end. So a stem is never a path that leads out of the folder.
+fn is_stem(stem: &str) -> bool {
+    (1..=64).contains(&stem.len())
+        && !stem.starts_with(' ')
+        && !stem.ends_with(' ')
+        && stem
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'_' | b'-'))
+}
+
 impl EngineJob {
+    /// Whether a hap plays its recording backwards (`speed` below 0), for which the engine keeps
+    /// a second copy of the audio.
+    pub fn plays_backwards(&self) -> bool {
+        let speed = |v: &ValueMap| v.get("speed").map_or(1.0, js_to_number_full);
+        !self.samples.is_empty() && self.values.iter().any(|v| speed(v) < 0.0)
+    }
+
+    /// The stem of every recording the job names, each one once.
+    pub fn stems(&self) -> BTreeSet<&str> {
+        let lists = self.samples.values().flat_map(SampleStems::lists);
+        lists.flatten().map(String::as_str).collect()
+    }
+
     /// Parses and validates a job from JSON text.
     pub fn from_json(text: &str) -> Result<EngineJob, JobError> {
         let job: EngineJob =
@@ -364,6 +451,16 @@ impl EngineJob {
                 errors.push(format!("orbits[{i}].channels: expected integers >= 0"));
             }
         }
+        for (name, stems) in &self.samples {
+            if stems.lists().next().is_none() || stems.lists().any(<[String]>::is_empty) {
+                errors.push(format!("samples.{name}: expected non-empty lists of stems"));
+            }
+            for stem in stems.lists().flatten().filter(|stem| !is_stem(stem)) {
+                errors.push(format!(
+                    "samples.{name}: {stem:?} is no name of a recording"
+                ));
+            }
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -432,6 +529,79 @@ mod tests {
         assert_eq!(job.values[0]["s"], Value::Str("sine".into()));
         assert_eq!(job.values[0]["note"], Value::Num(60.0));
         assert!(job.provenance.is_none());
+        assert!(job.samples.is_empty());
+    }
+
+    #[test]
+    fn samples_keep_the_order_of_their_notes() {
+        let text = minimal().to_string().replacen(
+            '{',
+            r#"{"samples":{"take":["a","b c"],"keys":{"e4":["high"],"c3":["low","low 2"]}},"#,
+            1,
+        );
+        let job = EngineJob::from_json(&text).unwrap();
+        let stems = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(job.samples["take"], SampleStems::List(stems(&["a", "b c"])));
+        assert_eq!(
+            job.samples["keys"],
+            SampleStems::ByNote(vec![
+                ("e4".into(), stems(&["high"])),
+                ("c3".into(), stems(&["low", "low 2"])),
+            ])
+        );
+        let lists: Vec<_> = job.samples["keys"].lists().collect();
+        assert_eq!(lists, [stems(&["high"]), stems(&["low", "low 2"])]);
+        let all: Vec<_> = job.stems().into_iter().collect();
+        assert_eq!(all, ["a", "b c", "high", "low", "low 2"]);
+    }
+
+    #[test]
+    fn a_stem_that_is_a_path_is_refused() {
+        let job = |stem: &str| {
+            let mut j = minimal();
+            j["samples"] = json!({ "take": [stem] });
+            parse(j)
+        };
+        for stem in ["a", "A b_c-9", &"x".repeat(64)] {
+            assert!(job(stem).is_ok(), "{stem}");
+        }
+        for stem in [
+            "",
+            "..",
+            "../secret",
+            "/etc/secret",
+            "a/b",
+            "a\\b",
+            "C:a",
+            "a.b",
+            " a",
+            "a ",
+            "é",
+            "a\0",
+            &"x".repeat(65),
+        ] {
+            let e = job(stem).unwrap_err().to_string();
+            let want = format!("samples.take: {stem:?} is no name of a recording");
+            assert!(e.contains(&want), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_negative_speed_needs_the_audio_twice() {
+        let backwards = |values: serde_json::Value, samples: serde_json::Value| {
+            let mut j = minimal();
+            j["values"] = values;
+            j["samples"] = samples;
+            parse(j).unwrap().plays_backwards()
+        };
+        let take = json!({ "take": ["a"] });
+        let forwards = json!([{ "s": "take" }, { "s": "take", "speed": 2 }]);
+        assert!(!backwards(forwards, take.clone()));
+        for speed in [json!(-1), json!("-0.5")] {
+            let values = json!([{ "s": "take" }, { "s": "take", "speed": speed }]);
+            assert!(backwards(values.clone(), take.clone()));
+            assert!(!backwards(values, json!({})));
+        }
     }
 
     #[test]

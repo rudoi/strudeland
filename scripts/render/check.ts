@@ -62,6 +62,7 @@ import {
 } from '../../src/lib/render/features';
 import { bassGate, bassPresence } from '../../src/lib/render/gates/bass';
 import { deriveOpening, verifyMix } from '../../src/lib/render/gates/mix';
+import { recordingSeam } from '../../src/lib/render/gates/recording-seam';
 import { seamWithTwinEscalation } from '../../src/lib/render/gates/seam';
 import {
   judgeStemScores,
@@ -96,6 +97,7 @@ import {
 import { encodeWav } from '../../src/lib/render/wav';
 import { errorMessage } from '../../src/lib/errors';
 import { readPlaywrightPin } from '../playwright-pin';
+import { corpusRecordings } from './corpus-recordings';
 import type { JobSource } from './job-source';
 import { judgeMutation, MUTATIONS, validateMutations, type MutationSpec } from './mutations';
 import {
@@ -399,22 +401,32 @@ export async function runGate(
       if (short) return short;
       const results = await chunkResults(fx, tx, batch);
       const perSeam: GateResult[] = [];
+      const takes = sched.events.filter((e) => fixture.seamTakes?.includes(e.s));
       for (let k = 0; k + 1 < plans.length; k++) {
         const bars = plans[k]!.overlapBars;
-        perSeam.push(
-          await seamWithTwinEscalation(
-            overlapOf(results[k]!),
-            headOf(results[k + 1]!, bars, timing),
-            SR,
-            timing ? timing.secondsAt(plans[k]!.contentEndBar) : plans[k]!.contentEndBar * barSec,
-            async () =>
-              headOf(
-                await renderIn(fx, applyTx(chunkRequest(base, plans[k + 1]!), tx), batch),
-                bars,
-                timing,
-              ),
+        const tail = overlapOf(results[k]!);
+        const head = headOf(results[k + 1]!, bars, timing);
+        const seamBar = plans[k]!.contentEndBar;
+        const seamSec = timing ? timing.secondsAt(seamBar) : seamBar * barSec;
+        const bands = await seamWithTwinEscalation(tail, head, SR, seamSec, async () =>
+          headOf(
+            await renderIn(fx, applyTx(chunkRequest(base, plans[k + 1]!), tx), batch),
+            bars,
+            timing,
           ),
         );
+        if (!fixture.seamTakes) {
+          perSeam.push(bands);
+          continue;
+        }
+        const beginBars = [plans[k]!.winBeginBar, plans[k + 1]!.winBeginBar] as const;
+        const samples = recordingSeam({ tail, head, seamSec, takes, beginBars });
+        perSeam.push({
+          ...bands,
+          verdict: samples.verdict === 'fail' ? 'fail' : bands.verdict,
+          measurements: { ...bands.measurements, recording: samples.measurements },
+          reasons: [...bands.reasons, ...samples.reasons],
+        });
       }
       return combineResults('seam', perSeam);
     }
@@ -492,6 +504,11 @@ export function concatChannels(parts: Float32Array[][]): Float32Array[] {
   });
 }
 
+/** The recordings field of a fixture's requests: the corpus recordings when its song names one, and
+ *  none otherwise. */
+export const fixtureRecordings = (fixture: FixtureEntry): Pick<RenderRequest, 'recordings'> =>
+  fixture.usesRecordings ? { recordings: corpusRecordings() } : {};
+
 /** The fixture's base request, schedule and chunk plan (no audio yet); or the schedule's
  *  errors; or (after a schedule without errors) the renderer's unsupported signatures, when
  *  there are any. Shared with the calibration probes. */
@@ -514,6 +531,7 @@ export async function prepareFixture(
     mode: 'mix',
     sampleRate: SR,
     ...(fixture.usesSamples ? { samples: samplesMap(deps.corpus) } : {}),
+    ...fixtureRecordings(fixture),
   };
   const sched = await limit.run(() => deps.renderer.schedule(base));
   if (sched.errors.length > 0) return { errors: sched.errors.map(formatRenderError) };

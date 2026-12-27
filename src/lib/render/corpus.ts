@@ -13,6 +13,8 @@ export const MAX_WINDOW_BARS = 24;
 /** `seam` needs a window longer than this many bars. */
 const SEAM_MIN_WINDOW_BARS = 8;
 const FIXTURE_NAME = /^[a-z0-9][a-z0-9-]*$/;
+/** How a song names a recording of its project. */
+const RECORDING = 'recording:';
 
 export type FixtureKind = 'external' | 'targeted';
 export type RustSupport = 'supported' | 'unsupported';
@@ -30,8 +32,14 @@ export interface FixtureEntry {
   expectChunks?: number;
   /** The song uses a kabelsalat voice (00-module-map decision 4): twin runs in tolerance mode. */
   stochastic: boolean;
-  /** The song calls `samples(`; `render:check` then passes the corpus samples. */
+  /** The song calls `samples(` and names no recording; `render:check` then passes the corpus
+   *  samples. */
   usesSamples: boolean;
+  /** The song names a `recording:`; `render:check` then passes the corpus recordings. */
+  usesRecordings: boolean;
+  /** Sounds of the song that play a recording. One of them must sound across every seam, and the
+   *  seam gate then also compares the two sides sample by sample (`gates/recording-seam.ts`). */
+  seamTakes?: string[];
   /** Whether the Rust engine plays every hap (`render:check --engine rust` checks it agrees
    *  with the schedule-time detection; superdough ignores it). */
   rust: RustSupport;
@@ -72,6 +80,8 @@ const FIXTURE_KEYS = [
   'expectChunks',
   'stochastic',
   'usesSamples',
+  'usesRecordings',
+  'seamTakes',
   'rust',
   'tags',
   'notes',
@@ -247,18 +257,32 @@ export function validateCorpus(
       err(`${path}.expectChunks`, 'expectChunks needs the seam gate');
     }
 
-    // 6. stochastic, usesSamples
+    // 6. stochastic, usesSamples, usesRecordings, seamTakes
     if (typeof fx.stochastic !== 'boolean') {
       err(`${path}.stochastic`, 'stochastic must be a boolean');
     }
     if (typeof fx.usesSamples !== 'boolean') {
       err(`${path}.usesSamples`, 'usesSamples must be a boolean');
     } else {
-      if (song !== null && fx.usesSamples !== song.includes('samples(')) {
+      const wants = song?.includes('samples(') && !song.includes(RECORDING);
+      if (song !== null && fx.usesSamples !== wants) {
         err(`${path}.usesSamples`, 'usesSamples does not match the song');
       }
       if (fx.usesSamples && !haveSamples) {
         err(`${path}.usesSamples`, 'usesSamples needs a non-empty samples list');
+      }
+    }
+    if (typeof fx.usesRecordings !== 'boolean') {
+      err(`${path}.usesRecordings`, 'usesRecordings must be a boolean');
+    } else if (song !== null && fx.usesRecordings !== song.includes(RECORDING)) {
+      err(`${path}.usesRecordings`, 'usesRecordings does not match the song');
+    }
+    if (fx.seamTakes !== undefined) {
+      if (!isStringArray(fx.seamTakes) || fx.seamTakes.length === 0) {
+        err(`${path}.seamTakes`, 'seamTakes must be a non-empty array of sound names');
+      }
+      if (!hasSeam || fx.usesRecordings !== true) {
+        err(`${path}.seamTakes`, 'seamTakes needs the seam gate and usesRecordings');
       }
     }
 

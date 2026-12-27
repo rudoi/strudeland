@@ -12,6 +12,7 @@ mod project;
 mod recents;
 mod recording_input;
 mod recordings;
+mod source_file;
 mod template;
 
 pub use app_data::{AppData, Loaded};
@@ -23,18 +24,20 @@ pub use instruments::{
 };
 pub use prefs::Prefs;
 pub use project::{
-    MANIFEST_FILE, Manifest, PendingFile, Project, ProjectInfo, RenderSet, SCHEMA, SONG_EXT,
-    SONGS_DIR, SongEntry, atomic_create_bytes, atomic_write_bytes, is_song_file, is_song_file_name,
-    list_songs, render_exists, render_filename, song_rel_path,
+    MANIFEST_FILE, Manifest, PendingFile, Project, ProjectInfo, ProjectSnapshot, RenderSet, SCHEMA,
+    SONG_EXT, SONGS_DIR, SongEntry, atomic_create_bytes, atomic_write_bytes, is_song_file,
+    is_song_file_name, list_songs, render_exists, render_filename, song_rel_path,
 };
 pub use recents::{MAX_RECENTS, RECENTS_FILE, RecentProject, Recents};
 pub use recording_input::RecordingInput;
 pub use recordings::{
-    ClockOffsetSample, HostNs, OffsetNs, RECORDINGS_DIR, RecordingEntry, RecoveredRecording,
-    RepairReport, RepairSkip, SIDECAR_SCHEMA, Sidecar, SidecarApp, SidecarBacking,
-    SidecarClockOffsets, SidecarInput, SidecarOutput, SidecarTempo, SidecarTiming, WavInfo,
-    format_rfc3339_utc, is_recording_file_name, read_wav_header, recording_dir_entries,
+    ClockOffsetSample, HostNs, OffsetNs, RECORDINGS_DIR, RecordingEntry, RecordingHeader,
+    RecordingSnapshot, RecoveredRecording, RepairReport, RepairSkip, SIDECAR_SCHEMA, Sidecar,
+    SidecarApp, SidecarBacking, SidecarClockOffsets, SidecarInput, SidecarOutput, SidecarTempo,
+    SidecarTiming, WavInfo, format_rfc3339_utc, is_recording_file_name, read_wav_header,
+    recording_dir_entries,
 };
+pub use source_file::SourceFile;
 pub use template::{MAIN_SONG, new_song};
 
 // Windows file symlinks require Developer Mode or the symlink privilege. Exercise them when

@@ -326,6 +326,7 @@ fn ms(d: Duration) -> f64 {
 pub fn request(bars: u32) -> RenderPlanRequest {
     RenderPlanRequest {
         instruments: Default::default(),
+        recordings: None,
         length: LengthRequest::Window {
             from_bar: 0,
             to_bar: bars,
@@ -337,6 +338,7 @@ pub fn request(bars: u32) -> RenderPlanRequest {
             overlap_bars: 0,
             lookback_sec: LookbackSec::Seconds(0.0),
             mode: Mode::Mix,
+            end_bar: None,
         }),
         timeout_sec: None,
     }

@@ -8,6 +8,7 @@ import {
   State,
   TimeSpan,
   useRNG,
+  withOwnModulators,
 } from '@strudel/core';
 import type { AudioBackend } from '../audio/backend';
 import type { LiveStats } from '../audio/playback-api';
@@ -116,6 +117,9 @@ export const HAP_LATENCY_SEC = 0.1;
 
 export interface RuntimeState {
   started: boolean;
+  /** An evaluate that was called and not finished, and that no stop has cancelled, starts the
+   *  song when it is done. It can take a while: a song's recordings are decoded first. */
+  startPending: boolean;
   cps: number;
   /** The meter of the last successful evaluate (4/4 until then). */
   meter: Meter;
@@ -133,6 +137,8 @@ export interface RuntimeState {
   engine: EngineId;
   /** The Rust engine's latest stats while it is active and has reported; else null. */
   live: LiveStats | null;
+  /** What is wrong with a recording of the last successful evaluate that plays all the same. */
+  recordingWarnings: readonly string[];
   /** Sounds the Rust engine skipped this play, one per signature; cleared at each start. */
   engineWarnings: EngineWarning[];
   activeCode: string | null;
@@ -142,12 +148,35 @@ export interface RuntimeState {
   limiterAvailable: boolean;
 }
 
+/** One list, so that nothing changes when there is still nothing to warn about. */
+export const NO_WARNINGS: readonly string[] = [];
+
+/** The project recordings one evaluate loads (`src/lib/recording/song-recordings.ts`). */
+export interface EvaluateRecordings {
+  /** The evaluate's code runs next: what it asks `samples()` for is loaded for this evaluate. */
+  begin(): void;
+  /** Whether the code loaded a recording. */
+  readonly used: boolean;
+  /** What to tell the user about the recordings the code loaded, although they play. */
+  readonly warnings: readonly string[];
+  /**
+   * Makes what the code loaded the only recordings that sound, right before its pattern takes
+   * over; returns the undo. Throws, changing nothing, when a newer evaluate or another project
+   * came first.
+   */
+  install(): () => void;
+  /** The evaluate failed: the recordings installed before it stay, also for `getDuration`. */
+  abandon(): void;
+}
+
 export interface RuntimeHooks {
   beforeEval?: () => void | Promise<void>;
   afterEval?: (r: { code: string; pattern: any; meta: any }) => void;
   onToggle?: (started: boolean) => void;
   /** Called synchronously when evaluation, playback or stop is requested. */
   onPlaybackRequest?: () => void;
+  /** Called after `stop()`, but not when a song stops at its end, so its last sounds ring out. */
+  onStop?: () => void;
   /** Called for every scheduled hap, before it is routed. Synchronous; a throw is logged only. */
   onSchedule?: (hap: Hap, t: number, cps: number, route: ScheduleRoute) => void;
 }
@@ -199,9 +228,16 @@ export interface Runtime {
    * The evaluated pattern's haps over cycles `[fromCycle, toCycle)` of the linear song timeline
    * (`LINEAR_SEGMENTS`: cycle N is song bar N, independent of loop, armed section and playback),
    * or null before the first successful evaluate. Pattern errors throw. `segments` defaults to
-   * the linear layout; pass `clipSegments(structure)` for the clip layout.
+   * the linear layout; pass `clipSegments(structure)` for the clip layout. With `ownModulators` a
+   * hap longer than a cycle carries each `lfo`, `env` and `bmod` once, as it does while playing;
+   * without, once per queried cycle.
    */
-  query(fromCycle: number, toCycle: number, segments?: readonly Segment[]): any[] | null;
+  query(
+    fromCycle: number,
+    toCycle: number,
+    segments?: readonly Segment[],
+    ownModulators?: boolean,
+  ): any[] | null;
   /** Fills `buf` with the latest master output samples; false when the backend has none. */
   readScope(buf: Float32Array): boolean;
   /**
@@ -222,6 +258,8 @@ export interface RuntimeOptions {
   /** The engines; superdough is active at first. Without `rust`, every song plays on superdough. */
   backends: { superdough: AudioBackend; rust?: AudioBackend };
   prebake: () => Promise<void>;
+  /** Called synchronously by each evaluate; absent, songs load no recordings. */
+  recordings?: () => EvaluateRecordings;
   hooks?: RuntimeHooks;
   /**
    * How long to wait for backend.resume() before treating audio as suspended, for a backend that
@@ -254,6 +292,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   const defaultCps = cpsFor(DEFAULT_BPM, DEFAULT_METER);
   let state: RuntimeState = {
     started: false,
+    startPending: false,
     cps: defaultCps,
     meter: DEFAULT_METER,
     structure: null,
@@ -265,6 +304,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     backend: active().id,
     engine: 'superdough',
     live: null,
+    recordingWarnings: NO_WARNINGS,
     engineWarnings: [],
     activeCode: null,
     limiter: opts.limiter ?? false,
@@ -317,7 +357,14 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
    * The options of the evaluate in progress. `repl()`'s hooks are created once, so they read them
    * from here. Evaluates are serialized (`queue`).
    */
-  let pending: EvaluateOptions & { cps: number; meter: Meter; seed: number | undefined } = {
+  let pending: EvaluateOptions & {
+    cps: number;
+    meter: Meter;
+    seed: number | undefined;
+    recordings?: EvaluateRecordings;
+    /** `stops` when the evaluate was called. */
+    generation?: number;
+  } = {
     cps: defaultCps,
     meter: DEFAULT_METER,
     seed: undefined,
@@ -420,7 +467,9 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         playError,
         schedulerPattern: r.scheduler.pattern,
       };
+      let undoRecordings: (() => void) | undefined;
       undoInstall = () => {
+        undoRecordings?.();
         liveClock.restore(previous.clock);
         ({ evaluatedPattern, playbackPattern, playError } = previous);
         r.scheduler.pattern = previous.schedulerPattern;
@@ -441,6 +490,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         const imminent = new State(new TimeSpan(anchor.cycle, end), { cyclist: 'cyclist' });
         queryMetered(seeded, imminent, structure, map, pending.cps);
       }
+      undoRecordings = pending.recordings?.install();
       evaluatedPattern = seeded;
       playError = null;
       playbackPattern =
@@ -469,6 +519,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       // useRNG changes a module global; keep one song's choice from leaking into the next.
       useRNG('legacy');
       beginEvaluate();
+      pending.recordings?.begin();
       // While playing, meta's tempo waits for afterEval, so the old pattern keeps its tempo while
       // the code runs. Stopped, nothing plays: set it now so the first start runs at it.
       if (!r.scheduler.started) setCps(pending.cps);
@@ -493,6 +544,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         tempoOverride: codeSetCps && Math.abs(cps - pending.cps) > TEMPO_EPSILON,
         seed: pending.seed,
         activeCode: args.code,
+        recordingWarnings: pending.recordings?.warnings ?? NO_WARNINGS,
       });
       // The mix is about to change: earlier clips no longer describe it.
       restartLevels();
@@ -520,6 +572,15 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       hooks?.onToggle?.(started);
     },
   });
+
+  // Loading a long recording takes a moment, and a stop pressed meanwhile must win: the code has
+  // run by now, too late for the check `evaluate` makes before it.
+  const rawSetPattern: (pattern: any, autostart?: boolean) => Promise<void> =
+    r.scheduler.setPattern.bind(r.scheduler);
+  r.scheduler.setPattern = (pattern: any, autostart?: boolean) => {
+    const stopped = pending.recordings?.used === true && pending.generation !== stops;
+    return rawSetPattern(pattern, autostart && !stopped);
+  };
 
   // The code's `setcps`/`setcpm` call the scheduler's setCps; note that they did, so afterEval
   // knows whether meta's tempo applies. The runtime's own calls go through the original.
@@ -677,6 +738,9 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   }
 
   let stops = 0;
+  /** `stops` when each evaluate still running was called, for those that start the song. */
+  const starting: number[] = [];
+  const startPending = () => starting.includes(stops);
 
   /**
    * Stops, then makes `to` (the song's engine by default) active; false when it has no backend.
@@ -688,7 +752,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     stops++;
     r.stop();
     pendingSwap = null;
-    patch({ outputError: null });
+    patch({ outputError: null, startPending: startPending() });
     if (drain === null) {
       // Ends the session, cutting every voice already scheduled, also on an engine still playing
       // out a switch.
@@ -733,8 +797,10 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     fromCycle: number,
     toCycle: number,
     segments: readonly Segment[] = LINEAR_SEGMENTS,
+    ownModulators = false,
   ): any[] | null {
     if (evaluatedPattern === null) return null;
+    if (ownModulators) return withOwnModulators(() => query(fromCycle, toCycle, segments));
     // `song()` reads its layout from the controls, which every nested query state inherits.
     const controls = { _cps: r.scheduler.cps, cyclist: 'cyclist', _segments: segments };
     const span = new State(new TimeSpan(fromCycle, toCycle), controls);
@@ -922,11 +988,14 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         return Promise.resolve(false);
       }
       opts.hooks?.onPlaybackRequest?.();
-      const tempo = {
+      const options = {
         ...evalOpts,
         cps: evalOpts?.cps ?? defaultCps,
         meter: evalOpts?.meter ?? DEFAULT_METER,
         seed: evalOpts?.seed,
+        // Now, not when its turn comes: the code belongs to the project open at this call.
+        recordings: opts.recordings?.(),
+        generation: stops,
       };
       const autostart = evalOpts?.autostart ?? true;
       // Synchronously, before resumeAudio, so this gesture resumes the song's engine.
@@ -936,6 +1005,11 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       const id = ++evaluates;
       desired = target;
       desiredBy = id;
+      const generation = options.generation;
+      if (autostart) {
+        starting.push(generation);
+        patch({ startPending: true });
+      }
       if (!state.started) swapTo(target);
       else if (target === activeId) {
         // Back to the playing engine: a switch's target resumed for it is not needed.
@@ -951,24 +1025,27 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         // not honour its resume(): resume it now, inside this one.
         resumeBackend(backendOf(target)!).catch((e) => console.error(e));
       }
-      const generation = stops;
       // Synchronously, inside the caller's gesture: WebKit only honours resume() there.
       const resumed = resumeAudio();
       queued++;
       const run = queue.then(async () => {
         const running = await resumed;
-        pending = tempo;
+        pending = options;
         evaluating = true;
         const cpsBefore: number = r.scheduler.cps;
         const rngBefore: string = getRNGMode();
         let ok = false;
         try {
           // A stop() pressed after this call wins: evaluate, but don't autostart.
-          ok = (await r.evaluate(code, autostart && running && generation === stops)) !== undefined;
+          ok =
+            (await r.evaluate(code, autostart && running && options.generation === stops)) !==
+            undefined;
           return ok;
         } finally {
           instrumentTranspiler.clear();
           delete pending.instruments;
+          if (!ok) pending.recordings?.abandon();
+          delete pending.recordings;
           codeRunning = false;
           // A failed evaluate changes nothing: undo a tempo its code (or, stopped, meta) set.
           if (!ok && r.scheduler.cps !== cpsBefore) setCps(cpsBefore);
@@ -983,6 +1060,10 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
           }
           evaluating = false;
           queued--;
+          if (autostart) {
+            starting.splice(starting.indexOf(generation), 1);
+            patch({ startPending: startPending() });
+          }
         }
       });
       queue = run.catch(() => {});
@@ -991,6 +1072,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     stop() {
       opts.hooks?.onPlaybackRequest?.();
       stop();
+      opts.hooks?.onStop?.();
     },
     start(startOpts) {
       opts.hooks?.onPlaybackRequest?.();

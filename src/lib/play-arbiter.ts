@@ -34,6 +34,8 @@ export interface PlayArbiterState {
   started: boolean;
   /** What a stop would stop now; null when nothing sounds. */
   stopTarget: StopTarget | null;
+  /** A stop does something now: there is a `stopTarget`, or a song that still loads would start. */
+  canStop: boolean;
   /**
    * Section items may arm: not while a take's or a memo's song backing plays, nor while a take is
    * starting (the controller has read what is armed for the sidecar).
@@ -104,6 +106,7 @@ function derive(
   takePhase: RecordingPhase | null,
   memoAudible: boolean,
   started: boolean,
+  startPending: boolean,
 ): PlayArbiterState {
   const taking = takeRunning(takePhase);
   const busy = taking || memoAudible;
@@ -112,6 +115,7 @@ function derive(
     takePhase,
     memoAudible,
     started,
+    canStop: busy || started || startPending,
     stopTarget: taking ? 'take' : memoAudible ? 'memo' : started ? 'song' : null,
     canPlayFrom: !(busy && started) && takePhase !== 'starting',
   };
@@ -120,20 +124,25 @@ function derive(
 export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
   const { session, runtime, recording, memos } = deps;
   let playRequests = 0;
+  /** Counts what ends a play that still saves its song: a stop and a take. */
+  let playEnds = 0;
   let destroyed = false;
-  let state = derive(null, false, false);
+  let startPending = false;
+  let state = derive(null, false, false, startPending);
   const store = writable(state);
   /** Publish only a real change (`runtime.store` fires on every stats tick). */
   const update = (takePhase: RecordingPhase | null, audible: boolean, started: boolean) => {
+    const next = derive(takePhase, audible, started, startPending);
     if (
       takePhase === state.takePhase &&
       audible === state.memoAudible &&
-      started === state.started
+      started === state.started &&
+      next.canStop === state.canStop
     ) {
       return;
     }
     const prev = state;
-    state = derive(takePhase, audible, started);
+    state = next;
     store.set(state);
     // Auditions cannot start during a take or an audible memo, so silencing them on entry is enough.
     if ((state.taking && !prev.taking) || (state.memoAudible && !prev.memoAudible)) {
@@ -142,7 +151,12 @@ export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
   };
 
   const offs: (() => void)[] = [];
-  offs.push(runtime.store.subscribe((s) => update(state.takePhase, state.memoAudible, s.started)));
+  offs.push(
+    runtime.store.subscribe((s) => {
+      startPending = s.startPending;
+      update(state.takePhase, state.memoAudible, s.started);
+    }),
+  );
   if (recording) {
     offs.push(
       recording.store.subscribe(({ phase }) => update(phase, state.memoAudible, state.started)),
@@ -159,7 +173,8 @@ export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
     deps.stopAuditions();
     playRequests++;
     memos?.stopPlayback();
-    void session.saveAndEvaluate().finally(() => playRequests--);
+    const ends = playEnds;
+    void session.saveAndEvaluate(() => ends === playEnds).finally(() => playRequests--);
     return true;
   }
 
@@ -187,6 +202,7 @@ export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
         const ends = takePhase !== 'starting' && takePhase !== 'stopping';
         return { stopped: ends ? stopped : null, wasPlaying, done: recording.stop() };
       }
+      playEnds++;
       memos?.stopPlayback();
       runtime.stop();
       return { stopped, wasPlaying, done: Promise.resolve() };
@@ -206,6 +222,7 @@ export function createPlayArbiter(deps: PlayArbiterDeps): PlayArbiter {
     },
     record(choice) {
       if (destroyed) return Promise.resolve();
+      playEnds++;
       memos?.stopPlayback();
       return recording?.record(choice) ?? Promise.resolve();
     },

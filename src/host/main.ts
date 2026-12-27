@@ -24,6 +24,7 @@ import { asciiJson } from '../lib/render/page-job';
 import { classifyError, eventSources, selectHaps } from '../lib/render/plan';
 import { eventsFromValues } from '../lib/render/schedule';
 import type { InstrumentSnapshot } from '../lib/strudel/instruments';
+import { snapshotRecordings, type RecordingSource } from '../lib/strudel/recordings';
 import { createRuntime } from '../lib/strudel/runtime';
 import { createHostBackend } from './backend';
 import { hostPrebake } from './prebake';
@@ -73,22 +74,23 @@ const failure = (e: unknown): HostResult =>
       }
     : { ok: false, kind: 'plan', error: errorMessage(e) };
 
-/** A runtime that never schedules: inert backend and timers. */
-function hostRuntime() {
+/** A runtime that never schedules: inert backend and timers. Songs load `recordings`. */
+function hostRuntime(recordings: RecordingSource) {
   return createRuntime({
     backends: { superdough: createHostBackend() },
-    prebake: hostPrebake,
+    prebake: () => hostPrebake(recordings),
     setInterval: () => 0,
     clearInterval: () => {},
   });
 }
 
-/** The host adapter (`createRuntime` result to `PlannerRuntime`), the page adapter's four
- *  members. `evaluate` never rejects: a rejection (a failed prebake) becomes a failed evaluate
- *  whose message `evalError` reports, since `planRender` does not wrap `evaluate`. */
+/** The host adapter (`createRuntime` result to `PlannerRuntime`), the page adapter's members.
+ *  `evaluate` never rejects: a rejection (a failed prebake) becomes a failed evaluate whose
+ *  message `evalError` reports, since `planRender` does not wrap `evaluate`. */
 export function hostAdapter(
   runtime: ReturnType<typeof createRuntime>,
   instruments?: InstrumentSnapshot,
+  recordings?: RecordingSource,
 ): PlannerRuntime {
   let rejected: string | null = null;
   return {
@@ -106,7 +108,8 @@ export function hostAdapter(
       const s = current(runtime.store);
       return { structure: s.structure, cps: s.cps, seed: s.seed };
     },
-    query: (from, to, segments) => runtime.query(from, to, segments),
+    query: (from, to, segments, own) => runtime.query(from, to, segments, own),
+    ...(recordings ? { recordings: () => recordings.declared() } : {}),
   };
 }
 
@@ -172,9 +175,10 @@ async function runPlanRender(code: string, requestJson: string): Promise<string>
   const request = parseRequest(requestJson) as RenderPlanInput;
   const captured: RenderError[] = [];
   const restore = captureConsole(captured);
+  const recordings = snapshotRecordings(request.recordings);
   try {
     const planned = await planRender(
-      hostAdapter(hostRuntime(), request.instruments),
+      hostAdapter(hostRuntime(recordings), request.instruments, recordings),
       code,
       request,
       captured,
@@ -205,8 +209,9 @@ async function runQuery(code: string, from: number, to: number, layout: Layout):
     throw new PlanJobError('plan', `bad request: unknown layout ${String(layout)}`);
   }
   // No console capture: `query`'s output is the events only, captured and select errors are not
-  // part of it.
-  const rt = hostAdapter(hostRuntime());
+  // part of it. The arguments carry no recordings, so a song that names one is refused as
+  // outside a project.
+  const rt = hostAdapter(hostRuntime(snapshotRecordings(null)));
   const { cps, segments, timing } = await evaluateSong(rt, code, layout);
   // A failure here that is not a PlanJobError settles as kind 'plan' (`failure`).
   const { selected } = selectHaps(querySong(rt, segments)(from, to));

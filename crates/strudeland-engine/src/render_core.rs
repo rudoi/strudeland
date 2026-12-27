@@ -11,6 +11,7 @@ use crate::orbit::{DuckControls, OrbitBank};
 use crate::params::{parse_voice_params, prepare_value};
 use crate::periodic::WaveTables;
 use crate::reverb::{Convolver, IrCache, IrKey, Reverb};
+use crate::sample::Samples;
 use crate::stems::StemCapture;
 use crate::voice::{StartInfo, Voice, VoiceOutput, sound_name};
 
@@ -31,6 +32,8 @@ pub(crate) struct HapTag {
     bar: Option<i64>,
     t: f64,
     s: String,
+    /// The recording it plays, by the name the song gave it (with the `bank` prefix).
+    recording: Option<String>,
 }
 
 impl HapTag {
@@ -40,7 +43,17 @@ impl HapTag {
             bar,
             t,
             s: sound_name(value.get("s")),
+            recording: None,
         }
+    }
+
+    /// The tag of a hap that plays one of `samples`, if it does. `prepared` is the hap's value
+    /// after `prepare_value`, whose `s` carries the `bank` prefix.
+    fn among(mut self, prepared: Option<&crate::job::ValueMap>, samples: &Samples) -> HapTag {
+        self.recording = prepared
+            .map(|value| sound_name(value.get("s")))
+            .filter(|s| samples.names().contains_key(&s.to_lowercase()));
+        self
     }
 
     fn message(&self, detail: &str) -> String {
@@ -49,7 +62,10 @@ impl HapTag {
 
     /// The render error `detail` of this hap: its message, of kind `kind`, in its bar.
     pub(crate) fn error(&self, kind: ErrorKind, detail: &str) -> RenderError {
-        RenderError::new(kind, self.message(detail), self.bar)
+        RenderError {
+            recording: self.recording.clone(),
+            ..RenderError::new(kind, self.message(detail), self.bar)
+        }
     }
 }
 
@@ -168,6 +184,8 @@ pub(crate) struct Core {
     noise: NoiseCache,
     /// The reverb IRs generated in this run (orbit and local reverbs share equal ones).
     ir_cache: IrCache,
+    /// The recordings its sounds play (none in live playback).
+    samples: Samples,
     /// `voiceSeed`'s state across the whole run (the page sets the audio seed once per render).
     occurrence: Occurrence,
     /// Every voice seed computed, in call order (tests observe `occurrence` through it).
@@ -185,7 +203,7 @@ pub(crate) struct Core {
 }
 
 impl Core {
-    pub(crate) fn new(seed: i32, bus_graph: BusGraph, orbits: OrbitBank) -> Core {
+    pub(crate) fn new(seed: i32, bus_graph: BusGraph, orbits: OrbitBank, samples: Samples) -> Core {
         let buses = BusBank::new(&bus_graph);
         Core {
             seed,
@@ -200,6 +218,7 @@ impl Core {
             tables: WaveTables::new(),
             noise: NoiseCache::new(seed),
             ir_cache: IrCache::new(),
+            samples,
             occurrence: Occurrence::new(),
             #[cfg(test)]
             seeds: Vec::new(),
@@ -399,7 +418,9 @@ impl Core {
                 self.push_log(missing_duck_target(&target));
             }
             if let Err(e) = ducked {
-                let tag = HapTag::new(bar, t, value);
+                // The message keeps the sound as written: the duck runs before the `bank` rewrite.
+                let prepared = prepare_value(value, duration);
+                let tag = HapTag::new(bar, t, value).among(prepared.as_ref(), &self.samples);
                 self.errors.push(tag.error(ErrorKind::Hap, &e.to_string()));
                 return;
             }
@@ -414,7 +435,7 @@ impl Core {
         #[cfg(test)]
         self.seeds.push(seed);
         // The tag of the mutated value (its `s` carries the `bank` prefix).
-        let tag = HapTag::new(bar, t, &value);
+        let tag = HapTag::new(bar, t, &value).among(Some(&value), &self.samples);
         let orbit = match self.orbits.find(&value) {
             Ok(k) => k,
             Err(detail) => {
@@ -422,26 +443,30 @@ impl Core {
                 return;
             }
         };
-        let built = parse_voice_params(&value, duration, cps)
-            .map_err(Into::into)
-            .and_then(|params| {
-                Voice::build(
-                    &params,
-                    seed,
-                    StartInfo {
-                        t,
-                        hap_duration: duration,
-                        now_frame,
-                        cycle,
-                        phase_sec: phase_sec.unwrap_or_else(|| cycle / cps),
-                        cps,
-                    },
-                    &mut self.tables,
-                    &mut self.noise,
-                    &mut self.orbits.orbits_mut()[orbit],
-                    &self.buses,
-                )
-            });
+        let params = parse_voice_params(&value, duration, cps);
+        // The sampler returns no node for `speed` 0, and superdough then skips the hap silently.
+        if params.as_ref().is_ok_and(|p| self.samples.plays_nothing(p)) {
+            return;
+        }
+        let built = params.map_err(Into::into).and_then(|params| {
+            Voice::build(
+                &params,
+                seed,
+                StartInfo {
+                    t,
+                    hap_duration: duration,
+                    now_frame,
+                    cycle,
+                    phase_sec: phase_sec.unwrap_or_else(|| cycle / cps),
+                    cps,
+                },
+                &mut self.tables,
+                &mut self.noise,
+                &mut self.orbits.orbits_mut()[orbit],
+                &self.buses,
+                &self.samples,
+            )
+        });
         match built {
             Ok((mut v, late)) => {
                 // Superdough's error logs of the modulators it skipped (kind `other`, no bar,
@@ -594,7 +619,7 @@ pub(crate) mod tests {
             orbit: 1.0,
             channels: vec![0, 1],
         });
-        Core::new(seed, BusGraph::default(), orbits)
+        Core::new(seed, BusGraph::default(), orbits, Samples::default())
     }
 
     /// Renders `quanta` quanta, the left channel of each mix appended.
@@ -733,7 +758,12 @@ pub(crate) mod tests {
 
     #[test]
     fn create_orbit_keeps_first_add_order() {
-        let mut core = Core::new(0, BusGraph::default(), OrbitBank::empty(2));
+        let mut core = Core::new(
+            0,
+            BusGraph::default(),
+            OrbitBank::empty(2),
+            Samples::default(),
+        );
         for orbit in [3.0, 1.0, 3.0, 2.0] {
             core.create_orbit(&OrbitSpec {
                 orbit,
@@ -773,7 +803,12 @@ pub(crate) mod tests {
 
     #[test]
     fn settle_reverbs_visits_orbits_then_new_voices_in_order() {
-        let mut core = Core::new(0, BusGraph::default(), OrbitBank::empty(2));
+        let mut core = Core::new(
+            0,
+            BusGraph::default(),
+            OrbitBank::empty(2),
+            Samples::default(),
+        );
         for n in [1.0, 2.0] {
             let spec = crate::job::OrbitSpec {
                 orbit: n,

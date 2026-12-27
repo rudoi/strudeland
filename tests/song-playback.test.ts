@@ -273,6 +273,50 @@ describe('song lifecycle', () => {
     held.resolve();
     await run;
   });
+
+  test('removing a song that never played stops its first evaluate, and it is not kept', async () => {
+    const h = setup();
+    const held = deferred();
+    h.rt.hold(held.promise);
+    const run = h.pb.evaluate(PA, 'a', opts(), 1);
+    expect(h.pb.removed(PB)).toEqual({ stopped: false });
+    expect(h.rt.stops()).toBe(0);
+    expect(h.pb.removed(PA)).toEqual({ stopped: false });
+    expect(h.rt.stops()).toBe(1);
+    held.resolve();
+    await run;
+    expect(h.st()).toMatchObject({ started: false, evaluated: null });
+  });
+
+  test('a song renamed while it loads is known by its new name', async () => {
+    const h = setup();
+    const load = async (then: () => void) => {
+      const held = deferred();
+      h.rt.hold(held.promise);
+      const run = h.pb.evaluate(PA, 'a', opts(), 1);
+      h.pb.renamed(PA, 'songs/new.js');
+      then();
+      held.resolve();
+      await run;
+    };
+    await load(() => expect(h.pb.removed('songs/new.js')).toEqual({ stopped: false }));
+    expect(h.rt.stops()).toBe(1);
+    expect(h.st()).toMatchObject({ started: false, evaluated: null });
+    await load(() => {});
+    expect(h.st().evaluated).toMatchObject({ path: 'songs/new.js' });
+  });
+
+  test('removing a song that loads stops the song it would have taken over from', async () => {
+    const h = setup();
+    await h.play(PB);
+    const held = deferred();
+    h.rt.hold(held.promise);
+    const run = h.pb.evaluate(PA, 'a', opts(), 1);
+    expect(h.pb.removed(PA)).toEqual({ stopped: true });
+    held.resolve();
+    await run;
+    expect(h.st()).toMatchObject({ started: false, evaluated: null });
+  });
 });
 
 describe('arm', () => {

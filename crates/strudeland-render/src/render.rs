@@ -246,6 +246,21 @@ fn render_one(
             plan.frames
         ));
     }
+    // Audio without a recording the song plays is no export; other sounds leave a warning.
+    if let Some((name, e)) = rendered
+        .errors
+        .iter()
+        .find_map(|e| Some((e.recording.as_ref()?, e)))
+    {
+        let bar = e
+            .bar
+            .map_or_else(String::new, |bar| format!(" in bar {}", bar + 1));
+        let error = format!(
+            "the recording '{name}' cannot be played{bar}: {}",
+            e.message
+        );
+        return (Err(RenderError::Recording(error)), Vec::new());
+    }
     (Ok(rendered.channels), rendered.errors)
 }
 

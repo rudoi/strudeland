@@ -19,10 +19,10 @@ mod request;
 mod wording;
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub use destination::{Destination, Preview, PreviewFile};
-pub use error::{Error, RunError, WrittenPath};
+pub use error::{Error, RunError, WrittenPath, over_source};
 pub use pipeline::{Pipeline, RealPipeline};
 pub(crate) use publish::publish_file;
 pub use publish::{PublishStep, ReplacePolicy, check_chosen_folder};
@@ -32,7 +32,7 @@ pub use wording::dialog_text;
 
 use destination::{MixNames, Place, stem_target};
 use publish::Mode;
-use strudeland_project::{InstrumentSnapshot, render_exists};
+use strudeland_project::{ProjectSnapshot, SourceFile, render_exists};
 
 use crate::{
     BitDepth, EncoderOptions, ExportFile, ExportPreset, ExportRole, LoopPoints, Loudness,
@@ -114,6 +114,9 @@ fn resolve(
             let mut preview = Vec::with_capacity(order.len());
             for role in order {
                 let path = names.path(role)?;
+                if stat {
+                    refuse_source(&path, &request.song)?;
+                }
                 let exists = stat
                     && render_exists(&path).map_err(|source| Error::Project {
                         at: path.clone(),
@@ -149,6 +152,27 @@ fn resolve(
         }
     };
     Ok((Prepared { request, targets }, preview))
+}
+
+/// Whether nothing is at `path`, not even a link that leads nowhere.
+fn is_free(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Refuses a mix file that would replace a file the project is made of.
+fn refuse_source(path: &Path, song: &Path) -> Result<(), Error> {
+    match SourceFile::at(path, song) {
+        Ok(None) => Ok(()),
+        Ok(Some(source)) => Err(Error::OverSource {
+            path: path.to_owned(),
+            source,
+        }),
+        Err(source) => Err(Error::Project {
+            at: path.to_owned(),
+            source,
+        }),
+    }
 }
 
 /// A step of an export, reported from the calling thread.
@@ -222,16 +246,18 @@ impl Prepared {
         }
     }
 
-    /// Renders and publishes. A mix is checked against the policy and the preview before it
+    /// Renders and publishes. A mix that would replace a file the project is made of is refused
+    /// ([`Error::OverSource`]). It is checked against the policy and the preview before it
     /// renders, then its files are published in table order. A stem set ignores the policy
-    /// and the preview: it never replaces.
+    /// and the preview: it never replaces. `project` is what the song may use of its project,
+    /// captured by the caller.
     pub fn run(
         self,
         pipeline: &mut dyn Pipeline,
         code: &str,
         policy: ReplacePolicy,
         preview: Option<&Preview>,
-        instruments: InstrumentSnapshot,
+        project: ProjectSnapshot,
         progress: &dyn Fn(Event<'_>),
     ) -> Result<Finished, RunError> {
         let preset = self.preset();
@@ -246,7 +272,8 @@ impl Prepared {
             },
         };
         let opts = RenderOptions {
-            instruments,
+            instruments: project.instruments,
+            recordings: project.recordings,
             length: request.length.clone(),
             jobs: request.jobs,
             plan_timeout: request.plan_timeout,
@@ -259,6 +286,7 @@ impl Prepared {
                 code,
                 &opts,
                 MixRun {
+                    song: &request.song,
                     preset,
                     files,
                     place,
@@ -275,6 +303,7 @@ impl Prepared {
 }
 
 struct MixRun<'a> {
+    song: &'a Path,
     preset: Option<ExportPreset>,
     files: Vec<Target>,
     place: Place,
@@ -326,12 +355,16 @@ fn run_mix(
     progress: &dyn Fn(Event<'_>),
 ) -> Result<Finished, RunError> {
     let MixRun {
+        song,
         preset,
         files,
         place,
         policy,
         preview,
     } = run;
+    for target in &files {
+        refuse_source(&target.path, song)?;
+    }
     let modes = modes(&files, policy, preview)?;
     let forward = |p| progress(Event::Pipeline(p));
     let rendered = match preset {
@@ -358,14 +391,29 @@ fn run_mix(
     let mut published: Vec<Published> = Vec::with_capacity(files.len());
     let mut seen: Vec<String> = Vec::new();
     for (index, ((file, target), mode)) in rendered.into_iter().zip(files).zip(modes).enumerate() {
-        let step = PublishStep {
-            index,
-            role: target.role,
-            path: &target.path,
-            mode,
-            place: &place,
+        // Looked at before the check for sources: what appears after it is not replaced.
+        let free = mode == (Mode::Write { verify: false }) && is_free(&target.path);
+        let mut publish = |mode| {
+            // Again now: a render can take minutes, and a recording may have been saved meanwhile.
+            refuse_source(&target.path, song)?;
+            let step = PublishStep {
+                index,
+                role: target.role,
+                path: &target.path,
+                mode,
+                place: &place,
+            };
+            pipeline.publish(&step, &file.output.bytes)
         };
-        if let Err(source) = pipeline.publish(&step, &file.output.bytes) {
+        let publish = if free {
+            match publish(Mode::Create) {
+                Err(e) if e.is_unsupported() => publish(mode),
+                result => result,
+            }
+        } else {
+            publish(mode)
+        };
+        if let Err(source) = publish {
             return Err(RunError {
                 source: Box::new(source),
                 written: published

@@ -153,3 +153,24 @@ packages/superdough/superdough.mjs
 packages/superdough/helpers.mjs
 packages/superdough/modulators.mjs
 ```
+
+## phaser-phase: let an offline render give the phaser its time
+Upstream: candidate
+An optional seventh argument to `superdough` sets the seconds the phaser's LFO takes its phase
+from. Without it the LFO starts from the audio context's time, as before. A render in chunks has a
+new context for each one, so a recording that sounds across two chunks would sweep differently in
+each.
+```files
+packages/superdough/superdough.mjs
+```
+
+## own-modulators: give each hap modulators of its own
+Upstream: candidate
+`lfo`, `env` and `bmod` write into the value that all fragments of a hap share. A hap queried over
+several cycles comes in one fragment per cycle, so a note of 16 bars got 16 LFOs in an export and one
+while playing, and another number in a chunk that queries fewer bars. `withOwnModulators(query)`
+copies the modulators before each write. Opt-in: only the export of a song with recordings uses it,
+and every other query is unchanged.
+```files
+packages/core/controls.mjs
+```

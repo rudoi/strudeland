@@ -41,6 +41,7 @@ import {
   type CheckFs,
   type FixtureContext,
 } from '../scripts/render/check';
+import { corpusRecordings } from '../scripts/render/corpus-recordings';
 import type { MutationSpec } from '../scripts/render/mutations';
 import {
   formatRenderError,
@@ -84,6 +85,8 @@ interface FakeOptions {
   /** Throw a HarnessError with this code from every render of this song code. */
   renderHarnessErrorOn?: { code: string; error: HarnessErrorCode };
   gain?: number;
+  /** A further gain of every chunk but the first. */
+  laterGain?: number;
   pairs?: number;
   delayMs?: number;
   /** Signatures `schedule` reports (as the Rust renderer does). */
@@ -146,7 +149,7 @@ class FakeRenderer implements Renderer {
     const head = Math.round(lb * SR);
     const frames = expectedFrames(req, CPS, lb);
     const start = Math.round((req.fromBar * SR) / CPS) - head;
-    const gain = this.o.gain ?? 1;
+    const gain = (this.o.gain ?? 1) * (req.fromBar > 0 ? (this.o.laterGain ?? 1) : 1);
     const m = req.mutation;
     const mono = new Float32Array(frames);
     for (let i = 0; i < frames; i++) {
@@ -202,6 +205,7 @@ const fixture = (o: Partial<FixtureEntry> = {}): FixtureEntry => ({
   expectChunks: 2,
   stochastic: false,
   usesSamples: false,
+  usesRecordings: false,
   rust: 'supported',
   tags: [],
   ...o,
@@ -350,6 +354,59 @@ describe('runCheck', () => {
     );
     expect(r.schedules[0]!.samples).toEqual({ kick: 'kick.wav', hat: 'hat.wav' });
     expect(r.renders.every((q) => q.samples?.kick === 'kick.wav')).toBe(true);
+  });
+
+  test('a fixture with usesRecordings passes what the corpus recordings are', async () => {
+    const r = new FakeRenderer();
+    await runCheck(
+      opts({ updateGoldens: true }),
+      deps(r, corpusOf(fixture({ usesRecordings: true, gates: ['mix'], expectChunks: undefined }))),
+    );
+    expect(r.schedules[0]!.recordings).toEqual(corpusRecordings());
+    expect(r.schedules[0]!.samples).toBeUndefined();
+    expect(r.renders.every((q) => q.recordings?.['long-take'] !== undefined)).toBe(true);
+  });
+
+  describe('seamTakes', () => {
+    /** The bass and a take that sounds across the seam at bar 8 (4 s). */
+    const takes = [
+      ...bassEvents(14),
+      ev({ s: 'take', tSec: 3.8, durSec: 0.6, bar: 7, orbit: 2, gain: 0.5 }),
+    ];
+    const seamOf = async (r: FakeRenderer) => {
+      const f = fixture({ usesRecordings: true, gates: ['seam'], seamTakes: ['take'] });
+      const run = await runCheck(opts({ updateGoldens: true }), deps(r, corpusOf(f)));
+      return gateOf(run, 'a', 'seam')!;
+    };
+
+    test('equal sides with a take across the seam pass', async () => {
+      const gate = await seamOf(new FakeRenderer({ events: takes }));
+      expect(gate).toMatchObject({ verdict: 'pass', reasons: [] });
+      expect(gate.measurements.parts).toEqual([
+        expect.objectContaining({
+          worstDeficitDb: 0,
+          recording: { seamSec: 4, judged: true, takes: 1, equal: true, differenceDb: null },
+        }),
+      ]);
+    });
+
+    test('a chunk that differs by -80 dB fails, though its levels are the same', async () => {
+      const gate = await seamOf(new FakeRenderer({ events: takes, laterGain: 1.0001 }));
+      expect(gate.verdict).toBe('fail');
+      expect(gate.reasons).toEqual([
+        expect.stringMatching(
+          /^#0: recording seam at 4\.00s: the two sides differ by -80(\.\d+)? dB/,
+        ),
+      ]);
+    });
+
+    test('without a take across the seam it fails', async () => {
+      const gate = await seamOf(new FakeRenderer());
+      expect(gate.verdict).toBe('fail');
+      expect(gate.reasons).toEqual([
+        '#0: recording seam at 4.00s not judged: no take sounds across it',
+      ]);
+    });
   });
 
   test('schedule errors fail the fixture without rendering or gates', async () => {

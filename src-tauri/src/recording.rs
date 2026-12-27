@@ -8,12 +8,13 @@
 //! events), and holds the `#[tauri::command]` wrappers, which only resolve paths and move the
 //! work onto a blocking thread; the state mutex is only held there, never across an `.await`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use strudeland_project::{
-    AppData, HostNs, Project, RecordingEntry, SidecarBacking, SidecarClockOffsets, SidecarOutput,
-    SidecarTempo,
+    AppData, HostNs, Project, RecordingEntry, RecordingHeader, SidecarBacking, SidecarClockOffsets,
+    SidecarOutput, SidecarTempo,
 };
 use strudeland_record::takes::{
     Devices, Platform, Selection, Sink, TakeError, TakeEvent, TakeStart, TakeStatus, TakeStop,
@@ -252,6 +253,45 @@ impl From<TakeEvent> for StateEvent {
     }
 }
 
+/// What a song can play under one stem: the WAV's header, or the reason it cannot be played, in
+/// the words an export uses.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum SongRecording {
+    #[serde(rename_all = "camelCase")]
+    Header {
+        frames: u64,
+        sample_rate: u32,
+        channels: u16,
+        /// Bytes of the WAV.
+        size: u64,
+        /// Another text once the file is replaced or written to.
+        stamp: String,
+        /// Why an export refuses the file, although what is there plays: it is cut off.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cut_off: Option<String>,
+    },
+    Unreadable {
+        error: String,
+    },
+}
+
+impl From<Result<RecordingHeader, String>> for SongRecording {
+    fn from(entry: Result<RecordingHeader, String>) -> Self {
+        match entry {
+            Ok(header) => SongRecording::Header {
+                cut_off: header.cut_off(),
+                frames: header.frames,
+                sample_rate: header.sample_rate,
+                channels: header.channels,
+                size: header.size,
+                stamp: header.stamp,
+            },
+            Err(error) => SongRecording::Unreadable { error },
+        }
+    }
+}
+
 // --- the memo library ---
 
 pub fn list(projects: &ProjectState, root: &str) -> Result<Vec<RecordingEntry>, CommandError> {
@@ -259,6 +299,19 @@ pub fn list(projects: &ProjectState, root: &str) -> Result<Vec<RecordingEntry>, 
         .current_for(root)?
         .recordings()
         .map_err(CommandError::for_memos)
+}
+
+/// The recordings a song of the open project can name, by stem, as an export finds them.
+pub fn snapshot(
+    projects: &ProjectState,
+    root: &str,
+) -> Result<BTreeMap<String, SongRecording>, CommandError> {
+    let snapshot = projects
+        .current_for(root)?
+        .recording_snapshot()
+        .map_err(CommandError::for_memos)?;
+    let entries = snapshot.entries.into_iter();
+    Ok(entries.map(|(stem, e)| (stem, e.into())).collect())
 }
 
 pub fn rename(
@@ -528,6 +581,14 @@ pub async fn recording_list(
     root: String,
 ) -> Result<Vec<RecordingEntry>, CommandError> {
     blocking(app, move |_, projects| list(projects, &root)).await
+}
+
+#[tauri::command]
+pub async fn recording_snapshot(
+    app: AppHandle,
+    root: String,
+) -> Result<BTreeMap<String, SongRecording>, CommandError> {
+    blocking(app, move |_, projects| snapshot(projects, &root)).await
 }
 
 #[tauri::command]
@@ -1014,6 +1075,59 @@ mod tests {
     }
 
     #[test]
+    fn a_song_sees_the_recordings_an_export_sees() {
+        let rig = rig();
+        assert_eq!(snapshot(&rig.projects, &rig.root).unwrap(), BTreeMap::new());
+        let dir = rig.recordings_dir();
+        let silence = vec![0.0; 1_000];
+        let bytes = strudeland_render::encode::wav::encode_wav(
+            &[silence.clone(), silence],
+            48_000,
+            strudeland_render::BitDepth::B16,
+        )
+        .unwrap();
+        std::fs::write(dir.join("take.wav"), &bytes).unwrap();
+        std::fs::write(dir.join("bad.wav"), b"not a wav").unwrap();
+        let project = rig.projects.current_for(&rig.root).unwrap();
+        let export = project.recording_snapshot().unwrap().entries;
+        let reason = export["bad"].clone().unwrap_err();
+        assert_eq!(
+            serde_json::to_value(snapshot(&rig.projects, &rig.root).unwrap()).unwrap(),
+            json!({
+                "bad": { "error": reason },
+                "take": {
+                    "frames": 1_000,
+                    "sampleRate": 48_000,
+                    "channels": 2,
+                    "size": bytes.len(),
+                    "stamp": export["take"].as_ref().unwrap().stamp,
+                },
+            })
+        );
+        // Cut off: it plays, with the reason an export refuses it for.
+        std::fs::write(dir.join("take.wav"), &bytes[..bytes.len() - 400]).unwrap();
+        let cut = serde_json::to_value(snapshot(&rig.projects, &rig.root).unwrap()).unwrap();
+        assert_eq!(cut["take"]["frames"], 900);
+        assert_eq!(
+            cut["take"]["cutOff"],
+            "the file is cut off: 900 of 1000 frames are there"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_recordings_folder_gives_the_reason_an_export_gives() {
+        let rig = rig();
+        let dir = rig.recordings_dir();
+        let _ = std::fs::remove_dir_all(&dir);
+        std::os::unix::fs::symlink(rig.tmp.path(), &dir).unwrap();
+        let project = rig.projects.current_for(&rig.root).unwrap();
+        let reason = project.recording_snapshot().unwrap_err().to_string();
+        let error = snapshot(&rig.projects, &rig.root).unwrap_err();
+        assert_eq!(error.to_string(), reason);
+    }
+
+    #[test]
     fn library_commands_reject_a_stale_root() {
         let rig = rig();
         rig.take();
@@ -1021,6 +1135,7 @@ mod tests {
         let stale = format!("{}-old", rig.root);
         let changed = CommandError::project_changed();
         assert_eq!(list(&rig.projects, &stale).unwrap_err(), changed);
+        assert_eq!(snapshot(&rig.projects, &stale).unwrap_err(), changed);
         assert_eq!(
             rename(&rig.projects, &stale, "main-01", "x").unwrap_err(),
             changed

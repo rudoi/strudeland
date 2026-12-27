@@ -436,8 +436,8 @@ fn run_render(
 ) -> Result<i32, Failure> {
     let code = read_utf8_file(&args.song, &args.song.display().to_string())?;
     let prepared = render::prepare(args).map_err(Failure::Render)?;
-    let instruments = match Project::find(&args.song) {
-        Some((project, _)) => project.instrument_snapshot().map_err(Failure::Project)?,
+    let project = match Project::find(&args.song) {
+        Some((project, _)) => project.snapshot().map_err(Failure::Project)?,
         None => Default::default(),
     };
     let preset = prepared.preset().is_some();
@@ -449,7 +449,7 @@ fn run_render(
                 &code,
                 ReplacePolicy::Always,
                 None,
-                instruments,
+                project,
                 &|e| lines.event(e, preset),
             )
             .map_err(|e| Failure::Render(render::failure(&lines, e)))?;

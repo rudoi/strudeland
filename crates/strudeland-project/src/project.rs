@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ProjectError;
-use crate::instruments::INSTRUMENTS_DIR;
+use crate::instruments::{INSTRUMENTS_DIR, InstrumentSnapshot};
+use crate::recordings::RecordingSnapshot;
 use crate::template::{MAIN_SONG, new_song};
 
 /// The `project.json` schema this crate reads and writes.
@@ -57,6 +58,17 @@ pub struct ProjectInfo {
 pub struct Project {
     root: PathBuf,
     manifest: Manifest,
+}
+
+/// What a song may use from its project, captured once for a whole render. The default is a song
+/// outside a project.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProjectSnapshot {
+    pub instruments: InstrumentSnapshot,
+    /// `None` only outside a project. A project without recordings has an empty snapshot. The
+    /// error is why the folder cannot be listed, for a song that names a recording: other songs
+    /// do not need the folder.
+    pub recordings: Option<Result<RecordingSnapshot, String>>,
 }
 
 /// An exclusively created render directory that must stay in place through publication.
@@ -242,6 +254,46 @@ impl ScopedDirectory {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(crate) fn file(&self) -> &fs::File {
         self.identity.as_file()
+    }
+
+    /// Opens the file `name` through the held directory (Unix) or by its path without following
+    /// it (Windows), so a link put in its place is not followed. The metadata is the open file's.
+    /// It may still be no regular file, or on Windows a link itself: the caller checks. With
+    /// `lock` the file is created when missing and may be written.
+    pub(crate) fn open_file(&self, name: &str, lock: bool) -> io::Result<(fs::File, fs::Metadata)> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let file = {
+            use rustix::fs::{Mode, OFlags, openat};
+            let access = if lock {
+                OFlags::RDWR | OFlags::CREATE
+            } else {
+                OFlags::RDONLY
+            };
+            fs::File::from(openat(
+                self.file(),
+                name,
+                access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                Mode::from_bits_truncate(0o666),
+            )?)
+        };
+        #[cfg(windows)]
+        let file = {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+            fs::OpenOptions::new()
+                .read(true)
+                .write(lock)
+                .create(lock)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(self.path.join(name))?
+        };
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+        let file: fs::File = {
+            let _ = (name, lock);
+            return Err(io::Error::from(io::ErrorKind::Unsupported));
+        };
+        let meta = file.metadata()?;
+        Ok((file, meta))
     }
 
     fn check_identity(&self) -> io::Result<()> {
@@ -640,6 +692,14 @@ impl Project {
     pub fn open(dir: &Path) -> Result<Project, ProjectError> {
         let root = dir.canonicalize().map_err(|e| ProjectError::io(dir, e))?;
         Project::load(root)
+    }
+
+    /// The instrument pins and the recordings as they are now. Only unreadable pins are an error.
+    pub fn snapshot(&self) -> Result<ProjectSnapshot, ProjectError> {
+        Ok(ProjectSnapshot {
+            instruments: self.instrument_snapshot()?,
+            recordings: Some(self.recording_snapshot().map_err(|e| e.to_string())),
+        })
     }
 
     /// Finds the project a song file belongs to. The canonical path's parent directory must be

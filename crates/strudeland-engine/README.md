@@ -6,7 +6,7 @@ the library. The plans are `plans/0010-rust-engine-core/` (the core voices) and
 `plans/0011-engine-effects/` (worklets, effects, modulation, buses and FX chains).
 
 ```
-cargo run -p strudeland-engine -- render --job <file|-> --out <file.wav>
+cargo run -p strudeland-engine -- render --job <file|-> --out <file.wav> [--recordings <dir>]
 cargo run -p strudeland-engine -- signatures --job <file|->
 cargo run -p strudeland-engine -- controls --json
 ```
@@ -14,10 +14,12 @@ cargo run -p strudeland-engine -- controls --json
 `render` reads an engine job (schema 2, written by the render page, `src/lib/render/engine-job.ts`;
 schema 1 jobs are rejected, not migrated: regenerate them), writes a 32-bit float WAV
 (`WAVE_FORMAT_EXTENSIBLE` above two channels) and prints a one-line JSON summary `{ ok, frames,
-channels, errors, renderMs }`. Exit codes: 0 rendered without errors, 1 rendered with render
-errors, 2 bad input or I/O. `signatures` prints what the engine cannot play in a job, one line of
-JSON `[{ s, keys, firstBar }]` (`[]` when it plays everything; exit 0 for any valid job, 2 for bad
-input). It is the only unsupported detection: `scripts/render/rust-engine.ts` calls it, and the
+channels, errors, renderMs }`. `--recordings` is the folder that holds the WAV of every recording the
+job's `samples` name (`<stem>.wav`). Exit codes: 0 rendered without errors, 1 rendered with render
+errors, 2 bad input or I/O (a missing or unreadable recording too).
+
+`signatures` prints what the engine cannot play in a job, one line of JSON `[{ s, keys, firstBar }]`
+(`[]` when it plays everything; exit 0 for any valid job, 2 for bad input). It is the only unsupported detection: `scripts/render/rust-engine.ts` calls it, and the
 shared signature table `tests/data/unsupported-signatures.json` pins its rules. `controls --json`
 prints the control allowlist (`strudeland_engine::controls_json`; nothing on the TypeScript
 side mirrors it). Its `sounds` are the sources the engine builds plus the silence markers, and its
@@ -45,7 +47,9 @@ and `tests/licence.rs` enforces it. Ported:
 | `osc` | `modules/webaudio/oscillator_handler.cc` (`Process`, the a-rate and k-rate paths, `DoInterpolation`), `modules/webaudio/cpu/arm/oscillator_kernel_neon.cc` (`ProcessKRateVector`, `ProcessARateVectorKernel`), `modules/webaudio/audio_scheduled_source_handler.cc` (`UpdateSchedulingInfo`, `start`/`stop`), `modules/webaudio/constant_source_handler.cc` |
 | `biquad` | `platform/audio/biquad.cc` (`SetLowpassParams`, `SetHighpassParams`, `SetBandpassParams`, `SetNotchParams` for the phaser, `SetNormalizedCoefficients`, `Process`, the macOS `ProcessFast`, `TailFrame`), `modules/webaudio/biquad_filter_handler.cc` (`Process`, `ProcessOnlyAudioParams`, `NormalizeFrequency`, `HasConstantValues`, the tail time), `modules/webaudio/biquad_filter_node.cc` (param ranges), `modules/webaudio/audio_handler.cc` (`ProcessIfNecessary`, `PropagatesSilence`) |
 | `panner` | `platform/audio/stereo_panner.cc` (`PanWithSampleAccurateValues`, `PanToTargetValue`), `modules/webaudio/stereo_panner_handler.cc`, `modules/webaudio/stereo_panner_node.cc` |
-| `noise` | `modules/webaudio/audio_buffer_source_handler.cc` (`Process`, `RenderFromBuffer` at rate 1 with loop on: the start-time skip, `ProcessFastPath`, `ProcessInterpolatedPath`) |
+| `buffer_source` | `modules/webaudio/audio_buffer_source_handler.cc` (`StartSource`, `ClampGrainParameters`, `UpdateEffectiveLoopPoints`, `ComputePlaybackRate`, `RenderFromBuffer`, `ProcessFastPath`, `ProcessInterpolatedPath`; not the backwards branches nor a start duration, which superdough does not use) |
+| `sample` | `media/base/audio_sample_types.h` (integers to `f32`), `platform/audio/audio_bus.cc` (`TryCreateBySampleRateConverting`) |
+| `resample` | `media/base/sinc_resampler.cc` (the 32-tap kernel, the block structure, `Convolve_NEON`), `platform/audio/audio_bus.cc` (the read callback). `media/` is at the root of the Chromium tree |
 | `orbit` | `modules/webaudio/audio_node_input.cc` (`SumAllConnections`), `modules/webaudio/audio_summing_junction.cc`, `platform/audio/audio_bus.cc` (`SumFrom`, `SumFromByUpMixing`), `platform/audio/audio_channel.cc` (`SumFrom`: copy into silence, add otherwise), `modules/webaudio/channel_splitter_handler.cc`, `modules/webaudio/channel_merger_handler.cc` |
 | `delay` | `platform/audio/delay.cc` (`ProcessARate`, `CopyToCircularBuffer`, the buffer length), `platform/audio/cpu/arm/delay_neon.cc` (`ProcessARateVector`: the float kernel), `modules/webaudio/delay_handler.cc` (`Process`, `ProcessOnlyAudioParams`, `CheckNumberOfChannelsForInput`: the up-mixed history, the tail time), `modules/webaudio/delay_node.cc` (`delayTime` range), `modules/webaudio/audio_handler.cc` (`ProcessIfNecessary`: the feedback read one quantum late, silence), `modules/webaudio/audio_node_output.cc` (`UpdateInternalBus`: the output bus re-created on a channel change) |
 | `reverb` | `platform/audio/reverb.cc` (`CalculateNormalizationScale`, `Process`: mono input to both channels), `platform/audio/reverb_convolver.cc` (the stage layout), `platform/audio/reverb_convolver_stage.cc` (pre- and post-delays, the render phases), `platform/audio/reverb_accumulation_buffer.cc`, `platform/audio/direct_convolver.cc`, `platform/audio/fft_convolver.cc` (overlap-add), `platform/audio/fft_frame.cc` (`Multiply`, `DoPaddedFFT`, `ScaleFFT`), `modules/webaudio/convolver_handler.cc` (`SetBuffer`, `Process`, the tail time), `modules/webaudio/audio_handler.cc` (silence after the tail), `modules/webaudio/audio_buffer_source_handler.cc` and `modules/webaudio/offline_audio_context.cc` (the nested context that renders superdough's IR lowpass: the buffer copied from frame 0, 128-frame quanta, the first `N` frames kept) |
@@ -159,10 +163,10 @@ between runs); the engine does not model it.
 
 Noise buffers (`noise.rs`) are generated as `noise.mjs` does, bit for bit (float32 stores, the
 brown recurrence and pink's second rounding read back); white, pink and brown are cached for the
-run from the job's seed, crackle is rebuilt per voice from its voice seed. They play through a
-port of Blink's `AudioBufferSourceNode`: the source starts on `TimeToSampleFrame(t, RoundUp)`, and
-when `t` lies before that frame Blink skips the fraction (`virtual_read_index += |offset|`), which
-leaves the read index fractional for good, so the source then interpolates linearly between
+run from the job's seed, crackle is rebuilt per voice from its voice seed. They play through the
+port of Blink's `AudioBufferSourceNode` (`buffer_source.rs`): the source starts on
+`TimeToSampleFrame(t, RoundUp)`, and when `t` lies before that frame Blink skips the
+fraction (`virtual_read_index += |offset|`), which leaves the read index fractional for good, so the source then interpolates linearly between
 samples (in double, looping through the first sample); an on-frame start (or one that the 1/1024
 rounding moved down) copies samples. FM (`applyFM`) builds the modulators in matrix order; each
 starts with `start()` at the scheduling frame but, as every Blink node, renders only when pulled,
@@ -172,6 +176,19 @@ quantum). Each node renders once per quantum; a cycle in the matrix (`fmi11`, or
 does. A param sums its connections one after the other into its values; Blink keeps them in a hash
 set, so with two or more connections into one param its order, and the last bit of the sum, may
 differ from the engine's matrix order.
+
+A sound that the job's `samples` name plays a recording (`sample.rs`, `voice.rs`), as superdough's
+sampler does. `render` takes the decoded WAVs as a `SampleBank`; one that is missing is a job error.
+A stem is a plain name (letters, digits, spaces, `-` and `_`), so a job cannot name a file outside
+the `--recordings` folder. `SampleBuffer::from_wav` refuses a file with samples that are not finite
+numbers, and one whose header promises more audio than there is. A data size of `0xFFFFFFFF`, which a
+recorder leaves when it never wrote the size, promises nothing.
+`n` wraps around the stems of a sound, and in a map by note the closest note plays, the first in the
+song's order when two are equally close. The source starts at the onset plus `nudge` and lasts as
+long as its slice, unless `clip`, `loop` or `release` is set: then it lasts as long as the hap. Its
+amp and pitch envelopes go by that length too; the filters, the modulators and `FXrelease` keep the
+hap's. A negative `speed` plays a reversed copy, whose right channel starts one frame late, as
+superdough's does. Live playback has no recordings and skips such a hap with its `unsupported` event.
 
 Deliberate deviations: a custom wave whose coefficients overflow the float range once scaled
 (Chromium would render NaN) is refused with a hap error; a voice whose output becomes NaN or
@@ -299,8 +316,8 @@ nothing):
   job, with `provenance`) and `<name>.wav` (superdough's render in Chromium). `tests/micro.rs`
   renders each job. On the reference Chromium OS and architecture it requires the null residual `20*log10(rms(chromium - engine) /
   rms(chromium))` to stay below the case's `maxResidualDb` in `tests/refs/thresholds.json`, which
-  cites its evidence under `plans/0010-rust-engine-core/evidence/` or
-  `plans/0011-engine-effects/evidence/`. A case with `platform: "macos"` (the four `compressor-*`
+  cites its evidence under `plans/0010-rust-engine-core/evidence/`,
+  `plans/0011-engine-effects/evidence/` or `plans/0193-project-recordings/evidence/`. A case with `platform: "macos"` (the four `compressor-*`
   cases, whose kernel calls the platform's libm) is null-tested on macOS. On other platforms,
   the micro tests check shape, silent channels, finite samples, error contracts and exact
   same-host repeatability. The fixture-envelope tests still run across platforms. A measured-floor case
@@ -487,11 +504,34 @@ Evidence paths in the table are relative to the plan that added the case: from `
 | `fx-chain-mod` | modulators addressing an FX entry (`fxi`, the `modulator-fxi-copy` default) | -140 dB (`evidence/engine-null-micro-chains.json`) |
 | `fx-chain-delay` | an FX entry's local delay: dry and wet into a stereo sum, cut at `endWithRelease` | -140 dB (`evidence/engine-null-micro-chains.json`) |
 | `fx-chain-room` | an FX entry's local reverb: its own seeded IR, cut at `endWithRelease` | -137 dB (`evidence/engine-null-micro-chains.json`) |
+| `sample-plain` | a recording at its own speed: samples copied, the sampler's envelope defaults | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-stereo-pan` | a stereo recording through the panner | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-speed` | `speed` 1.5 and 0.7: linear interpolation | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-reverse` | negative speeds: the reversed buffer, copied and interpolated | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-begin-end` | `begin` and `end`: the slice length, an offset rounded to a frame at rate 1 | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-loop-points` | `loopBegin` and `loopEnd` on frames and inside them, at rates 1 and 1.3 | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-loop-false-clip` | `loop(0)`, `clip`, `release`, and `loop(0)` with `clip(1.05)`: a slice shorter and one longer than the hap each last as long as the hap | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-note-map` | a map by note: a tie, the transpose, `n` wrapping around | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-vib` | `vib` and `vibmod` on `detune`, k-rate | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-penv` | the pitch envelope over the slice | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-unit-c` | `unit("c")`, forwards and backwards | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-nudge` | `nudge` later and earlier than the envelope, whose gain is 1 before it begins | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-48k` | a 48 kHz recording: the resampler of `decodeAudioData` | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-16bit` | a mono 16-bit recording at speed 1.01 | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-24bit` | a stereo 24-bit recording that ends inside its hap: the extrapolated end | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-float` | a stereo float recording | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-filter-env` | a filter envelope of the hap over a shorter slice | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-sends` | gain, delay and room on an own orbit | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-duck` | a ducked recording | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-bus` | a stereo recording through a bus | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
+| `sample-empty` | `speed(0)`, an `end` at the `begin` and one before it | -140 dB ([recordings](../../plans/0193-project-recordings/evidence/engine-null-micro-recordings.json)) |
 
 ## Controls
 
 `controls.md` is the audit of every control key (where superdough reads it, whether the engine
-implements it, ignores it like superdough does for synths, or refuses it as unsupported).
+implements it, ignores it like superdough does for synths, or refuses it as unsupported). A second
+table has the keys that only a recording reads, and `cut`, which only a recording refuses
+(`SAMPLE_UNSUPPORTED_KEYS`).
 `ALLOWED_KEYS` in `src/capability.rs` is exactly its `implemented` and `ignored` rows; a test checks
 it. `CHAIN_KEYS` is checked both ways against what an FX entry reads (`parse_entry_params`); `i`
 is the one key superdough reads per entry that the engine ignores. The audit's `owner` column
@@ -596,7 +636,8 @@ behaviour during an offline render, so these differ from a superdough render:
   into `__exp10f`, the engine calls `powf`; the two are indistinguishable on the cases.
 - **Accelerate reductions.** The IR normalization (`vDSP_svesq`) and the convolver's direct stage
   (`vDSP_conv`) sum in an order that depends on alignment; the engine sums in a fixed order (wet
-  path within about 1e-6 relative; reverb micro cases and `fx-chain-room` null at -140 to -153 dB, not -inf).
+  path within about 1e-6 relative; reverb micro cases, `sample-sends` and `fx-chain-room` null at -140 to
+  -153 dB, not -inf, and a sound with a room of 1 s at about -135 dB).
 - **Non-finite audio.** A custom wave that overflows once scaled is a hap error, a voice whose
   output turns NaN or infinite is silenced and reported, and an overflowing mix sample is written
   as 0 and reported; Chromium writes the NaN or infinite samples. An IR longer than `2^26` frames
@@ -631,7 +672,7 @@ behaviour during an offline render, so these differ from a superdough render:
   counterpart; the engine renders the voice normally.
 - **Not ported.** `setTargetAtTime`, `setValueCurveAtTime` and `cancelScheduledValues`
   (superdough never calls them offline). `controls.md` lists unsupported controls and sounds,
-  including samples and soundfonts, sample IRs (`ir`, `irspeed`, `irbegin`), `stretch`,
+  including soundfonts and samples that are not recordings, sample IRs (`ir`, `irspeed`, `irbegin`), `stretch`,
   wavetables (`wt_*`), `bytebeat`, kabelsalat (`workletSrc`, `workletInputs`), the `source` function
   key, `sbd` (Blink's `WaveShaperNode`) and zzfx (`zzfx`, `z_*`). The engine refuses such
   jobs: `render` returns their signatures in `Rendered.unsupported`, and the binary reports
@@ -647,6 +688,8 @@ behaviour during an offline render, so these differ from a superdough render:
 4. Regenerate the references (`bun run engine:refs --write`, see References; this re-evaluates
    `v8-math.json`) and the vectors (`bun run engine:vectors --write`), then run `cargo test -p
    strudeland-engine` (`tests/v8_math.rs` must still match every vector).
-5. Re-run the calibration (`bun scripts/render/probes/engine-null.probe.ts`) and
+5. Check the decoder's reference (`bun scripts/render/probes/decode.probe.ts`, `--write` to update
+   `tests/data/decoded.json`); `tests/decoded.rs` holds `sample` and `resample` to it bit for bit.
+6. Re-run the calibration (`bun scripts/render/probes/engine-null.probe.ts`) and
    `bun run render:check --engine rust`; when a micro case misses its threshold, fix the port
    before touching the threshold, and recalibrate `PROFILES.engine` only from new evidence.

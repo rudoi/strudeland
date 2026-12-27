@@ -110,6 +110,39 @@ $: s("bd ~ sd ~")
 Playing or rendering a song evaluates its JavaScript. Review songs from other people before
 running them, and stop playback before applying changes you haven’t reviewed.
 
+### Recordings in songs
+
+A song can play the WAV files in its project's `recordings/` folder. Give the recording a sound
+name, then use it like any other sample:
+
+```js
+const meta = {
+  bpm: 120,
+  meter: '4/4',
+  sections: [{ name: 'verse', bars: 8 }],
+};
+samples({ guitar: 'recording:my-guitar' });
+
+$: song(meta, { verse: s('guitar').slow(8) });
+```
+
+This plays `recordings/my-guitar.wav` from the first bar of the verse to the end of the file.
+
+`recording:` is followed by the file name without `.wav`. The name can have the letters a to z in
+either case, digits, spaces, `-` and `_`, up to 64 characters, and no space at the start or end. Rename a file with other characters,
+such as `café.wav`, and write the ending `.wav` in lower case. Use single quotes, because Strudel
+turns double-quoted strings into patterns. The app, audio export and `strudeland render` read the
+same files, and the song keeps working when you move or rename the project folder. If a
+recording is missing, the song is not played or exported, and a message names the file. An export also
+stops with a message when it cannot play one of the notes of a recording.
+
+A WAV file that is cut off plays as far as it goes in the app, with a warning in the status bar, and
+exports refuse it. An export never replaces a recording, a song or another file the project is made
+of.
+
+Recordings play live on the default engine. A song with `engine: 'rust'` in its `meta` skips them
+while it plays, but exports include them. Exports do not support `cut` on a recording yet.
+
 ### Sharing voice memos
 
 New projects ignore local recordings in Git. For an existing project, add these lines to its
@@ -121,7 +154,8 @@ root `.gitignore`.
 ```
 
 Previously tracked files stay in Git until you remove them from the index. Earlier commits may
-still contain them. Review recordings and their timing sidecars before sharing a project.
+still contain them. Review recordings and their timing sidecars before sharing a project. A song that
+plays an ignored recording needs that WAV file sent along with it.
 
 ## Instrument library
 

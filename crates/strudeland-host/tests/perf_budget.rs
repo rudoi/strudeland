@@ -16,7 +16,7 @@ mod common;
 
 use std::time::Instant;
 
-use common::{corpus_song, job, repo_root, single_chunk};
+use common::{corpus_song, fixture_recordings, job, repo_root, single_chunk};
 use serde_json::Value;
 use strudeland_host::bench::{BUDGET, RUNS, median};
 use strudeland_host::{Host, Layout, LookbackSec, Mode, RenderPlanRequest, SingleChunk};
@@ -41,21 +41,24 @@ fn fixtures() -> Vec<Fixture> {
         .map(|f| {
             let window = f["windowBars"].as_array().unwrap();
             let bar = |i: usize| u32::try_from(window[i].as_u64().unwrap()).unwrap();
+            let mut request = single_chunk(
+                bar(0),
+                bar(1),
+                serde_json::from_value::<Layout>(f["layout"].clone()).unwrap(),
+                SingleChunk {
+                    overlap_bars: 0,
+                    lookback_sec: LookbackSec::Seconds(0.0),
+                    mode: Mode::Mix,
+                    end_bar: None,
+                },
+            );
+            request.recordings = fixture_recordings(f);
             Fixture {
                 name: f["name"].as_str().unwrap().to_string(),
                 code: corpus_song(f["file"].as_str().unwrap()),
                 from_bar: bar(0),
                 to_bar: bar(1),
-                request: single_chunk(
-                    bar(0),
-                    bar(1),
-                    serde_json::from_value::<Layout>(f["layout"].clone()).unwrap(),
-                    SingleChunk {
-                        overlap_bars: 0,
-                        lookback_sec: LookbackSec::Seconds(0.0),
-                        mode: Mode::Mix,
-                    },
-                ),
+                request,
             }
         })
         .collect()
