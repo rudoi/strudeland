@@ -5,14 +5,15 @@
  * `samples()`, and registers them only when its pattern takes over. An evaluate that fails, or
  * that a newer evaluate or another project overtakes, registers nothing.
  */
-import type { RecordingSounds, SoundUrls } from '../audio/recording-sounds';
+import type { RecordingSounds } from '../audio/recording-sounds';
 import { errorMessage } from '../errors';
 import type { EvaluateRecordings } from '../strudel/runtime';
 import {
-  parseSampleMap,
+  bankStems,
+  mapBank,
   snapshotRecordings,
+  unreadableRecording,
   type ProjectRecordings,
-  type RecordingBank,
   type RecordingBanks,
   type RecordingSource,
 } from '../strudel/recordings';
@@ -48,18 +49,8 @@ export const recordingUrl = (
 ): string =>
   `data:,${encodeURIComponent(JSON.stringify([root, stem, file.size, file.modifiedMs]))}`;
 
-/** Fails as `samples()` does for a file whose header already says it cannot be read. */
-function refuse(stem: string, reason: string): void {
-  parseSampleMap({ take: `recording:${stem}` }, { [stem]: { error: reason } });
-}
-
 const isProjectChanged = (e: unknown): boolean =>
   e instanceof RecordingError && e.kind === 'projectChanged';
-
-function bankUrls(bank: RecordingBank, urlOf: (stem: string) => string): SoundUrls {
-  if (Array.isArray(bank)) return bank.map(urlOf);
-  return Object.fromEntries(Object.entries(bank).map(([note, stems]) => [note, stems.map(urlOf)]));
-}
 
 export function createSongRecordings({ api, sounds }: SongRecordingsDeps): SongRecordings {
   let root: string | null = null;
@@ -120,7 +111,7 @@ export function createSongRecordings({ api, sounds }: SongRecordingsDeps): SongR
       } catch (e) {
         checkOvertaken();
         if (isProjectChanged(e)) throw e;
-        refuse(stem, errorMessage(e));
+        throw unreadableRecording(stem, errorMessage(e));
       }
     }
 
@@ -130,7 +121,7 @@ export function createSongRecordings({ api, sounds }: SongRecordingsDeps): SongR
         return snapshot.infos();
       },
       async declare(banks: RecordingBanks) {
-        const stems = new Set([...banks.values()].flatMap((bank) => Object.values(bank).flat()));
+        const stems = new Set([...banks.values()].flatMap(bankStems));
         await Promise.all([...stems].map(load));
         checkOvertaken();
         snapshot.declare(banks);
@@ -150,7 +141,7 @@ export function createSongRecordings({ api, sounds }: SongRecordingsDeps): SongR
         const { banks } = snapshot.declared();
         if (banks.size > 0) checkOvertaken();
         const undo = sounds.replace(
-          new Map([...banks].map(([name, bank]) => [name, bankUrls(bank, urlOf)])),
+          new Map([...banks].map(([name, bank]) => [name, mapBank(bank, urlOf)])),
         );
         const before = installed;
         installed = source;

@@ -85,16 +85,13 @@ fn read_recordings(job: &EngineJob, dir: Option<&str>) -> Result<SampleBank, Str
     let Some(dir) = dir else {
         return Ok(bank);
     };
-    for stem in job.samples.values().flat_map(|s| s.lists()).flatten() {
-        if bank.get(stem).is_some() {
-            continue;
-        }
+    for stem in job.stems() {
         let path = Path::new(dir).join(format!("{stem}.wav"));
         let buffer = std::fs::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|bytes| SampleBuffer::from_wav(&bytes).map_err(|e| e.to_string()))
             .map_err(|e| format!("reading {}: {e}", path.display()))?;
-        bank.insert(stem.clone(), buffer);
+        bank.insert(stem, buffer);
     }
     Ok(bank)
 }

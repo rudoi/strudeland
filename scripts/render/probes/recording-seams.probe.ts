@@ -20,7 +20,7 @@
  * instrument library are not passed on. It needs a current render page (`bun run render:build`).
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { errorMessage } from '../../../src/lib/errors';
@@ -42,7 +42,6 @@ import { seamConsistency } from '../../../src/lib/render/gates/seam';
 import { lookbackSeconds } from '../../../src/lib/render/lookback';
 import { RECORDING_SEAM_FAIL_DB, SEAM_TOLERANCE_DB } from '../../../src/lib/render/thresholds';
 import { layoutSegments, renderTiming } from '../../../src/lib/render/timing';
-import { decodeWav } from '../../../src/lib/render/wav';
 import { CORPUS_RECORDINGS, folderRecordings } from '../corpus-recordings';
 import {
   evenSeams,
@@ -54,6 +53,7 @@ import {
   type SeamArgs,
   type SongArgs,
 } from '../recording-seams';
+import { bunRunner, runEngine, writeJobFile } from '../rust-engine';
 import { SuperdoughRenderer } from '../superdough-renderer';
 
 const PART = `s('take').slow(5).late(0.37)`;
@@ -100,24 +100,21 @@ try {
   console.error(`${errorMessage(e)}\n\n${SEAMS_USAGE}`);
   process.exit(2);
 }
-const { engineBin } = args;
+const engineBin = resolve(args.engineBin);
 const folder = args.song ? resolve(args.song.recordings) : CORPUS_RECORDINGS;
 
 const db = (x: number) => (x === -Infinity ? 'equal' : `${x.toFixed(1)} dB`);
 
 const superdough = new SuperdoughRenderer(folder);
 const dir = mkdtempSync(join(tmpdir(), 'recording-seams-'));
-let jobs = 0;
 
 /** The engine's render of the job the render page plans; its frames are the superdough render's. */
 async function engineRender(req: RenderRequest, like: RenderResult): Promise<RenderResult> {
   const { text } = await superdough.job(req);
-  const stem = join(dir, String(jobs++));
-  writeFileSync(`${stem}.json`, text);
-  const files = ['--job', `${stem}.json`, '--out', `${stem}.wav`, '--recordings', folder];
-  const run = Bun.spawnSync([engineBin, 'render', ...files]);
-  if (run.exitCode !== 0) throw new Error(`${run.stdout}${run.stderr}`);
-  return { ...like, channels: decodeWav(new Uint8Array(readFileSync(`${stem}.wav`))).channels };
+  const job = writeJobFile(dir, 'seam', text, req.sampleRate);
+  const run = await runEngine(engineBin, job, dir, 'seam', bunRunner, false, folder);
+  if (!run.summary.ok) throw new Error(JSON.stringify(run.summary.errors));
+  return { ...like, channels: run.wav.channels };
 }
 
 /** Renders `song` whole and in chunks, prints its seams and returns how many were judged and

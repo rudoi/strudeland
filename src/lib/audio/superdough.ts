@@ -69,6 +69,7 @@ export interface SuperdoughBackend extends AudioBackend {
   /**
    * An audio file decoded at the live context's rate; works while the context is suspended. It
    * creates the context when there is none, as `resume` does, so never call it at module load.
+   * It takes `bytes` over: they are empty afterwards.
    */
   decode(bytes: Uint8Array): Promise<AudioBuffer>;
 }
@@ -123,8 +124,9 @@ export function createSuperdoughBackend(deps: Deps = defaultDeps): SuperdoughBac
     masterLatencySec: () => master.latencySec(),
     async decode(bytes) {
       ctx ??= deps.getContext();
-      // A copy: decoding detaches the buffer it is given.
-      return ctx.decodeAudioData!(bytes.slice().buffer);
+      // Decoding detaches the buffer it is given, so a view of a larger one is copied out.
+      const whole = bytes.byteLength === bytes.buffer.byteLength;
+      return ctx.decodeAudioData!((whole ? bytes : bytes.slice()).buffer as ArrayBuffer);
     },
     graph(): AudioGraph | null {
       // getController() would create an AudioContext outside a gesture: never before running.

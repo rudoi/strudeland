@@ -2262,23 +2262,7 @@ pub fn filter_envelope(
 /// The bus sound's `envGain`: `gainNode(0)` (`.value = 0`, which also inserts `setValueAtTime(0,
 /// now)`), then `getParamADSR(gain, a, d, s, r, 0, 1, begin, end, 'linear')`.
 pub fn bus_envelope(adsr: [f64; 4], begin: f64, end: f64, now: u64) -> Result<Param, VoiceError> {
-    let mut env = Param::gain(1.0);
-    env.set_value(0.0, now)?;
-    let [a, d, s, r] = adsr;
-    get_param_adsr(
-        &mut env,
-        a,
-        d,
-        s,
-        r,
-        0.0,
-        1.0,
-        begin,
-        end,
-        Curve::Linear,
-        now,
-    )?;
-    Ok(env)
+    linear_envelope(Some(0.0), adsr, begin, end, 1.0, now)
 }
 
 /// The synth amp envelope: `gainNode(1)` (`.value = 1`, which also inserts `setValueAtTime(1,
@@ -2291,37 +2275,37 @@ pub fn amp_envelope(
     peak: f64,
     now: u64,
 ) -> Result<Param, VoiceError> {
-    let mut env = Param::gain(1.0);
-    env.set_value(1.0, now)?;
-    let [a, d, s, r] = adsr;
-    get_param_adsr(
-        &mut env,
-        a,
-        d,
-        s,
-        r,
-        0.0,
-        peak,
-        begin,
-        end,
-        Curve::Linear,
-        now,
-    )?;
-    Ok(env)
+    linear_envelope(Some(1.0), adsr, begin, end, peak, now)
 }
 
 /// A recording's `envGain`: a `GainNode` whose gain is never set, so it is 1 until the envelope
 /// begins (a source with a negative `nudge` sounds before it), then `getParamADSR(gain, a, d, s, r,
 /// 0, 1, begin, end, 'linear')`.
 pub fn sample_envelope(
-    [a, d, s, r]: [f64; 4],
+    adsr: [f64; 4],
     begin: f64,
     end: f64,
     now: u64,
 ) -> Result<Param, VoiceError> {
+    linear_envelope(None, adsr, begin, end, 1.0, now)
+}
+
+/// A gain whose value is set to `initial` at `now` when there is one, then the linear envelope from
+/// 0 to `peak`.
+fn linear_envelope(
+    initial: Option<f32>,
+    [a, d, s, r]: [f64; 4],
+    begin: f64,
+    end: f64,
+    peak: f64,
+    now: u64,
+) -> Result<Param, VoiceError> {
     let mut env = Param::gain(1.0);
+    if let Some(value) = initial {
+        env.set_value(value, now)?;
+    }
     let curve = Curve::Linear;
-    get_param_adsr(&mut env, a, d, s, r, 0.0, 1.0, begin, end, curve, now)?;
+    get_param_adsr(&mut env, a, d, s, r, 0.0, peak, begin, end, curve, now)?;
     Ok(env)
 }
 

@@ -10,7 +10,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 use strudeland_project::{
@@ -281,10 +280,7 @@ impl From<Result<RecordingHeader, String>> for SongRecording {
                 sample_rate: header.sample_rate,
                 channels: header.channels,
                 size: header.size,
-                modified_ms: header
-                    .modified
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
+                modified_ms: header.modified_ms(),
             },
             Err(error) => SongRecording::Unreadable { error },
         }
@@ -640,7 +636,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use std::sync::Arc;
-    use std::time::{Duration, Instant, SystemTime};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     use serde_json::json;
     use strudeland_project::{AppData, ProjectError};

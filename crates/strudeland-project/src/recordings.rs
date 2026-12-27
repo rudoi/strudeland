@@ -477,6 +477,13 @@ pub struct RecordingHeader {
     pub modified: SystemTime,
 }
 
+impl RecordingHeader {
+    /// [`modified`](RecordingHeader::modified) in Unix milliseconds.
+    pub fn modified_ms(&self) -> u64 {
+        unix_ms(self.modified)
+    }
+}
+
 /// Format tag of integer PCM.
 const TAG_PCM: u16 = 1;
 /// Format tag of float PCM.
@@ -488,8 +495,9 @@ const SUBFORMAT_TAIL: [u8; 14] = [
     0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
 ];
 
-/// The `fmt ` chunk and where the audio is.
-struct RiffLayout {
+/// The `fmt ` chunk.
+#[derive(Clone, Copy)]
+struct RiffFormat {
     /// The format tag, an extensible header's replaced by its sub-format's when that is a plain
     /// wave format.
     tag: u16,
@@ -497,6 +505,11 @@ struct RiffLayout {
     channels: u16,
     sample_rate: u32,
     block_align: u16,
+}
+
+/// The `fmt ` chunk and where the audio is.
+struct RiffLayout {
+    format: RiffFormat,
     /// The offset of the first data byte.
     data_start: u64,
     /// The `data` chunk's size field, as written.
@@ -520,7 +533,7 @@ fn walk_riff(file: &mut File, file_len: u64) -> Result<RiffLayout, &'static str>
         return Err("not a RIFF/WAVE file");
     }
     let mut offset = 12u64;
-    let mut fmt: Option<RiffLayout> = None;
+    let mut fmt: Option<RiffFormat> = None;
     for _ in 0..MAX_CHUNKS {
         let mut header = [0u8; 8];
         if !read(offset, &mut header) {
@@ -542,24 +555,22 @@ fn walk_riff(file: &mut File, file_len: u64) -> Result<RiffLayout, &'static str>
                 {
                     tag = u16::from_le_bytes([guid[0], guid[1]]);
                 }
-                fmt = Some(RiffLayout {
+                fmt = Some(RiffFormat {
                     tag,
                     bits: u16::from_le_bytes([body[14], body[15]]),
                     channels: u16::from_le_bytes([body[2], body[3]]),
                     sample_rate: u32::from_le_bytes(body[4..8].try_into().expect("4 bytes")),
                     block_align: u16::from_le_bytes([body[12], body[13]]),
-                    data_start: 0,
-                    data_size: 0,
                 });
             }
             b"data" => {
-                let Some(fmt) = fmt else {
+                let Some(format) = fmt else {
                     return Err("no fmt chunk before data");
                 };
                 return Ok(RiffLayout {
+                    format,
                     data_start: offset + 8,
                     data_size: size,
-                    ..fmt
                 });
             }
             _ => {}
@@ -577,14 +588,15 @@ pub fn read_wav_header(path: &Path) -> Option<WavInfo> {
     let mut file = File::open(path).ok()?;
     let file_len = file.metadata().ok()?.len();
     let layout = walk_riff(&mut file, file_len).ok()?;
-    if layout.channels == 0 || layout.sample_rate == 0 || layout.block_align == 0 {
+    let format = layout.format;
+    if format.channels == 0 || format.sample_rate == 0 || format.block_align == 0 {
         return None;
     }
     Some(WavInfo {
         frames: layout.frames(file_len),
-        sample_rate: layout.sample_rate,
-        channels: layout.channels,
-        block_align: layout.block_align,
+        sample_rate: format.sample_rate,
+        channels: format.channels,
+        block_align: format.block_align,
     })
 }
 
@@ -592,7 +604,7 @@ impl RiffLayout {
     /// The whole frames in the file, for a `block_align` above 0.
     fn frames(&self, file_len: u64) -> u64 {
         let avail = file_len - self.data_start;
-        u64::from(self.data_size).min(avail) / u64::from(self.block_align)
+        u64::from(self.data_size).min(avail) / u64::from(self.format.block_align)
     }
 }
 
@@ -600,39 +612,32 @@ impl RiffLayout {
 const PLAYABLE_RATES: std::ops::RangeInclusive<u32> = 3000..=768_000;
 
 /// The header of a WAV a song can play: 16 or 24-bit integer or 32-bit float PCM with one or two
-/// channels, a rate in [`PLAYABLE_RATES`] and some audio. The error is the reason in words. Never reads the audio.
+/// channels, a rate in [`PLAYABLE_RATES`] and some audio. The error is the reason in words, the same
+/// as the engine's (`SampleBuffer::from_wav`). Never reads the audio.
 fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let file_len = file.metadata().map_err(|e| e.to_string())?.len();
     let layout = walk_riff(&mut file, file_len)?;
-    match (layout.tag, layout.bits) {
-        (TAG_PCM, 16 | 24) | (TAG_FLOAT, 32) => {}
-        (TAG_PCM, bits) => {
-            return Err(format!(
-                "{bits}-bit integer samples (use 16 or 24-bit integer or 32-bit float)"
-            ));
-        }
-        (TAG_FLOAT, bits) => {
-            return Err(format!(
-                "{bits}-bit float samples (use 16 or 24-bit integer or 32-bit float)"
-            ));
-        }
-        (tag, _) => {
-            return Err(format!(
-                "WAV format {tag} (use 16 or 24-bit integer or 32-bit float)"
-            ));
-        }
+    let format = layout.format;
+    let refused = match (format.tag, format.bits) {
+        (TAG_PCM, 16 | 24) | (TAG_FLOAT, 32) => None,
+        (TAG_PCM, bits) => Some(format!("{bits}-bit integer samples")),
+        (TAG_FLOAT, bits) => Some(format!("{bits}-bit float samples")),
+        (tag, _) => Some(format!("WAV format {tag}")),
+    };
+    if let Some(what) = refused {
+        return Err(format!("{what} (use 16 or 24-bit integer or 32-bit float)"));
     }
-    if !(1..=2).contains(&layout.channels) {
-        return Err(format!("{} channels (use one or two)", layout.channels));
+    if !(1..=2).contains(&format.channels) {
+        return Err(format!("{} channels (use one or two)", format.channels));
     }
-    if !PLAYABLE_RATES.contains(&layout.sample_rate) {
+    if !PLAYABLE_RATES.contains(&format.sample_rate) {
         return Err(format!(
             "a sample rate of {} Hz (use 3000 to 768000 Hz)",
-            layout.sample_rate
+            format.sample_rate
         ));
     }
-    if layout.block_align != layout.channels * (layout.bits / 8) {
+    if format.block_align != format.channels * (format.bits / 8) {
         return Err("a frame size that does not match its format".into());
     }
     let frames = layout.frames(file_len);
@@ -641,8 +646,8 @@ fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, 
     }
     Ok(RecordingHeader {
         frames,
-        sample_rate: layout.sample_rate,
-        channels: layout.channels,
+        sample_rate: format.sample_rate,
+        channels: format.channels,
         size: meta.len(),
         modified: modified(meta),
     })
@@ -905,6 +910,12 @@ fn modified(meta: &fs::Metadata) -> SystemTime {
     meta.modified().unwrap_or(UNIX_EPOCH)
 }
 
+/// Unix milliseconds, 0 for a time before the epoch.
+fn unix_ms(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
 impl RecordingSnapshot {
     /// The WAVs of a folder that belongs to no project (the render harness).
     pub fn of_folder(dir: &Path) -> Result<RecordingSnapshot, ProjectError> {
@@ -929,17 +940,13 @@ impl RecordingSnapshot {
         let Some(Ok(seen)) = self.entries.get(stem) else {
             return Err(ProjectError::RecordingNotFound(stem.to_string()));
         };
-        let check = || {
-            let meta = wav_meta(&self.dir, stem)?;
-            Ok(meta.len() == seen.size && modified(&meta) == seen.modified)
-        };
         let read = || {
-            if !check()? {
-                return Ok(None);
-            }
             let bytes = wav_bytes(&self.dir, stem)?;
-            // Once more, for a file that was written to while it was read.
-            Ok((check()? && bytes.len() as u64 == seen.size).then_some(bytes))
+            // Looked at after the read, for a file that is written to meanwhile.
+            let meta = wav_meta(&self.dir, stem)?;
+            let same = modified(&meta) == seen.modified
+                && [meta.len(), bytes.len() as u64] == [seen.size; 2];
+            Ok(same.then_some(bytes))
         };
         match read() {
             Err(ProjectError::RecordingNotFound(_)) => Ok(None),
@@ -1026,11 +1033,7 @@ impl Project {
             Ok(sidecar) => (sidecar, None),
             Err(e) => (None, Some(e.to_string())),
         };
-        let modified_ms = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        let modified_ms = unix_ms(modified(meta));
         RecordingEntry {
             stem: stem.to_string(),
             frames: header.map(|h| h.frames),
@@ -1435,13 +1438,13 @@ impl Project {
 /// writes the same bytes.
 fn fix_partial_sizes(handle: &mut File, file_len: u64) -> Result<(u64, u32), String> {
     let layout = walk_riff(handle, file_len).map_err(str::to_string)?;
-    if layout.block_align == 0 {
+    if layout.format.block_align == 0 {
         return Err("block align 0".to_string());
     }
-    if layout.sample_rate == 0 {
+    if layout.format.sample_rate == 0 {
         return Err("sample rate 0".to_string());
     }
-    let align = u64::from(layout.block_align);
+    let align = u64::from(layout.format.block_align);
     let mut avail = file_len - layout.data_start;
     // An odd data chunk the repair already padded: the pad byte is not audio.
     if layout.data_size & 1 == 1 && avail == u64::from(layout.data_size) + 1 {
@@ -1451,7 +1454,7 @@ fn fix_partial_sizes(handle: &mut File, file_len: u64) -> Result<(u64, u32), Str
     let data_bytes = (avail / align * align).min(max_bytes);
     let frames = data_bytes / align;
     if frames == 0 {
-        return Ok((0, layout.sample_rate));
+        return Ok((0, layout.format.sample_rate));
     }
     let pad = data_bytes & 1;
     let end = layout.data_start + data_bytes;
@@ -1470,7 +1473,7 @@ fn fix_partial_sizes(handle: &mut File, file_len: u64) -> Result<(u64, u32), Str
         handle.sync_all()
     };
     fix().map_err(|e| e.to_string())?;
-    Ok((frames, layout.sample_rate))
+    Ok((frames, layout.format.sample_rate))
 }
 
 enum Outcome {

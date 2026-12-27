@@ -19,6 +19,7 @@ use crate::job::{JobError, SampleNames, SampleStems, Value};
 use crate::jsmath;
 use crate::params::{ControlError, SampleParams, VoiceParams, note_to_midi};
 use crate::resample::resample;
+use crate::reverb::js_round;
 use crate::voice::sound_name;
 
 const TAG_PCM: u16 = 1;
@@ -41,7 +42,6 @@ pub struct SampleError(String);
 #[derive(Debug, Clone)]
 pub struct SampleBuffer {
     channels: Vec<Arc<[f32]>>,
-    frames: usize,
     /// The channels back to front, made when a hap first plays the buffer with a negative speed.
     reversed: OnceLock<Vec<Arc<[f32]>>>,
 }
@@ -53,11 +53,16 @@ impl SampleBuffer {
         if !(1..=2).contains(&channels.len()) || channels.iter().any(|c| c.len() != frames) {
             return Err(SampleError("one or two channels of one length".into()));
         }
-        Ok(SampleBuffer {
-            channels: channels.into_iter().map(Arc::from).collect(),
-            frames,
+        Ok(SampleBuffer::of(
+            channels.into_iter().map(Arc::from).collect(),
+        ))
+    }
+
+    fn of(channels: Vec<Arc<[f32]>>) -> SampleBuffer {
+        SampleBuffer {
+            channels,
             reversed: OnceLock::new(),
-        })
+        }
     }
 
     /// Decodes a WAV. A `data` chunk that claims more than the file holds ends with the file, and
@@ -65,11 +70,14 @@ impl SampleBuffer {
     pub fn from_wav(bytes: &[u8]) -> Result<SampleBuffer, SampleError> {
         let wav = parse_wav(bytes).map_err(SampleError)?;
         let rate = f64::from(wav.sample_rate);
-        SampleBuffer::new(
-            (0..wav.channels)
-                .map(|c| resample(&wav.channel(c), rate, SAMPLE_RATE_F64))
-                .collect(),
-        )
+        let decoded = |c| -> Arc<[f32]> {
+            if rate == SAMPLE_RATE_F64 {
+                return wav.channel(c).collect();
+            }
+            let source: Vec<f32> = wav.channel(c).collect();
+            resample(&source, rate, SAMPLE_RATE_F64).into()
+        };
+        Ok(SampleBuffer::of((0..wav.channels).map(decoded).collect()))
     }
 
     pub fn channels(&self) -> &[Arc<[f32]>] {
@@ -87,7 +95,7 @@ impl SampleBuffer {
                 .map(|(i, c)| {
                     let late = std::iter::repeat_n(0.0, i);
                     let reversed = late.chain(c.iter().rev().copied());
-                    reversed.take(self.frames).collect()
+                    reversed.take(self.frames()).collect()
                 })
                 .collect()
         })
@@ -95,12 +103,12 @@ impl SampleBuffer {
 
     /// `AudioBuffer.length`.
     pub fn frames(&self) -> usize {
-        self.frames
+        self.channels[0].len()
     }
 
     /// `AudioBuffer.duration`, in seconds.
     pub fn duration(&self) -> f64 {
-        self.frames as f64 / SAMPLE_RATE_F64
+        self.frames() as f64 / SAMPLE_RATE_F64
     }
 }
 
@@ -217,13 +225,8 @@ fn midi_of(params: &VoiceParams) -> Result<f64, ControlError> {
 fn sound_index(n: Option<&Value>, count: usize) -> Option<usize> {
     let n = n.map_or(0.0, js_to_number_full);
     let n = if n.is_nan() { 0.0 } else { n };
-    let rounded = if n - n.floor() >= 0.5 {
-        n.ceil()
-    } else {
-        n.floor()
-    };
     let count = count as f64;
-    let index = ((rounded % count) + count) % count;
+    let index = ((js_round(n) % count) + count) % count;
     index.is_finite().then_some(index as usize)
 }
 
@@ -295,12 +298,11 @@ impl Format {
 }
 
 impl Wav<'_> {
-    fn channel(&self, channel: usize) -> Vec<f32> {
+    fn channel(&self, channel: usize) -> impl Iterator<Item = f32> {
         let bytes = self.format.bytes();
         self.data
             .chunks_exact(bytes * self.channels)
-            .map(|frame| self.format.decode(&frame[channel * bytes..]))
-            .collect()
+            .map(move |frame| self.format.decode(&frame[channel * bytes..]))
     }
 }
 

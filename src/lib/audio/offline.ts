@@ -26,7 +26,12 @@ import type { AudioBackend } from './backend';
 import type { RenderError, RenderRequest } from '../render/contract';
 import { eventsFromValues, type RenderEvent } from '../render/schedule';
 import type { RenderTiming } from '../render/timing';
-import { recordingOf, type DeclaredRecordings, type RecordingBanks } from '../strudel/recordings';
+import {
+  mapBank,
+  recordingOf,
+  type DeclaredRecordings,
+  type RecordingBanks,
+} from '../strudel/recordings';
 import {
   bucketByBar,
   channelPlan,
@@ -284,15 +289,10 @@ export function registerRecordings(
   baseUrl: string,
   register: (sampleMap: Record<string, unknown>) => unknown = samples,
 ): unknown {
-  const urls = (stems: readonly string[]) =>
-    stems.map((stem) => `${baseUrl}${encodeURIComponent(stem)}.wav`);
-  const map = [...banks].map(([name, bank]): [string, unknown] => [
-    name,
-    Array.isArray(bank)
-      ? urls(bank)
-      : Object.fromEntries(Object.entries(bank).map(([note, stems]) => [note, urls(stems)])),
-  ]);
-  return register(Object.fromEntries(map));
+  const urlOf = (stem: string) => `${baseUrl}${encodeURIComponent(stem)}.wav`;
+  return register(
+    Object.fromEntries([...banks].map(([name, bank]) => [name, mapBank(bank, urlOf)])),
+  );
 }
 
 // ---- renderOffline

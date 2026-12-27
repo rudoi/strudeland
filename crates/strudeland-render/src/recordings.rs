@@ -40,12 +40,7 @@ pub(crate) fn load<'a>(
     snapshot: Option<&Result<RecordingSnapshot, String>>,
     jobs: impl IntoIterator<Item = &'a EngineJob>,
 ) -> Result<SampleBank, RenderError> {
-    let stems: BTreeSet<&String> = jobs
-        .into_iter()
-        .flat_map(|job| job.samples.values())
-        .flat_map(|stems| stems.lists())
-        .flatten()
-        .collect();
+    let stems: BTreeSet<&str> = jobs.into_iter().flat_map(EngineJob::stems).collect();
     let mut bank = SampleBank::new();
     for stem in stems {
         // The planner refuses such a song, so no plan gets here without the listing.

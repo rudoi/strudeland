@@ -18245,6 +18245,7 @@ Defaulting to 2020, but this will stop working in the future.`);
     return Object.fromEntries(byNote.filter(([, stems]) => stems.length > 0));
   }
   var bankStems = (bank) => Object.values(bank).flat();
+  var unreadableRecording = (stem, reason) => new Error(`recording '${stem}' cannot be read: ${reason}`);
   function checkStem(stem, infos) {
     if (infos === null) {
       throw new Error(`recording '${stem}': this song is not in a project, so it has no recordings folder`);
@@ -18254,7 +18255,7 @@ Defaulting to 2020, but this will stop working in the future.`);
       throw new Error(`recording '${stem}' not found: this project has no recordings/${stem}.wav`);
     }
     if ("error" in info)
-      throw new Error(`recording '${stem}' cannot be read: ${info.error}`);
+      throw unreadableRecording(stem, info.error);
   }
   function parseSampleMap(map, infos) {
     const banks = new Map;
@@ -18405,18 +18406,13 @@ Defaulting to 2020, but this will stop working in the future.`);
       return null;
     return Number.isFinite(n) ? n : null;
   }
-  var CHROMAS2 = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
-  var NOTE_RE = /^([a-g])([#bs]*)(-?\d+)?$/i;
   function noteNameToMidi(name) {
-    const m = NOTE_RE.exec(name.trim());
-    if (!m)
+    try {
+      const midi = noteToMidi(name);
+      return Number.isFinite(midi) ? midi : null;
+    } catch {
       return null;
-    const [, pc, acc, oct] = m;
-    let semi = CHROMAS2[pc.toLowerCase()];
-    for (const ch of acc)
-      semi += ch === "b" ? -1 : 1;
-    const octave = oct === undefined ? 3 : Number(oct);
-    return (octave + 1) * 12 + semi;
+    }
   }
   var midiToFreq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
   function freqOf(v) {

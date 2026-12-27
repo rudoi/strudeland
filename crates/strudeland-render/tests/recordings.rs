@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 
 use common::float_wav;
 use serde_json::Value;
+use strudeland_engine::SampleBuffer;
 use strudeland_engine::wav::{read_f32, write_f32};
 use strudeland_host::LengthRequest;
-use strudeland_project::{Project, ProjectSnapshot};
+use strudeland_project::{Project, ProjectSnapshot, RecordingSnapshot};
 use strudeland_render::export::{
     Destination, Event, Finished, Kind, RealPipeline, ReplacePolicy, Request, prepare,
 };
@@ -443,4 +444,69 @@ fn an_intro_loop_carries_a_take_over_both_seams() {
         .remove(0);
     assert_eq!(folded[0].len(), 4 * BAR);
     assert_plays(&folded, BAR + BAR / 2, &long);
+}
+
+/// A WAV with one `fmt ` chunk and `data` bytes of audio.
+fn wav_of(tag: u16, channels: u16, rate: u32, bits: u16, block_align: u16, data: usize) -> Vec<u8> {
+    let mut bytes = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0".to_vec();
+    bytes.extend(tag.to_le_bytes());
+    bytes.extend(channels.to_le_bytes());
+    bytes.extend(rate.to_le_bytes());
+    bytes.extend([0; 4]);
+    bytes.extend(block_align.to_le_bytes());
+    bytes.extend(bits.to_le_bytes());
+    bytes.extend(b"data");
+    bytes.extend(u32::try_from(data).unwrap().to_le_bytes());
+    bytes.resize(bytes.len() + data, 0);
+    bytes
+}
+
+/// The project reads the header before a song is planned and the engine decodes the file after it:
+/// two readers, which must take the same files and refuse the others in the same words.
+#[test]
+fn the_project_and_the_engine_take_the_same_files() {
+    let good = wav_of(1, 1, 44_100, 16, 2, 24);
+    let mut no_fmt = good[..12].to_vec();
+    no_fmt.extend_from_slice(&good[36..]);
+    let mut many_chunks = good[..36].to_vec();
+    for _ in 0..40 {
+        many_chunks.extend(b"LIST\0\0\0\0");
+    }
+    many_chunks.extend_from_slice(&good[36..]);
+    let mut torn = wav_of(1, 2, 44_100, 16, 4, 24);
+    torn.truncate(torn.len() - 3);
+    let files = [
+        ("16-bit", good.clone(), true),
+        ("24-bit", wav_of(1, 2, 44_100, 24, 6, 24), true),
+        ("float", wav_of(3, 1, 44_100, 32, 4, 24), true),
+        ("torn", torn, true),
+        ("8-bit", wav_of(1, 1, 44_100, 8, 1, 24), false),
+        ("32-bit", wav_of(1, 1, 44_100, 32, 4, 24), false),
+        ("double", wav_of(3, 1, 44_100, 64, 8, 24), false),
+        ("mu-law", wav_of(7, 1, 44_100, 16, 2, 24), false),
+        ("three channels", wav_of(1, 3, 44_100, 16, 6, 24), false),
+        ("no channels", wav_of(1, 0, 44_100, 16, 0, 24), false),
+        ("slow", wav_of(1, 1, 2_999, 16, 2, 24), false),
+        ("fast", wav_of(1, 1, 768_001, 16, 2, 24), false),
+        ("frame size", wav_of(1, 2, 44_100, 16, 2, 24), false),
+        ("empty", wav_of(1, 1, 44_100, 16, 2, 0), false),
+        ("text", b"not a wave".to_vec(), false),
+        ("cut in fmt", good[..20].to_vec(), false),
+        ("cut before data", good[..40].to_vec(), false),
+        ("no fmt", no_fmt, false),
+        ("many chunks", many_chunks, false),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for (stem, bytes, _) in &files {
+        fs::write(dir.path().join(format!("{stem}.wav")), bytes).unwrap();
+    }
+    let snapshot = RecordingSnapshot::of_folder(dir.path()).unwrap();
+    for (stem, bytes, playable) in &files {
+        let project = snapshot.entries[*stem].clone().map(|h| h.frames);
+        let engine = SampleBuffer::from_wav(bytes)
+            .map(|b| b.frames() as u64)
+            .map_err(|e| e.to_string());
+        assert_eq!(project, engine, "{stem}");
+        assert_eq!(project.is_ok(), *playable, "{stem}: {project:?}");
+    }
 }

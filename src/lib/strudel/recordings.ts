@@ -115,7 +115,21 @@ function parseEntry(key: string, value: unknown): RecordingBank | null {
   return Object.fromEntries(byNote.filter(([, stems]) => stems.length > 0));
 }
 
-const bankStems = (bank: RecordingBank): readonly string[] => Object.values(bank).flat();
+/** Every stem of a bank. */
+export const bankStems = (bank: RecordingBank): readonly string[] => Object.values(bank).flat();
+
+/** `bank` with `of(stem)` in place of each stem. */
+export function mapBank<T>(
+  bank: RecordingBank,
+  of: (stem: string) => T,
+): T[] | Record<string, T[]> {
+  if (Array.isArray(bank)) return bank.map(of);
+  return Object.fromEntries(Object.entries(bank).map(([note, stems]) => [note, stems.map(of)]));
+}
+
+/** The error for a recording the project has but nobody can play. */
+export const unreadableRecording = (stem: string, reason: string): Error =>
+  new Error(`recording '${stem}' cannot be read: ${reason}`);
 
 /** The info of a stem a song may play. Throws the message for any other stem. */
 function checkStem(stem: string, infos: RecordingInfos | null): void {
@@ -128,7 +142,7 @@ function checkStem(stem: string, infos: RecordingInfos | null): void {
   if (info === undefined) {
     throw new Error(`recording '${stem}' not found: this project has no recordings/${stem}.wav`);
   }
-  if ('error' in info) throw new Error(`recording '${stem}' cannot be read: ${info.error}`);
+  if ('error' in info) throw unreadableRecording(stem, info.error);
 }
 
 /**
@@ -246,7 +260,7 @@ const CHROMAS: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b:
 const ACCIDENTALS: Record<string, number> = { '#': 1, b: -1, s: 1, f: -1 };
 
 /** superdough's `noteToMidi`; throws for text that is not a note. */
-function noteToMidi(note: string): number {
+export function noteToMidi(note: string): number {
   const m = /^([a-gA-G])([#bsf]*)(-?[0-9]*)$/.exec(note);
   if (!m) throw new Error(`not a note: "${note}"`);
   const offset = [...m[2]!].reduce((sum, c) => sum + ACCIDENTALS[c]!, 0);

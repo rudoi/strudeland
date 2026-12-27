@@ -3,7 +3,7 @@
 //! Validation mirrors `validateEngineJob` rule for rule; shape and type violations are serde
 //! errors, the rest are collected by [`EngineJob::validate`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::de::{self, Deserializer};
@@ -311,6 +311,12 @@ impl JobError {
 }
 
 impl EngineJob {
+    /// The stem of every recording the job names, each one once.
+    pub fn stems(&self) -> BTreeSet<&str> {
+        let lists = self.samples.values().flat_map(SampleStems::lists);
+        lists.flatten().map(String::as_str).collect()
+    }
+
     /// Parses and validates a job from JSON text.
     pub fn from_json(text: &str) -> Result<EngineJob, JobError> {
         let job: EngineJob =
@@ -512,6 +518,8 @@ mod tests {
         );
         let lists: Vec<_> = job.samples["keys"].lists().collect();
         assert_eq!(lists, [stems(&["high"]), stems(&["low", "low 2"])]);
+        let all: Vec<_> = job.stems().into_iter().collect();
+        assert_eq!(all, ["a", "b c", "high", "low", "low 2"]);
     }
 
     #[test]
