@@ -17,7 +17,9 @@ import {
   orbitCreationOrder,
   orbitNumber,
   pauseFrameOf,
+  pauseBar,
   pauseSchedule,
+  preRollFrames,
   type Selected,
   type WindowPlan,
 } from './plan';
@@ -327,8 +329,11 @@ export function planEngineJob(
   );
 
   const nBars = plan.c1 - plan.c0;
-  const { suspendSec } = pauseSchedule(nBars, cps, req.sampleRate, timing, plan.c0);
-  const buckets = bucketByBar(chunkSelected, plan.c0, nBars);
+  const preRollSec = preRollFrames(plan, req, cps, timing) / req.sampleRate;
+  const { suspendSec } = pauseSchedule(nBars, cps, req.sampleRate, timing, plan.c0, preRollSec);
+  const buckets = bucketByBar(chunkSelected, plan.c0, nBars, undefined, (s) =>
+    pauseBar(s, plan.c0, cps, timing, recordingOf(s.value, recordings) !== null),
+  );
 
   const values: Record<string, EngineValue>[] = [];
   const interned = new Map<string, number>();

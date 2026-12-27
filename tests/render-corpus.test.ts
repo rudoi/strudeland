@@ -123,6 +123,7 @@ describe('the committed corpus', () => {
         'bass-line',
         'recording-shots',
         'recording-long',
+        'recording-moved',
         'stems-5',
         'stems-shared',
         'silence-entry-perc',

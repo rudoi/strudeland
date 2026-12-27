@@ -48,6 +48,7 @@ fn every_corpus_fixture_plans_a_valid_engine_job() {
                     overlap_bars: 0,
                     lookback_sec: LookbackSec::Auto,
                     mode: Mode::Mix,
+                    end_bar: None,
                 },
             );
             req.recordings = fixture_recordings(fixture);

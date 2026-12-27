@@ -1,5 +1,5 @@
 /**
- * The two recording fixtures, planned with the committed host bundle (no browser, no engine): every
+ * The recording fixtures, planned with the committed host bundle (no browser, no engine): every
  * hap plays an audible part of a recording, and the takes of `recording-long` lie across its seams.
  */
 
@@ -132,5 +132,30 @@ describe('recording-long', () => {
       expect(take!.tSec).toBeGreaterThan(after.winBeginBar / cps);
       expect(sameFrameFraction([before.winBeginBar, after.winBeginBar], cps)).toBe(false);
     });
+  });
+});
+
+describe('recording-moved', () => {
+  test('a moving pitch crosses every seam, and nudge starts a take on both sides of a bar line', async () => {
+    const f = fixture('recording-moved');
+    const { job, events, cps } = await planned(f);
+    expectAudible(job);
+    const takes = recordingEvents(job, events);
+    expect(takes).toHaveLength(events.length);
+
+    const [fromBar, toBar] = f.windowBars;
+    const plans = renderChunkPlans({ fromBar, toBar, events, cps });
+    expect(plans).toHaveLength(f.expectChunks!);
+    const seams = plans.slice(1).map((p) => p.contentStartBar);
+    const moving = haps(job).filter((h) => h.value.penv && h.value.vib);
+    for (const bar of seams) {
+      const at = bar / cps;
+      expect(takesAcross(takes, at).length).toBeGreaterThan(0);
+      expect(moving.some((h) => h.cycle < bar && (h.cycle + 3) / cps > at)).toBe(true);
+    }
+    const nudges = haps(job)
+      .filter((h) => seams.includes(h.cycle))
+      .map((h) => Math.sign(h.value.nudge));
+    expect(nudges.sort()).toEqual([-1, 1]);
   });
 });

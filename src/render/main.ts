@@ -16,7 +16,14 @@ import {
   renderOffline,
   type OfflineOutput,
 } from '../lib/audio/offline';
-import { classifyError, eventSources, selectHaps, windowPlan } from '../lib/render/plan';
+import {
+  classifyError,
+  eventSources,
+  recordingWindow,
+  selectHaps,
+  startedBefore,
+  windowPlan,
+} from '../lib/render/plan';
 import { get } from 'svelte/store';
 import type { RenderError } from '../lib/render/contract';
 import {
@@ -202,8 +209,12 @@ async function run(args: StartArgs): Promise<void> {
 
     const lookbackSec =
       request.lookbackSec === 'auto' ? lookbackSeconds(events) : request.lookbackSec;
-    const plan = windowPlan(request, cps, lookbackSec, 0, timing);
-    const haps = query(plan.c0, plan.c1);
+    const window = windowPlan(request, cps, lookbackSec, 0, timing);
+    const later = song.recordings?.banks.size ? query(c1, Math.max(c1, request.endBar ?? c1)) : [];
+    const early = startedBefore(c1, selectHaps(later).selected, cps, timing, song.recordings);
+    const haps = [...query(window.c0, window.c1), ...early.map((s) => s.hap)];
+    const chunk = selectHaps(haps).selected;
+    const plan = recordingWindow(window, chunk, request, cps, timing, song.recordings);
 
     const evalMs = performance.now() - t0;
 

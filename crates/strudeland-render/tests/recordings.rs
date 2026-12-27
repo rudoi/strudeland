@@ -10,7 +10,7 @@ use common::float_wav;
 use serde_json::Value;
 use strudeland_engine::SampleBuffer;
 use strudeland_engine::wav::{read_f32, write_f32};
-use strudeland_host::LengthRequest;
+use strudeland_host::{Layout, LengthRequest};
 use strudeland_project::{Project, ProjectSnapshot, RecordingSnapshot};
 use strudeland_render::export::{
     Destination, Event, Finished, Kind, RealPipeline, ReplacePolicy, Request, prepare,
@@ -213,6 +213,98 @@ fn a_mix_holds_the_whole_take_across_the_chunks() {
     for bar in (0..24).step_by(3) {
         assert_plays(&out, bar * BAR, &long);
         assert_silent(&out, bar * BAR + long.len() + 1_000..(bar + 3) * BAR);
+    }
+}
+
+/// A take on every bar line that a chunk can begin at, moved by `nudge` in both directions. Its
+/// first frames come before the seam when it is negative.
+#[test]
+fn a_nudged_take_on_a_seam_keeps_its_attack() {
+    let f = Fixture::new();
+    let sound = take(12, 60_000);
+    f.record("take", &sound);
+    for (nudge, frames) in [(-0.02, -882), (-0.5, -22_050), (0.02, 882)] {
+        // A bar of silence first, so that the first take is whole too.
+        let code = ONE_TAKE.replace(
+            "s('take')",
+            &format!("s(\"<~ take!100>\").nudge({nudge})"),
+        );
+        let out = f
+            .mix(&code, LengthRequest::Length { bars: 24 }, None)
+            .remove(0);
+        for bar in 1..24 {
+            assert_plays(&out, (bar * BAR).checked_add_signed(frames).unwrap(), &sound);
+        }
+    }
+}
+
+/// Every value the engine reads once per block, on a take that sounds across the seams. The same
+/// bars are rendered in two windows whose chunks begin at other bars, so a value that depended on
+/// where its chunk begins would show.
+#[test]
+fn a_take_whose_pitch_or_tone_moves_is_the_same_in_every_chunk() {
+    let f = Fixture::new();
+    f.record("take", &take(13, 200_000));
+    const FROM: usize = 5;
+    let render = |code: &str, from: usize| {
+        let length = LengthRequest::Window {
+            from_bar: from as u32,
+            to_bar: 21,
+            layout: Layout::Linear,
+        };
+        let seams = std::cell::RefCell::new(0);
+        let snapshot = f.project.snapshot().unwrap();
+        let mix = What::Mix(None);
+        let Finished::Mix { files, .. } = export(&f.project, snapshot, code, length, mix, &|p| {
+            if let Progress::Planned { chunks } = p {
+                *seams.borrow_mut() = chunks - 1;
+            }
+        })
+        .unwrap() else {
+            panic!("not a mix");
+        };
+        assert!(*seams.borrow() >= 1, "no seam from bar {from}");
+        channels(&files[0].path)
+    };
+    for controls in [
+        "",
+        ".penv(12).pattack(0.4).pdecay(1.5)",
+        ".vib(5).vibmod(1)",
+        ".speed(1.37).detune(0.3)",
+        ".lpf(500).lpenv(4).lpattack(1).lpdecay(1)",
+        ".hpf(200).hpenv(3).hpattack(1)",
+        ".tremolo(3).tremolodepth(0.8)",
+        ".phaser(2)",
+        ".compressor('-20:4:6:0.01:0.2')",
+        ".coarse(5)",
+        ".lfo({ c: 'speed', r: 3, da: 0.2 })",
+        ".env({ c: 'speed', a: 0.5, d: 1, s: 0.3, da: 0.5 })",
+    ] {
+        for nudge in ["", ".nudge(-0.03)", ".nudge(0.03)"] {
+            // 7/8 at 148 bpm: a bar is no whole number of frames.
+            let code = format!(
+                "const meta = {{ bpm: 148, meter: '7/8' }};
+samples({{ take: 'recording:take' }});
+$: s('take').slow(3).late(1){controls}{nudge}"
+            );
+            let whole = render(&code, 0);
+            let part = render(&code, FROM);
+            let start = (FROM as f64 * 3.5 * 60.0 / 148.0 * 44_100.0).round() as usize;
+            for (a, b) in whole.iter().zip(&part) {
+                let (at, worst) = a[start..]
+                    .iter()
+                    .zip(b)
+                    .map(|(x, y)| (x - y).abs())
+                    .enumerate()
+                    .max_by(|x, y| x.1.total_cmp(&y.1))
+                    .unwrap();
+                assert!(b.iter().any(|x| x.abs() > 0.05), "{controls}: silent");
+                assert!(
+                    worst < 1e-5,
+                    "{controls}{nudge}: off by {worst} at frame {at} of the part"
+                );
+            }
+        }
     }
 }
 

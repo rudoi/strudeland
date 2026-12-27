@@ -35,6 +35,10 @@ export interface RenderRequest {
   toBar: number;
   /** Extra bars rendered after toBar, kept in the buffer (seam comparison). Integer >= 0. */
   overlapBars: number;
+  /** The end of the render this chunk is part of, where that is past `toBar + overlapBars`: a
+   *  recording of a bar in between that a negative `nudge` starts before the chunk's end plays in
+   *  it. Integer >= toBar. */
+  endBar?: number;
   /** Seconds rendered before fromBar and kept at the head of the buffer. 'auto' = the renderer
    *  computes the lookback from the schedule; a number (>= 0) overrides it (0 is the seam
    *  mutation). */

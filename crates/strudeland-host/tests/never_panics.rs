@@ -112,6 +112,7 @@ fn odd_request_numbers_are_errors() {
             overlap_bars,
             lookback_sec: LookbackSec::Seconds(lookback),
             mode: Mode::Mix,
+            end_bar: None,
         })
     };
     let window = |from_bar: u32, to_bar: u32| LengthRequest::Window {

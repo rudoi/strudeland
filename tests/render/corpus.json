@@ -658,6 +658,26 @@
         "unverifiable": [],
         "clip": false
       }
+    },
+    {
+      "name": "recording-moved",
+      "file": "recording-moved.js",
+      "kind": "targeted",
+      "windowBars": [0, 20],
+      "layout": "linear",
+      "gates": ["seam", "twin", "mix"],
+      "expectChunks": 3,
+      "stochastic": false,
+      "usesSamples": false,
+      "usesRecordings": true,
+      "seamTakes": ["take"],
+      "rust": "supported",
+      "tags": ["engine", "recording", "seam", "7/8"],
+      "notes": "Takes with a pitch envelope and vibrato across both seams, and takes that nudge starts just after one seam and just before the other. Per-block values must fall on the same song frames in every chunk.",
+      "expect": {
+        "unverifiable": [],
+        "clip": false
+      }
     }
   ]
 }

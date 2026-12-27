@@ -40,7 +40,9 @@ import {
   eventSources,
   matchesMutation,
   orbitCreationOrder,
+  pauseBar,
   pauseSchedule,
+  preRollFrames,
   selectHaps,
   type Selected,
   type WindowPlan,
@@ -430,7 +432,8 @@ export async function renderOffline(
   const { c0, c1, frames } = plan;
   const sampleRate = req.sampleRate;
   const nBars = c1 - c0;
-  const { suspendSec } = pauseSchedule(nBars, cps, sampleRate, timing, c0);
+  const preRollSec = preRollFrames(plan, req, cps, timing) / sampleRate;
+  const { suspendSec } = pauseSchedule(nBars, cps, sampleRate, timing, c0, preRollSec);
 
   // 1. select
   const { selected, errors } = selectHaps(job.haps);
@@ -449,7 +452,9 @@ export async function renderOffline(
   if (mutation) {
     for (const s of selected) if (matchesMutation(mutation, events[s.index]!)) dropped.add(s.index);
   }
-  const buckets = bucketByBar(selected, c0, nBars, dropped);
+  const buckets = bucketByBar(selected, c0, nBars, dropped, (s) =>
+    pauseBar(s, c0, cps, timing, plays[s.index]!),
+  );
 
   // 4. context
   const t0 = deps.now();

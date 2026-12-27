@@ -7,6 +7,7 @@
  */
 
 import { errorMessage } from '../errors';
+import { recordingOf, type DeclaredRecordings } from '../strudel/recordings';
 import {
   expectedFrames,
   type HapMutation,
@@ -179,6 +180,104 @@ export function windowPlan(
   };
 }
 
+// ---- recordings in a window
+
+/** The frame of the song `bar` begins at. */
+const songFrame = (
+  bar: number,
+  { sampleRate }: RenderRequest,
+  cps: number,
+  timing: RenderTiming | undefined,
+): number =>
+  timing ? timing.frameAt(bar, sampleRate) : Math.round((bar * sampleRate) / cps);
+
+/** The frames of the window before the bar line of `plan.c0` (`recordingWindow`); 0 for a song
+ *  without recordings. */
+export function preRollFrames(
+  plan: WindowPlan,
+  req: RenderRequest,
+  cps: number,
+  timing?: RenderTiming,
+): number {
+  const history = timing
+    ? timing.frameAt(req.fromBar, req.sampleRate) - timing.frameAt(plan.c0, req.sampleRate)
+    : Math.round(((req.fromBar - plan.c0) / cps) * req.sampleRate);
+  return plan.windowStartFrame - history;
+}
+
+/** Seconds a recording's `nudge` moves its start by; its envelope stays at the onset. */
+function nudgeSec(value: any): number {
+  const sec = Number(value?.nudge ?? 0);
+  return Number.isFinite(sec) ? sec : 0;
+}
+
+/** When a recording starts, in seconds from the start of the song. */
+const recordingStartSec = (
+  s: Selected,
+  cps: number,
+  timing: RenderTiming | undefined,
+): number => (timing ? timing.secondsAt(s.onsetCycle) : s.onsetCycle / cps) + nudgeSec(s.value);
+
+/** The haps of `later` (onsets from bar `end` on) whose recording starts before that bar line,
+ *  because of a negative `nudge`: the chunk that ends there holds their first frames. */
+export function startedBefore(
+  end: number,
+  later: Selected[],
+  cps: number,
+  timing: RenderTiming | undefined,
+  recordings: DeclaredRecordings | undefined,
+): Selected[] {
+  if (!recordings || recordings.banks.size === 0) return [];
+  const endSec = timing ? timing.secondsAt(end) : end / cps;
+  return later.filter(
+    (s) =>
+      nudgeSec(s.value) < 0 &&
+      recordingOf(s.value, recordings) !== null &&
+      recordingStartSec(s, cps, timing) < endSec,
+  );
+}
+
+/**
+ * The window of a chunk in a song with recordings: `plan` with some frames in front of its first
+ * bar, so that
+ *
+ * - it begins on a multiple of the render quantum, counted from the start of the song. Rates,
+ *   detunes and other values are read once per quantum, so a take whose pitch moves (`penv`, `vib`,
+ *   a modulator) would otherwise run at other values, and be at another place, in the chunks on
+ *   both sides of a seam;
+ * - a recording that a negative `nudge` starts before that bar is in it from its first frame.
+ *
+ * A song without recordings keeps its window.
+ */
+export function recordingWindow(
+  plan: WindowPlan,
+  selected: Selected[],
+  req: RenderRequest,
+  cps: number,
+  timing: RenderTiming | undefined,
+  recordings: DeclaredRecordings | undefined,
+): WindowPlan {
+  if (!recordings || recordings.banks.size === 0) return plan;
+  const { sampleRate } = req;
+  const origin = songFrame(req.fromBar, req, cps, timing) - plan.windowStartFrame;
+  let early = 0;
+  for (const s of startedBefore(plan.c0, selected, cps, timing, recordings)) {
+    const start = Math.floor(recordingStartSec(s, cps, timing) * sampleRate);
+    early = Math.max(early, origin - start);
+  }
+  const past = (origin - early) % RENDER_QUANTUM;
+  const frames = early + (past < 0 ? past + RENDER_QUANTUM : past);
+  if (frames === 0) return plan;
+  checkBufferFrames(plan.frames + frames, req.mode);
+  return {
+    ...plan,
+    lookbackSecUsed: plan.lookbackSecUsed + frames / sampleRate,
+    windowStartFrame: plan.windowStartFrame + frames,
+    bufferStartSec: plan.bufferStartSec - frames / sampleRate,
+    frames: plan.frames + frames,
+  };
+}
+
 export interface ChannelPlan {
   pairs: number;
   channels: number;
@@ -225,8 +324,8 @@ export function orbitChannels(value: any, multiChannelOrbits: boolean): number[]
 export const pauseLeadSec = (barSec: number): number => Math.min(LEAD_SEC, barSec / 4);
 
 /** When the bar-by-bar loop suspends: `suspendSec[j]` is the context time it pauses at to
- *  schedule bar j (`j * barSec - leadSec`); bar 0 is scheduled before rendering starts, so
- *  `suspendSec[0] = 0`. Length `max(nBars, 1)`. Throws when the lead is too short for a
+ *  schedule bar j (`j * barSec - leadSec`, after the `preRollSec` before the first bar line); bar
+ *  0 is scheduled before rendering starts, so `suspendSec[0] = 0`. Length `max(nBars, 1)`. Throws when the lead is too short for a
  *  render-quantum-quantized suspend and there is more than one bar. */
 export function pauseSchedule(
   nBars: number,
@@ -234,6 +333,7 @@ export function pauseSchedule(
   sampleRate: number,
   timing?: RenderTiming,
   c0 = 0,
+  preRollSec = 0,
 ): { leadSec: number; suspendSec: number[] } {
   const barSec = 1 / cps;
   const leadSec = pauseLeadSec(timing?.minBarSec ?? barSec);
@@ -243,23 +343,41 @@ export function pauseSchedule(
   const suspendSec = [0];
   const origin = timing ? timing.frameAt(c0, sampleRate) / sampleRate : 0;
   for (let j = 1; j < nBars; j++) {
-    suspendSec.push((timing ? timing.secondsAt(c0 + j) - origin : j * barSec) - leadSec);
+    const at = (timing ? timing.secondsAt(c0 + j) - origin : j * barSec) - leadSec;
+    suspendSec.push(preRollSec === 0 ? at : at + preRollSec);
   }
   return { leadSec, suspendSec };
 }
 
-/** The selected haps per window bar j (`floor(onsetCycle) - c0`), in selected order; haps
- *  outside `[0, nBars)` and those in `dropped` are left out. Length `max(nBars, 0)`. */
+/** The bar in whose pause a hap is scheduled: the one its onset is in, or for a recording that a
+ *  negative `nudge` starts in an earlier bar, that bar (the first of the window at the earliest). */
+export function pauseBar(
+  s: Selected,
+  c0: number,
+  cps: number,
+  timing: RenderTiming | undefined,
+  isRecording: boolean,
+): number {
+  const bar = Math.floor(s.onsetCycle);
+  if (!isRecording || !(nudgeSec(s.value) < 0)) return bar;
+  const start = recordingStartSec(s, cps, timing);
+  const startBar = Math.floor(timing ? timing.cycleAt(Math.max(0, start)) : start * cps);
+  return Math.min(bar, Math.max(c0, startBar));
+}
+
+/** The selected haps per window bar j (`barOf - c0`, `floor(onsetCycle)` by default), in selected
+ *  order; haps outside `[0, nBars)` and those in `dropped` are left out. Length `max(nBars, 0)`. */
 export function bucketByBar(
   selected: Selected[],
   c0: number,
   nBars: number,
   dropped: ReadonlySet<number> = new Set<number>(),
+  barOf: (s: Selected) => number = (s) => Math.floor(s.onsetCycle),
 ): Selected[][] {
   const buckets: Selected[][] = Array.from({ length: Math.max(nBars, 0) }, () => []);
   for (const s of selected) {
     if (dropped.has(s.index)) continue;
-    const j = Math.floor(s.onsetCycle) - c0;
+    const j = barOf(s) - c0;
     if (j >= 0 && j < nBars) buckets[j]!.push(s);
   }
   return buckets;
@@ -294,12 +412,14 @@ export function chunkHapTiming(
     timing,
     plan.bufferStartSec,
   );
-  if (!isRecording) return time;
   const { sampleRate, fromBar } = req;
+  if (!isRecording) {
+    // The mapped time counts from `bufferStartSec`, which holds the pre-roll already.
+    const preRoll = timing ? 0 : preRollFrames(plan, req, cps);
+    return preRoll === 0 ? time : { ...time, t: time.t + preRoll / sampleRate };
+  }
   const onset = timing ? time.phaseSec! * sampleRate : (s.onsetCycle * sampleRate) / cps;
-  const from = timing
-    ? timing.frameAt(fromBar, sampleRate)
-    : Math.round((fromBar * sampleRate) / cps);
+  const from = songFrame(fromBar, req, cps, timing);
   const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
   return { ...time, t: Math.max(0, frame) / sampleRate };
 }

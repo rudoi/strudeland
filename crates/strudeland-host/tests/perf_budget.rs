@@ -49,6 +49,7 @@ fn fixtures() -> Vec<Fixture> {
                     overlap_bars: 0,
                     lookback_sec: LookbackSec::Seconds(0.0),
                     mode: Mode::Mix,
+                    end_bar: None,
                 },
             );
             request.recordings = fixture_recordings(f);

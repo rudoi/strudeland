@@ -6,7 +6,15 @@ import type { RenderRequest } from '../src/lib/render/contract';
 import { planEngineJob, validateEngineJob } from '../src/lib/render/engine-job';
 import { planRender, singleChunkRequest, type PlannerRuntime } from '../src/lib/render/job-plan';
 import { exportDecay } from '../src/lib/render/lookback';
-import { chunkHapTiming, eventSources, selectHaps, windowPlan } from '../src/lib/render/plan';
+import {
+  chunkHapTiming,
+  eventSources,
+  pauseSchedule,
+  preRollFrames,
+  recordingWindow,
+  selectHaps,
+  windowPlan,
+} from '../src/lib/render/plan';
 import { eventsFromValues, exportTimingEvent } from '../src/lib/render/schedule';
 import { layoutSegments, renderTiming, type RenderTiming } from '../src/lib/render/timing';
 import { cpsFor, parseMeter } from '../src/lib/strudel/structure';
@@ -298,6 +306,195 @@ describe('planRender', () => {
   test('the single-chunk request carries the recordings, and none for no project', () => {
     expect(singleChunkRequest({ ...request, recordings: {} }).recordings).toEqual({});
     expect('recordings' in singleChunkRequest(request)).toBe(false);
+  });
+});
+
+describe('seams inside a recording that moves', () => {
+  /** A song of the given haps, at 120 BPM in 4/4 (two seconds a bar) unless `cps` says so. */
+  const song = (haps: any[], cps = 0.5, recordings: DeclaredRecordings = TAKES): PlannerRuntime => ({
+    evaluate: async () => true,
+    evalError: () => null,
+    state: () => ({ structure: null, cps, seed: 0 }),
+    query: (from, to) =>
+      haps.filter((h) => {
+        const at = h.whole.begin.valueOf();
+        return at >= from && at < to;
+      }),
+    recordings: () => recordings,
+  });
+  const code = 'const meta = { bpm: 120 };';
+  const length = { kind: 'length', bars: 24 } as const;
+  type Planned = Awaited<ReturnType<typeof planRender>>;
+  type Chunk = Planned['chunks'][number];
+
+  /** The frame of the song a chunk's buffer begins at. */
+  const originOf = ({ plan }: Chunk, cps: number) =>
+    Math.round((plan.fromBar * SR) / cps) - plan.windowStartFrame;
+
+  /** Where each hap's recording starts, in frames from the start of the song, by its onset. */
+  function starts(chunk: Chunk, cps: number): Map<number, number> {
+    const job = JSON.parse(chunk.json);
+    const out = new Map<number, number>();
+    job.pauses.forEach((p: any, j: number) => {
+      for (const h of p.haps) {
+        const at = h.t + (job.values[h.v].nudge ?? 0);
+        // The source must be scheduled before it starts, and inside the buffer.
+        expect(at).toBeGreaterThanOrEqual(j === 0 ? 0 : p.suspendSec);
+        out.set(h.cycle, originOf(chunk, cps) + at * SR);
+      }
+    });
+    return out;
+  }
+
+  test('a take that starts before the seam is in the chunk that ends there', async () => {
+    const haps = [2, 5, 8, 11, 14, 17, 20, 23].map((at) =>
+      hap(at, at + 1, { s: 'take', nudge: -0.02 }),
+    );
+    const { chunks } = await planRender(song(haps), code, { length }, []);
+    expect(chunks.length).toBeGreaterThan(1);
+    const seams = chunks.slice(1).map((c) => c.plan.fromBar);
+    // The song must have a take right on a seam, or the test shows nothing.
+    expect(seams.some((bar) => haps.some((h) => h.whole.begin.valueOf() === bar))).toBe(true);
+    for (const [i, bar] of seams.entries()) {
+      if (!haps.some((h) => h.whole.begin.valueOf() === bar)) continue;
+      const before = starts(chunks[i]!, 0.5).get(bar);
+      expect(before).toBeCloseTo(bar * 2 * SR - 0.02 * SR, 3);
+      expect(starts(chunks[i + 1]!, 0.5).get(bar)).toBeCloseTo(before!, 3);
+    }
+  });
+
+  test('a nudge of either sign starts a take on the same frame in every chunk', async () => {
+    const cps = cpsOf(148, '7/8');
+    for (const nudge of [-3.1, -0.4, -0.02, 0.02, 0.7]) {
+      const haps = Array.from({ length: 24 }, (_, i) => hap(i + 0.25, i + 1, { s: 'take', nudge }));
+      const { chunks } = await planRender(song(haps, cps), code, { length }, []);
+      expect(chunks.length).toBeGreaterThan(1);
+      const known = new Map<number, number>();
+      let shared = 0;
+      for (const chunk of chunks) {
+        for (const [onset, frame] of starts(chunk, cps)) {
+          const exact = (onset / cps + nudge) * SR;
+          if (known.has(onset)) shared++;
+          expect(frame).toBeCloseTo(known.get(onset) ?? frame, 3);
+          expect(Math.abs(frame - exact)).toBeLessThan(1.001);
+          known.set(onset, frame);
+        }
+        // No take that starts inside the chunk's own bars is missing from it.
+        const { fromBar, toBar } = chunk.plan;
+        for (const h of haps) {
+          const start = h.whole.begin.valueOf() / cps + nudge;
+          if (start * cps >= fromBar && start * cps < toBar) {
+            expect(starts(chunk, cps).has(h.whole.begin.valueOf())).toBe(true);
+          }
+        }
+      }
+      expect(shared).toBeGreaterThan(0);
+    }
+  });
+
+  test('every chunk begins on a render quantum of the song', async () => {
+    const structure = mixedMeterStructure;
+    const mapped = renderTiming(structure, layoutSegments('linear', structure), structure.cps)!;
+    const { selected } = selectHaps(
+      Array.from({ length: 24 }, (_, i) => hap(i, i + 1, { s: 'take', nudge: -0.013 })),
+    );
+    for (const [cps, timing] of [
+      [cpsOf(148, '7/8'), undefined],
+      [cpsOf(97.3, '3/4'), undefined],
+      [structure.cps, mapped],
+    ] as const) {
+      const offsets = new Set<number>();
+      for (let from = 0; from < 16; from++) {
+        for (const back of [0, 1, 5]) {
+          const r = req({ fromBar: from, toBar: from + 4 });
+          const bare = windowPlan(r, cps, Math.min(back, from) / cps, 0, timing);
+          const inside = selected.filter((s) => s.onsetCycle >= bare.c0 && s.onsetCycle < bare.c1);
+          const plan = recordingWindow(bare, inside, r, cps, timing, TAKES);
+          const song = timing ? timing.frameAt(from, SR) : Math.round((from * SR) / cps);
+          // `+ 0`: a buffer that begins before the song gives -0.
+          expect(((song - plan.windowStartFrame) % 128) + 0).toBe(0);
+          offsets.add((song - bare.windowStartFrame) % 128);
+          const added = plan.windowStartFrame - bare.windowStartFrame;
+          expect(preRollFrames(plan, r, cps, timing)).toBe(added);
+          expect(plan.frames - bare.frames).toBe(added);
+          expect(plan.contentFrames).toBe(bare.contentFrames);
+          // The content is still where it was, and the bars are scheduled as long before it.
+          expect(plan.bufferStartSec + plan.lookbackSecUsed).toBeCloseTo(
+            bare.bufferStartSec + bare.lookbackSecUsed,
+            9,
+          );
+          const nBars = plan.c1 - plan.c0;
+          const pauses = (pre: number) => pauseSchedule(nBars, cps, SR, timing, plan.c0, pre);
+          const [was, now] = [pauses(0).suspendSec, pauses(added / SR).suspendSec];
+          expect(now[0]).toBe(0);
+          for (let j = 1; j < nBars; j++) expect(now[j]).toBeCloseTo(was[j]! + added / SR, 9);
+        }
+      }
+      // Without it they begin all over the quantum.
+      expect(offsets.size).toBeGreaterThan(5);
+    }
+  });
+
+  test('a song without recordings keeps its windows and jobs', async () => {
+    const haps = Array.from({ length: 24 }, (_, i) => hap(i, i + 1, { s: 'sine', nudge: -0.02 }));
+    const cps = cpsOf(148, '7/8');
+    const plan = async (recordings: DeclaredRecordings) =>
+      (await planRender(song(haps, cps, recordings), code, { length }, [])).chunks;
+    const none = await plan(declared({}));
+    for (const { plan: p } of none) {
+      const bars = Math.round(((p.fromBar - p.c0) / cps) * SR);
+      expect(p.windowStartFrame).toBe(bars);
+    }
+    const at = (chunks: Chunk[]) => chunks.map((c) => originOf(c, cps) % 128);
+    expect(new Set(at(none)).size).toBeGreaterThan(1);
+  });
+
+  test('one chunk alone is the chunk of the whole plan', async () => {
+    const haps = Array.from({ length: 24 }, (_, i) =>
+      hap(i, i + 1, { s: 'take', nudge: i % 2 ? -0.02 : 0.02 }),
+    );
+    const whole = await planRender(song(haps), code, { length }, []);
+    expect(whole.chunks.length).toBeGreaterThan(1);
+    for (const { json, plan } of whole.chunks) {
+      const r = req({
+        code,
+        fromBar: plan.fromBar,
+        toBar: plan.toBar,
+        lookbackSec: plan.lookbackSec,
+        ...(plan.toBar < 24 ? { endBar: 24 } : {}),
+      });
+      const alone = await planRender(song(haps), code, singleChunkRequest(r), []);
+      expect(alone.chunks[0]!.json).toBe(json);
+    }
+  });
+
+  test('a take that starts before the song says so', async () => {
+    const early = [hap(0, 1, { s: 'take', nudge: -0.02 }), hap(3, 4, { s: 'take', nudge: -0.02 })];
+    const { errors, chunks } = await planRender(song(early), code, { length }, []);
+    expect(errors.map((e) => e.message)).toEqual([
+      "the recording 'take' starts before bar 1 (its nudge is negative): its start is cut",
+    ]);
+    // It plays from where it is, not from its first frame.
+    expect(starts(chunks[0]!, 0.5).get(0)).toBeCloseTo(-0.02 * SR, 3);
+    const later = await planRender(song(early.slice(1)), code, { length }, []);
+    expect(later.errors).toEqual([]);
+  });
+
+  test('a loop export refuses a take that starts before its loop', async () => {
+    const looped = `const meta = { bpm: 120, sections: [{ name: 'in', bars: 4 }, { name: 'body', bars: 4, loop: true }] };`;
+    const clip = { kind: 'clip' } as const;
+    const plan = (nudge: number, preset?: 'tagged-loop') =>
+      planRender(
+        song([hap(4, 5, { s: 'take', nudge })]),
+        looped,
+        { length: clip, ...(preset ? { preset } : {}) },
+        [],
+      );
+    await expect(plan(-0.02, 'tagged-loop')).rejects.toThrow(
+      "the recording 'take' in bar 5 starts before the loop does",
+    );
+    await plan(0.02, 'tagged-loop');
+    await plan(-0.02);
   });
 });
 

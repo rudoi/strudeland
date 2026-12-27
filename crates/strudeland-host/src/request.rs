@@ -99,6 +99,9 @@ pub struct SingleChunk {
     pub overlap_bars: u32,
     pub lookback_sec: LookbackSec,
     pub mode: Mode,
+    /// The end of the render the chunk is part of, where it goes on past the chunk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_bar: Option<u32>,
 }
 
 /// The longest planning timeout a request may set, in seconds (one day).
@@ -308,6 +311,7 @@ mod tests {
                     overlap_bars: 1,
                     lookback_sec: LookbackSec::Auto,
                     mode: Mode::Stems,
+                    end_bar: None,
                 },
             ),
             (
@@ -316,6 +320,7 @@ mod tests {
                     overlap_bars: 0,
                     lookback_sec: LookbackSec::Seconds(2.5),
                     mode: Mode::Mix,
+                    end_bar: None,
                 },
             ),
         ] {
@@ -431,6 +436,7 @@ mod tests {
                 overlap_bars: 1,
                 lookback_sec: LookbackSec::Auto,
                 mode: Mode::Mix,
+                end_bar: None,
             }),
             timeout_sec: Some(5.0),
             ..plan_req(LengthRequest::Window {

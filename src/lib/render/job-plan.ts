@@ -32,7 +32,9 @@ import { pageJob, dedupeErrors, type PageJobInfo } from './page-job';
 import {
   checkBufferFrames,
   eventSources,
+  recordingWindow,
   selectHaps,
+  startedBefore,
   windowPlan,
   type Selected,
   type WindowPlan,
@@ -231,35 +233,44 @@ interface ScheduleSelection {
 }
 
 /** One window's engine job from the schedule selection up to its end: the plan, the chunk's own
- *  selection, the job and its info. `lookbackSec` is already resolved. */
+ *  selection, the job and its info. `lookbackSec` is already resolved. `later` holds the rest of
+ *  the render's schedule: a recording in it that starts before the window's end plays here too. */
 function planWindow(
   ctx: WindowContext,
   request: RenderRequest,
   lookbackSec: number,
   schedule: ScheduleSelection,
+  later: Selected[],
   captured: RenderError[],
   scheduleStart = 0,
   tailFrames = 0,
 ): { info: PageJobInfo; json: string } {
-  const plan = windowPlan(request, ctx.cps, lookbackSec, tailFrames, ctx.timing, scheduleStart);
+  const { cps, timing, recordings } = ctx;
+  const window = windowPlan(request, cps, lookbackSec, tailFrames, timing, scheduleStart);
   // The incoming schedule already ends at c1. For loop exports the chunk uses those same
   // authored onsets and whole durations, with indices local to the chunk's event list.
   // Standard windows keep the render page's query at c0, which also observes query fragments.
   const chunk =
-    plan.c0 === scheduleStart
+    window.c0 === scheduleStart
       ? schedule
       : ctx.frozenSchedule
-        ? { selected: onsetsFrom(schedule.selected, plan.c0), errors: [] }
-        : selectHaps(ctx.query(plan.c0, plan.c1));
+        ? { selected: onsetsFrom(schedule.selected, window.c0), errors: [] }
+        : selectHaps(ctx.query(window.c0, window.c1));
+  const early = startedBefore(window.c1, later, cps, timing, recordings);
+  const selected =
+    early.length === 0
+      ? chunk.selected
+      : [...chunk.selected, ...early].map((s, index) => ({ ...s, index }));
+  const plan = recordingWindow(window, selected, request, cps, timing, recordings);
   const planned = planEngineJob(
-    chunk.selected,
+    selected,
     schedule.selected,
     plan,
     request,
-    ctx.cps,
+    cps,
     ctx.seed,
-    ctx.timing,
-    ctx.recordings,
+    timing,
+    recordings,
   );
   const errors = dedupeErrors([...schedule.errors, ...chunk.errors, ...captured]);
   return pageJob(planned, { errors, plan, cps: ctx.cps, structure: ctx.structure });
@@ -283,6 +294,9 @@ export interface SingleChunk {
   overlapBars: number;
   lookbackSec: number | 'auto';
   mode: RenderMode;
+  /** The end of the render the chunk is part of, where it goes on past the chunk
+   *  (`RenderRequest.endBar`). */
+  endBar?: number;
 }
 
 export interface RenderPlanRequest {
@@ -300,7 +314,12 @@ export function singleChunkRequest(req: RenderRequest): RenderPlanInput {
   return {
     ...(req.recordings === undefined ? {} : { recordings: req.recordings }),
     length: { kind: 'window', fromBar: req.fromBar, toBar: req.toBar, layout: req.layout },
-    chunk: { overlapBars: req.overlapBars, lookbackSec: req.lookbackSec, mode: req.mode },
+    chunk: {
+      overlapBars: req.overlapBars,
+      lookbackSec: req.lookbackSec,
+      mode: req.mode,
+      ...(req.endBar === undefined ? {} : { endBar: req.endBar }),
+    },
   };
 }
 
@@ -439,7 +458,7 @@ function validateRenderRequest(request: unknown): asserts request is RenderPlanR
 
 /** The single chunk's ranges, once its window is known to be valid (`toBar` in range). */
 function validateChunk(chunk: Record<string, unknown>, toBar: number): void {
-  const { overlapBars, lookbackSec, mode } = chunk;
+  const { overlapBars, lookbackSec, mode, endBar } = chunk;
   if (!isIntIn(overlapBars, 0, MAX_RENDER_BARS - toBar)) {
     throw badRequest(`chunk.overlapBars must be an integer from 0 to ${MAX_RENDER_BARS - toBar}`);
   }
@@ -450,6 +469,9 @@ function validateChunk(chunk: Record<string, unknown>, toBar: number): void {
     throw badRequest("chunk.lookbackSec must be 'auto' or a number of seconds >= 0");
   }
   if (mode !== 'mix' && mode !== 'stems') throw badRequest(`unknown chunk mode ${String(mode)}`);
+  if (endBar !== undefined && !isIntIn(endBar, toBar, MAX_RENDER_BARS)) {
+    throw badRequest(`chunk.endBar must be an integer from ${toBar} to ${MAX_RENDER_BARS}`);
+  }
 }
 
 /** `structure` with the `--loops` override (unchanged without one), as a `meta` error with its
@@ -629,6 +651,44 @@ function onsetsFrom(selected: Selected[], bar: number): Selected[] {
   return first === 0 ? selected : selected.slice(first).map((s, index) => ({ ...s, index }));
 }
 
+/** Refuses a loop export whose loop begins inside a recording: a negative `nudge` starts one of
+ *  its first takes before the loop does, and the loop would jump there each time round. */
+function checkLoopStart(
+  selected: Selected[],
+  loopStart: number,
+  cps: number,
+  timing: RenderTiming | undefined,
+  recordings: DeclaredRecordings | undefined,
+): void {
+  const inLoop = selected.slice(onsetIndex(selected, loopStart));
+  const [first] = startedBefore(loopStart, inLoop, cps, timing, recordings);
+  if (!first) return;
+  throw new PlanJobError(
+    'plan',
+    `the recording '${first.value.s}' in bar ${Math.floor(first.onsetCycle) + 1} starts before the ` +
+      'loop does (its nudge is negative), and a loop export would cut its start: move the note, ' +
+      'or start the loop later',
+  );
+}
+
+/** The recordings a negative `nudge` starts before the song does: their first frames are in no
+ *  export, which is said once per sound. */
+function startsBeforeSong(
+  selected: Selected[],
+  cps: number,
+  timing: RenderTiming | undefined,
+  recordings: DeclaredRecordings | undefined,
+): RenderError[] {
+  const names = new Set(
+    startedBefore(0, selected, cps, timing, recordings).map((s) => String(s.value.s)),
+  );
+  return [...names].map((name) => ({
+    kind: 'other',
+    message: `the recording '${name}' starts before bar 1 (its nudge is negative): its start is cut`,
+    bar: 0,
+  }));
+}
+
 /** The schedule selection up to `c1`: haps with original indices and errors before the cut. */
 export function cutSchedule(full: ScheduleSelection, c1: number): ScheduleSelection {
   return {
@@ -756,12 +816,14 @@ export async function planRender(
                   ? secondsAt(req.fromBar) - secondsAt(scheduleStart)
                   : (req.fromBar - scheduleStart) / cps,
               );
-        const schedule = cutSchedule(full, req.toBar + req.overlapBars);
+        const chunkEnd = req.toBar + req.overlapBars;
+        const schedule = cutSchedule(full, chunkEnd);
         const { info, json } = planWindow(
           ctx,
           req,
           chunkLookback,
           schedule,
+          all.slice(onsetIndex(all, chunkEnd)),
           captured,
           scheduleStart,
           req.toBar === toBar ? tailFrames : 0,
@@ -787,7 +849,12 @@ export async function planRender(
     const scheduleStart = loopStartBar === fromBar ? fromBar : 0;
     const c1 = toBar + (single?.overlapBars ?? 0);
     const sections = sectionRuns(structure, segments, c1);
-    const full = selectHaps(query(scheduleStart, c1));
+    // One chunk of a longer render looks as far ahead as that render does.
+    const scheduled = selectHaps(query(scheduleStart, Math.max(c1, single?.endBar ?? c1)));
+    const all = scheduled.selected;
+    const full = single?.endBar === undefined ? scheduled : cutSchedule(scheduled, c1);
+    if (loopStartBar !== undefined) checkLoopStart(all, loopStartBar, cps, timing, recordings);
+    if (fromBar === 0) errors.push(...startsBeforeSong(all, cps, timing, recordings));
     const opening = planPass(full, fromBar, scheduleStart, !separateRepeat && !!request.preset);
     const repeat = separateRepeat
       ? planPass(
