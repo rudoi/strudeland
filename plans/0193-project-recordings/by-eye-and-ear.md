@@ -16,3 +16,10 @@ running app for this.
    before, and the guitar is in the backing.
 5. Set `meta.engine: 'rust'` in the song. The guitar is silent and the status bar names the skipped
    sound.
+6. Export the real song of the measurement (112 bars, 7/8) and compare it with an export from before
+   the review fixes. From bar 37, where the second chunk begins, the drums and the pad sound slightly
+   different: their notes now start at another place in a render block. Listen to bars 35 to 44. Levels
+   and times are the same, the change from bar 36 to 37 must not be audible as a cut, and the largest
+   difference measured there is in bar 42. The guitar sounds as before.
+7. After the installation, in the installed app: export that song once under a new file name. The export
+   finishes without a refusal, and the guitar comes in at its bars.
