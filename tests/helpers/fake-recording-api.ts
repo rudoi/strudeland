@@ -97,6 +97,8 @@ export function fakeRecordingApi(
     bytes: new Map<string, Uint8Array>(),
     /** Why a song cannot play a memo, by `<root>:<stem>`. */
     unplayable: new Map<string, string>(),
+    /** Why an export refuses a WAV that plays, by `root:stem`. */
+    cutOff: new Map<string, string>(),
     failures: new Map<Method, RecordingError[]>(),
     holds: new Map<Method, Promise<void>>(),
     /** Make the next call of `method` reject with `error` (queued, one per call). */
@@ -202,9 +204,17 @@ export function fakeRecordingApi(
         memosOf(root).map(({ stem, frames, sampleRate, size, modifiedMs }) => {
           const error = fake.unplayable.get(`${root}:${stem}`);
           if (error !== undefined) return [stem, { error }];
+          const cutOff = fake.cutOff.get(`${root}:${stem}`);
           return [
             stem,
-            { frames: frames!, sampleRate: sampleRate!, channels: 1, size, modifiedMs },
+            {
+              frames: frames!,
+              sampleRate: sampleRate!,
+              channels: 1,
+              size,
+              stamp: `${size}:${modifiedMs}`,
+              ...(cutOff !== undefined ? { cutOff } : {}),
+            },
           ];
         }),
       );

@@ -65,6 +65,7 @@ fn project_kind(e: &ProjectError) -> (CommandErrorKind, Option<Subject>) {
         | ProjectError::UnsupportedSchema { .. }
         | ProjectError::InvalidManifest(_)
         | ProjectError::TargetNotEmpty(_)
+        | ProjectError::UnplayableRecording(_)
         | ProjectError::InvalidName(_)
         | ProjectError::PathOutsideProject(_)
         | ProjectError::Instrument { .. }
@@ -215,6 +216,11 @@ mod tests {
                 ProjectError::RecordingNotFound("take".into()),
                 K::NotFound,
                 "memo take not found",
+            ),
+            (
+                ProjectError::UnplayableRecording("no numbers".into()),
+                K::Other,
+                "no numbers",
             ),
             (
                 ProjectError::InvalidSidecar("recordings/take.json: x".into()),

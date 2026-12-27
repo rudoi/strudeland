@@ -189,14 +189,17 @@ export interface RecordingEntry {
   modifiedMs: number;
 }
 
-/** A WAV a song can play: its header, and the size and time that tell one version from another. */
+/** A WAV a song can play: its header, and what tells one version of the file from another. */
 export interface RecordingFile {
   frames: number;
   sampleRate: number;
   channels: number;
   /** Bytes. */
   size: number;
-  modifiedMs: number;
+  /** Another text once the file is replaced or written to. */
+  stamp: string;
+  /** Set when the file is cut off: why an export refuses it. What is there plays. */
+  cutOff?: string;
 }
 
 /** What the songs of a project can name, by stem: the WAV, or why it cannot be played, in the

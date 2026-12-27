@@ -43,6 +43,7 @@ export function stubRuntime(opts: { audio?: RuntimeState['audio']; live?: boolea
     backend: 'fake',
     engine: 'superdough',
     live: null,
+    recordingWarnings: [],
     engineWarnings: [],
     activeCode: null,
     limiter: false,

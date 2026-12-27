@@ -7,7 +7,7 @@
  */
 import type { RecordingSounds } from '../audio/recording-sounds';
 import { errorMessage } from '../errors';
-import type { EvaluateRecordings } from '../strudel/runtime';
+import { NO_WARNINGS, type EvaluateRecordings } from '../strudel/runtime';
 import {
   bankStems,
   mapBank,
@@ -40,14 +40,11 @@ export interface SongRecordingsDeps {
   sounds: RecordingSounds;
 }
 
-/** The name of a recording's audio in superdough's cache: another project, or a file with another
- *  size or time, is another entry. An empty `data:` URL, so fetching it needs no network. */
-export const recordingUrl = (
-  root: string,
-  stem: string,
-  file: { size: number; modifiedMs: number },
-): string =>
-  `data:,${encodeURIComponent(JSON.stringify([root, stem, file.size, file.modifiedMs]))}`;
+/** The name of a recording's audio in superdough's cache: another project, or a file that was
+ *  replaced or written to, is another entry. An empty `data:` URL, so fetching it needs no
+ *  network. */
+export const recordingUrl = (root: string, stem: string, file: { stamp: string }): string =>
+  `data:,${encodeURIComponent(JSON.stringify([root, stem, file.stamp]))}`;
 
 const isProjectChanged = (e: unknown): boolean =>
   e instanceof RecordingError && e.kind === 'projectChanged';
@@ -136,6 +133,16 @@ export function createSongRecordings({ api, sounds }: SongRecordingsDeps): SongR
       },
       get used() {
         return snapshot.declared().banks.size > 0;
+      },
+      get warnings() {
+        const stems = new Set([...snapshot.declared().banks.values()].flatMap(bankStems));
+        const cut = [...stems].flatMap((stem) => {
+          const file = files[stem];
+          return file && 'cutOff' in file && file.cutOff !== undefined
+            ? [`recording '${stem}': ${file.cutOff}; they play, but an export refuses the file`]
+            : [];
+        });
+        return cut.length > 0 ? cut : NO_WARNINGS;
       },
       install() {
         const { banks } = snapshot.declared();

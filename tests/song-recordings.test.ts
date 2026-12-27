@@ -360,6 +360,22 @@ describe('messages', () => {
     expect(s.fake.argsOf('read')).toEqual([]);
   });
 
+  test('a file that is cut off plays, and the state says so while its song is the last one', async () => {
+    const s = inProject();
+    const reason = 'the file is cut off: 6 of 10 frames are there';
+    s.fake.cutOff.set(`${s.P}:my take`, reason);
+    const warnings = () => get(s.rt.store).recordingWarnings;
+    expect(await s.rt.evaluate(GUITAR)).toBe(true);
+    expect(s.plays('guitar')).toBe(1);
+    const said = `recording 'my take': ${reason}; they play, but an export refuses the file`;
+    expect(warnings()).toEqual([said]);
+    // A failed evaluate leaves the song and its warning.
+    expect(await s.rt.evaluate('nope(')).toBe(false);
+    expect(warnings()).toEqual([said]);
+    expect(await s.rt.evaluate("samples({ x: 'recording:other' })\ns('x')")).toBe(true);
+    expect(warnings()).toEqual([]);
+  });
+
   test('a read or a decode that fails, and the next evaluate tries again', async () => {
     const s = inProject();
     s.fake.failNext('read', new RecordingError('disk gone', 'other'));
@@ -449,7 +465,7 @@ describe('length', () => {
       setSeed: () => {},
     });
     const bytes = new Uint8Array([1, 2, 3]);
-    const url = recordingUrl('/length', 'a', { size: 3, modifiedMs: 1 });
+    const url = recordingUrl('/length', 'a', { stamp: '1' });
     await createRecordingSounds((b) => backend.decode(b)).load(url, async () => bytes);
     expect(rates).toEqual([48_000]);
 

@@ -14,7 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::ProjectError;
 use crate::project::{
-    MAX_STEM_LEN, Placed, Project, atomic_create_bytes, atomic_write_bytes, check_dir,
+    MAX_STEM_LEN, Placed, Project, ScopedDirectory, atomic_create_bytes, atomic_write_bytes, check_dir,
     has_exact_name, is_case_only_rename, is_new_stem, is_valid_stem, link_noclobber,
     move_noreplace, redirects,
 };
@@ -455,7 +455,7 @@ pub struct WavInfo {
 }
 
 /// The recordings a song can name, as [`Project::recording_snapshot`] found them. It holds no
-/// audio, so a render that reads a WAV later compares its size and time with the header here.
+/// audio, so a render that reads a WAV later compares the file with the header here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordingSnapshot {
     /// The folder the WAVs are read from, canonical.
@@ -465,22 +465,71 @@ pub struct RecordingSnapshot {
 }
 
 /// The header of a recording a song can play.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordingHeader {
+    /// Whole frames in the file.
     pub frames: u64,
     pub sample_rate: u32,
-    /// 1 or 2.
     pub channels: u16,
+    /// Frames the header promises beyond `frames`: the file is cut off.
+    pub missing: u64,
     /// Bytes of the WAV.
     pub size: u64,
-    /// The WAV's mtime, the Unix epoch when unavailable.
-    pub modified: SystemTime,
+    /// Another text once the file is replaced or written to, also with the size and the
+    /// modification time it had.
+    pub stamp: String,
 }
 
 impl RecordingHeader {
-    /// [`modified`](RecordingHeader::modified) in Unix milliseconds.
-    pub fn modified_ms(&self) -> u64 {
-        unix_ms(self.modified)
+    /// Why a render refuses the file although the app plays what is there: its header promises
+    /// more audio than it holds. In the words of the engine (`SampleBuffer::from_wav`).
+    pub fn cut_off(&self) -> Option<String> {
+        (self.missing > 0).then(|| {
+            format!(
+                "the file is cut off: {} of {} frames are there",
+                self.frames,
+                self.frames + self.missing
+            )
+        })
+    }
+}
+
+/// Tells a file from another one of the same name, or from itself after a write: its size,
+/// identity, and times as fine as the system keeps them. A program can set the modification time
+/// back; the change time it cannot set.
+fn file_stamp(file: &File, meta: &fs::Metadata) -> io::Result<String> {
+    let size = meta.len();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let _ = file;
+        Ok(format!(
+            "{size}:{}:{}:{}.{:09}:{}.{:09}",
+            meta.dev(),
+            meta.ino(),
+            meta.mtime(),
+            meta.mtime_nsec(),
+            meta.ctime(),
+            meta.ctime_nsec()
+        ))
+    }
+    #[cfg(not(unix))]
+    {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        // The handle's identity is only comparable; its hash is stable while the process runs.
+        let mut identity = DefaultHasher::new();
+        same_file::Handle::from_file(file.try_clone()?)?.hash(&mut identity);
+        let nanos = |time: io::Result<SystemTime>| {
+            time.ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos())
+        };
+        Ok(format!(
+            "{size}:{:x}:{}:{}",
+            identity.finish(),
+            nanos(meta.modified()),
+            nanos(meta.created())
+        ))
     }
 }
 
@@ -518,7 +567,7 @@ struct RiffLayout {
 
 /// Walks the RIFF chunks from offset 12 up to `data` (at most [`MAX_CHUNKS`]), trusting nothing
 /// past the file end. The error is a reason for the repair report.
-fn walk_riff(file: &mut File, file_len: u64) -> Result<RiffLayout, &'static str> {
+fn walk_riff(file: &mut (impl Read + Seek), file_len: u64) -> Result<RiffLayout, &'static str> {
     let mut read = |offset: u64, buf: &mut [u8]| {
         offset
             .checked_add(buf.len() as u64)
@@ -606,18 +655,31 @@ impl RiffLayout {
         let avail = file_len - self.data_start;
         u64::from(self.data_size).min(avail) / u64::from(self.format.block_align)
     }
+
+    /// The whole frames the header promises and the file does not hold. A size of all ones is no
+    /// promise: it is what a recorder writes that does not know the length yet, and a crash
+    /// leaves it. Our own recorder's unfinished sizes are smaller than the file.
+    fn missing_frames(&self, file_len: u64) -> u64 {
+        if self.data_size == u32::MAX {
+            return 0;
+        }
+        u64::from(self.data_size) / u64::from(self.format.block_align) - self.frames(file_len)
+    }
 }
+
+/// Why float audio with a NaN or an infinity is refused, in the engine's words.
+const NOT_NUMBERS: &str = "the file has samples that are not finite numbers";
 
 /// The sample rates a song can play: those the engine decodes, as Chromium does.
 const PLAYABLE_RATES: std::ops::RangeInclusive<u32> = 3000..=768_000;
 
 /// The header of a WAV a song can play: 16 or 24-bit integer or 32-bit float PCM with one or two
 /// channels, a rate in [`PLAYABLE_RATES`] and some audio. The error is the reason in words, the same
-/// as the engine's (`SampleBuffer::from_wav`). Never reads the audio.
-fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, String> {
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
-    let file_len = file.metadata().map_err(|e| e.to_string())?.len();
-    let layout = walk_riff(&mut file, file_len)?;
+/// as the engine's (`SampleBuffer::from_wav`). A file that is cut off has a header all the same
+/// ([`RecordingHeader::cut_off`]). Never reads the audio. `meta` is the open file's.
+fn playable_header(file: &mut File, meta: &fs::Metadata) -> Result<RecordingHeader, String> {
+    let file_len = meta.len();
+    let layout = walk_riff(file, file_len)?;
     let format = layout.format;
     let refused = match (format.tag, format.bits) {
         (TAG_PCM, 16 | 24) | (TAG_FLOAT, 32) => None,
@@ -648,9 +710,36 @@ fn playable_header(path: &Path, meta: &fs::Metadata) -> Result<RecordingHeader, 
         frames,
         sample_rate: format.sample_rate,
         channels: format.channels,
-        size: meta.len(),
-        modified: modified(meta),
+        missing: layout.missing_frames(file_len),
+        size: file_len,
+        stamp: file_stamp(file, meta).map_err(|e| e.to_string())?,
     })
+}
+
+/// Makes the bytes of a WAV safe to hand to a decoder that is not ours: writes the size of the
+/// audio that is there over one that overruns the file, which some decoders refuse, and refuses
+/// float samples that are no numbers, which would silence everything they are mixed with. Bytes
+/// that are no such WAV stay as they are, for the decoder to refuse.
+fn check_audio(bytes: &mut [u8]) -> Result<(), ProjectError> {
+    let len = bytes.len() as u64;
+    let Ok(layout) = walk_riff(&mut io::Cursor::new(&*bytes), len) else {
+        return Ok(());
+    };
+    let start = usize::try_from(layout.data_start).expect("inside the bytes");
+    let there = bytes.len() - start;
+    let data = there.min(layout.data_size as usize);
+    let float = (layout.format.tag, layout.format.bits) == (TAG_FLOAT, 32);
+    let number = |s: &[u8]| f32::from_le_bytes([s[0], s[1], s[2], s[3]]).is_finite();
+    if float && !bytes[start..start + data].chunks_exact(4).all(number) {
+        return Err(ProjectError::UnplayableRecording(NOT_NUMBERS.to_string()));
+    }
+    if (layout.data_size as usize) > there {
+        let size = |n: usize| u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes();
+        bytes[start - 4..start].copy_from_slice(&size(there));
+        let riff = size(bytes.len() - 8);
+        bytes[4..8].copy_from_slice(&riff);
+    }
+    Ok(())
 }
 
 /// True for exactly `<valid stem>.wav` or `<valid stem>.json` (lowercase suffix). Dotfiles and
@@ -898,11 +987,63 @@ fn wav_meta(dir: &Path, stem: &str) -> Result<fs::Metadata, ProjectError> {
     Err(ProjectError::RecordingNotFound(stem.to_string()))
 }
 
-/// The whole of `<stem>.wav` in `dir`, checked as [`wav_meta`] does.
-fn wav_bytes(dir: &Path, stem: &str) -> Result<Vec<u8>, ProjectError> {
-    wav_meta(dir, stem)?;
-    let path = dir.join(wav_name(stem));
-    fs::read(&path).map_err(|e| ProjectError::io(&path, e))
+/// Opens `<stem>.wav` in `dir`, with the errors of [`wav_meta`]. The file is opened first,
+/// without following a link, and everything else is asked of the open file, so nothing can be
+/// swapped in between a check and the read.
+fn open_wav(dir: &Path, stem: &str) -> Result<(File, fs::Metadata), ProjectError> {
+    validate_stem(stem)?;
+    let name = wav_name(stem);
+    if !dir_exists(dir, &name)? {
+        return Err(ProjectError::RecordingNotFound(stem.to_string()));
+    }
+    let folder = open_recordings_dir(dir, &name)?;
+    let opened = open_listed(&folder, stem)?;
+    // The name was looked up as the file system compares names, which may ignore case.
+    if !has_exact_name(&dir.join(&name))? {
+        return Err(ProjectError::RecordingNotFound(stem.to_string()));
+    }
+    Ok(opened)
+}
+
+/// Holds an existing recordings folder open. `name` is the file the error message names.
+fn open_recordings_dir(dir: &Path, name: &str) -> Result<ScopedDirectory, ProjectError> {
+    let folder = ScopedDirectory::open(dir, "the recordings folder changed")?;
+    folder.check_current()?;
+    if folder.canonical_path() != dir {
+        return Err(ProjectError::PathOutsideProject(format!(
+            "{RECORDINGS_DIR}/{name}"
+        )));
+    }
+    Ok(folder)
+}
+
+/// Opens `<stem>.wav` in the held folder: a regular file, or the errors of [`wav_meta`].
+fn open_listed(
+    folder: &ScopedDirectory,
+    stem: &str,
+) -> Result<(File, fs::Metadata), ProjectError> {
+    let name = wav_name(stem);
+    let not_found = || ProjectError::RecordingNotFound(stem.to_string());
+    let outside = || ProjectError::PathOutsideProject(format!("{RECORDINGS_DIR}/{name}"));
+    match folder.open_file(&name, false) {
+        Ok((_, meta)) if redirects(&meta) => Err(outside()),
+        Ok((_, meta)) if !meta.is_file() => Err(not_found()),
+        Ok(opened) => Ok(opened),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(not_found()),
+        // Nothing was opened, so this look at the path only words the error.
+        Err(e) => match fs::symlink_metadata(folder.path().join(&name)) {
+            Ok(meta) if redirects(&meta) => Err(outside()),
+            Ok(meta) if !meta.is_file() => Err(not_found()),
+            _ => Err(ProjectError::io(folder.path().join(&name), e)),
+        },
+    }
+}
+
+/// The rest of an open file of `len` bytes, and no more should it grow meanwhile.
+fn read_wav(file: &mut File, len: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
+    file.take(len).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// The mtime, the Unix epoch when unavailable.
@@ -924,29 +1065,39 @@ impl RecordingSnapshot {
 
     fn of(dir: PathBuf) -> Result<RecordingSnapshot, ProjectError> {
         let (wavs, _) = listed_wavs(&dir)?;
-        let entries = wavs
-            .into_iter()
-            .map(|(stem, path, meta)| {
-                let header = playable_header(&path, &meta);
-                (stem, header)
-            })
-            .collect();
+        let mut entries = BTreeMap::new();
+        if !wavs.is_empty() {
+            let folder = open_recordings_dir(&dir, "")?;
+            for (stem, _, _) in wavs {
+                let header = match open_listed(&folder, &stem) {
+                    Ok((mut file, meta)) => playable_header(&mut file, &meta),
+                    // Gone, or no longer a plain file: not listed, as before the listing.
+                    Err(
+                        ProjectError::RecordingNotFound(_) | ProjectError::PathOutsideProject(_),
+                    ) => continue,
+                    Err(ProjectError::Io { source, .. }) => Err(source.to_string()),
+                    Err(e) => return Err(e),
+                };
+                entries.insert(stem, header);
+            }
+        }
         Ok(RecordingSnapshot { dir, entries })
     }
 
     /// The whole WAV of `stem`, or `None` when it is no longer the file this snapshot saw: it is
-    /// gone, or its size or time is another one.
+    /// gone, was replaced or was written to.
     pub fn read(&self, stem: &str) -> Result<Option<Vec<u8>>, ProjectError> {
         let Some(Ok(seen)) = self.entries.get(stem) else {
             return Err(ProjectError::RecordingNotFound(stem.to_string()));
         };
         let read = || {
-            let bytes = wav_bytes(&self.dir, stem)?;
-            // Looked at after the read, for a file that is written to meanwhile.
-            let meta = wav_meta(&self.dir, stem)?;
-            let same = modified(&meta) == seen.modified
-                && [meta.len(), bytes.len() as u64] == [seen.size; 2];
-            Ok(same.then_some(bytes))
+            let (mut file, _) = open_wav(&self.dir, stem)?;
+            let bytes = read_wav(&mut file, seen.size).and_then(|bytes| {
+                // Looked at after the read, for a file that is written to meanwhile.
+                let same = file_stamp(&file, &file.metadata()?)? == seen.stamp;
+                Ok((same && bytes.len() as u64 == seen.size).then_some(bytes))
+            });
+            bytes.map_err(|e| ProjectError::io(self.dir.join(wav_name(stem)), e))
         };
         match read() {
             Err(ProjectError::RecordingNotFound(_)) => Ok(None),
@@ -1056,9 +1207,15 @@ impl Project {
         Ok(self.entry(stem, &self.recording_wav_path(stem), &meta, None))
     }
 
-    /// The whole WAV of a memo (behind the app's `recording_read`).
+    /// The whole WAV of a memo for the webview to decode (behind the app's `recording_read`).
+    /// The sizes of a file that is cut off are set to what is there, and float samples that are no
+    /// numbers are `UnplayableRecording`.
     pub fn read_recording_bytes(&self, stem: &str) -> Result<Vec<u8>, ProjectError> {
-        wav_bytes(&self.recordings_dir(), stem)
+        let (mut file, meta) = open_wav(&self.recordings_dir(), stem)?;
+        let mut bytes = read_wav(&mut file, meta.len())
+            .map_err(|e| ProjectError::io(self.recording_wav_path(stem), e))?;
+        check_audio(&mut bytes)?;
+        Ok(bytes)
     }
 
     /// Validates the stem, checks `recordings/` and requires `<stem>.wav` to be a regular file
@@ -2997,8 +3154,9 @@ mod tests {
                     frames: 3,
                     sample_rate: 44_100,
                     channels,
+                    missing: 0,
                     size: meta.len(),
-                    modified: meta.modified().unwrap(),
+                    stamp: snapshot.entries[stem].as_ref().unwrap().stamp.clone(),
                 }),
                 "{stem}"
             );
@@ -3123,29 +3281,34 @@ mod tests {
     fn a_snapshot_reads_only_the_files_it_saw() {
         let (_t, p) = new_project();
         let take = tagged(16, TAG_PCM, 16, 1, &[1, 2, 3, 4]);
-        for stem in ["same", "longer", "later", "gone", "back"] {
+        let path = |stem: &str| p.recording_wav_path(stem);
+        let mut times = BTreeMap::new();
+        for stem in ["same", "longer", "later", "gone", "over", "swapped"] {
             put(&p, &format!("{stem}.wav"), &take);
+            times.insert(stem, fs::metadata(path(stem)).unwrap().modified().unwrap());
         }
         put(&p, "bad.wav", b"hello");
         let snapshot = p.recording_snapshot().unwrap();
-        let path = |stem: &str| p.recording_wav_path(stem);
         let touch = |stem: &str, time| {
             let file = OpenOptions::new().write(true).open(path(stem)).unwrap();
             file.set_modified(time).unwrap();
         };
-        let time = |stem: &str| snapshot.entries[stem].as_ref().unwrap().modified;
         // Another size with the old time, and the old size with another time.
         put(&p, "longer.wav", &[take.clone(), vec![0, 0]].concat());
-        touch("longer", time("longer"));
-        touch("later", time("later") + std::time::Duration::from_millis(1));
+        touch("longer", times["longer"]);
+        touch("later", times["later"] + Duration::from_millis(1));
         fs::remove_file(path("gone")).unwrap();
-        // Written again as it was: the same file for a render.
-        put(&p, "back.wav", &take);
-        touch("back", time("back"));
+        // Other audio of the old size with the old time: written over the file, and in its place.
+        let other = tagged(16, TAG_PCM, 16, 1, &[4, 3, 2, 1]);
+        std::thread::sleep(Duration::from_millis(20));
+        put(&p, "over.wav", &other);
+        touch("over", times["over"]);
+        put(&p, "new.txt", &other);
+        fs::rename(rec(&p).join("new.txt"), path("swapped")).unwrap();
+        touch("swapped", times["swapped"]);
 
-        assert_eq!(snapshot.read("same").unwrap(), Some(take.clone()));
-        assert_eq!(snapshot.read("back").unwrap(), Some(take));
-        for stem in ["longer", "later", "gone"] {
+        assert_eq!(snapshot.read("same").unwrap(), Some(take));
+        for stem in ["longer", "later", "gone", "over", "swapped"] {
             assert_eq!(snapshot.read(stem).unwrap(), None, "{stem}");
         }
         // Stems it never had, and one no song can play.
@@ -3158,6 +3321,116 @@ mod tests {
         // The folder went as a whole.
         fs::rename(rec(&p), p.root().join("elsewhere")).unwrap();
         assert_eq!(snapshot.read("same").unwrap(), None);
+    }
+
+    #[test]
+    fn a_file_that_is_cut_off_says_how_much_is_missing() {
+        let (_t, p) = new_project();
+        let whole = tagged(16, TAG_PCM, 16, 2, &[0; 40]);
+        let mut unknown = whole.clone();
+        unknown[40..44].fill(0xff);
+        let mut stale = whole.clone();
+        stale[40..44].copy_from_slice(&8u32.to_le_bytes());
+        for (stem, bytes) in [
+            ("whole", &whole[..]),
+            ("cut", &whole[..whole.len() - 14]),
+            ("one byte", &whole[..whole.len() - 1]),
+            ("unknown", &unknown[..unknown.len() - 14]),
+            ("stale", &stale[..]),
+        ] {
+            put(&p, &format!("{stem}.wav"), bytes);
+        }
+        let snapshot = p.recording_snapshot().unwrap();
+        for (stem, frames, missing, reason) in [
+            ("whole", 10, 0, None),
+            (
+                "cut",
+                6,
+                4,
+                Some("the file is cut off: 6 of 10 frames are there"),
+            ),
+            (
+                "one byte",
+                9,
+                1,
+                Some("the file is cut off: 9 of 10 frames are there"),
+            ),
+            // Sizes a recorder left when it stopped before it knew the length.
+            ("unknown", 6, 0, None),
+            ("stale", 2, 0, None),
+        ] {
+            let header = snapshot.entries[stem].as_ref().unwrap();
+            assert_eq!((header.frames, header.missing), (frames, missing), "{stem}");
+            assert_eq!(header.cut_off().as_deref(), reason, "{stem}");
+        }
+        // The app gets a file whose sizes are true, and any other byte as it is.
+        assert_eq!(p.read_recording_bytes("whole").unwrap(), whole);
+        let cut = p.read_recording_bytes("cut").unwrap();
+        assert_eq!(cut.len(), whole.len() - 14);
+        assert_eq!(cut[40..44], 26u32.to_le_bytes());
+        assert_eq!(cut[4..8], (cut.len() as u32 - 8).to_le_bytes());
+        assert_eq!(cut[8..40], whole[8..40]);
+        assert_eq!(cut[44..], whole[44..whole.len() - 14]);
+    }
+
+    #[test]
+    fn samples_that_are_no_numbers_are_not_handed_out() {
+        let (_t, p) = new_project();
+        let floats = |samples: [f32; 3]| {
+            let data: Vec<u8> = samples.into_iter().flat_map(f32::to_le_bytes).collect();
+            tagged(40, TAG_FLOAT, 32, 1, &data)
+        };
+        for (stem, bad) in [
+            ("nan", f32::NAN),
+            ("up", f32::INFINITY),
+            ("down", f32::NEG_INFINITY),
+        ] {
+            put(&p, &format!("{stem}.wav"), &floats([0.5, bad, 0.5]));
+            assert_eq!(
+                p.read_recording_bytes(stem).unwrap_err().to_string(),
+                "the file has samples that are not finite numbers",
+                "{stem}"
+            );
+        }
+        // Loud floats are numbers, and the same bits as integers are only integers.
+        put(&p, "loud.wav", &floats([3.0, -8.0, f32::MAX]));
+        assert!(p.read_recording_bytes("loud").is_ok());
+        put(
+            &p,
+            "i16.wav",
+            &tagged(16, TAG_PCM, 16, 1, &f32::NAN.to_le_bytes()),
+        );
+        assert!(p.read_recording_bytes("i16").is_ok());
+        // A chunk behind the audio is not audio.
+        let mut tail = floats([0.5; 3]);
+        tail.extend_from_slice(b"note\x04\0\0\0");
+        tail.extend_from_slice(&f32::NAN.to_le_bytes());
+        put(&p, "tail.wav", &tail);
+        assert_eq!(p.read_recording_bytes("tail").unwrap(), tail);
+    }
+
+    /// A link that takes a file's place after the listing is refused by the open itself.
+    #[test]
+    fn a_link_swapped_in_after_the_snapshot_is_not_followed() {
+        let (tmp, p) = new_project();
+        let take = tagged(16, TAG_PCM, 16, 1, &[1, 2, 3, 4]);
+        put(&p, "take.wav", &take);
+        let snapshot = p.recording_snapshot().unwrap();
+        let secret = tmp.path().join("secret.wav");
+        fs::write(&secret, &take).unwrap();
+        fs::remove_file(p.recording_wav_path("take")).unwrap();
+        test_symlink!(&secret, p.recording_wav_path("take")).unwrap();
+        for result in [
+            snapshot.read("take").map(drop),
+            p.read_recording_bytes("take").map(drop),
+            open_listed(&open_recordings_dir(&rec(&p), "").unwrap(), "take").map(drop),
+        ] {
+            assert!(
+                matches!(result, Err(ProjectError::PathOutsideProject(ref s)) if s == "recordings/take.wav"),
+                "{result:?}"
+            );
+        }
+        assert!(p.recording_snapshot().unwrap().entries.is_empty());
     }
 
     #[test]

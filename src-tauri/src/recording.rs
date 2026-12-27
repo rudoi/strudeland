@@ -265,7 +265,11 @@ pub enum SongRecording {
         channels: u16,
         /// Bytes of the WAV.
         size: u64,
-        modified_ms: u64,
+        /// Another text once the file is replaced or written to.
+        stamp: String,
+        /// Why an export refuses the file, although what is there plays: it is cut off.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cut_off: Option<String>,
     },
     Unreadable {
         error: String,
@@ -276,11 +280,12 @@ impl From<Result<RecordingHeader, String>> for SongRecording {
     fn from(entry: Result<RecordingHeader, String>) -> Self {
         match entry {
             Ok(header) => SongRecording::Header {
+                cut_off: header.cut_off(),
                 frames: header.frames,
                 sample_rate: header.sample_rate,
                 channels: header.channels,
                 size: header.size,
-                modified_ms: header.modified_ms(),
+                stamp: header.stamp,
             },
             Err(error) => SongRecording::Unreadable { error },
         }
@@ -1083,12 +1088,6 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("take.wav"), &bytes).unwrap();
         std::fs::write(dir.join("bad.wav"), b"not a wav").unwrap();
-        let modified = UNIX_EPOCH + Duration::from_millis(1_700_000_000_123);
-        let wav = std::fs::File::options()
-            .write(true)
-            .open(dir.join("take.wav"))
-            .unwrap();
-        wav.set_modified(modified).unwrap();
         let project = rig.projects.current_for(&rig.root).unwrap();
         let export = project.recording_snapshot().unwrap().entries;
         let reason = export["bad"].clone().unwrap_err();
@@ -1101,9 +1100,17 @@ mod tests {
                     "sampleRate": 48_000,
                     "channels": 2,
                     "size": bytes.len(),
-                    "modifiedMs": 1_700_000_000_123_u64,
+                    "stamp": export["take"].as_ref().unwrap().stamp,
                 },
             })
+        );
+        // Cut off: it plays, with the reason an export refuses it for.
+        std::fs::write(dir.join("take.wav"), &bytes[..bytes.len() - 400]).unwrap();
+        let cut = serde_json::to_value(snapshot(&rig.projects, &rig.root).unwrap()).unwrap();
+        assert_eq!(cut["take"]["frames"], 900);
+        assert_eq!(
+            cut["take"]["cutOff"],
+            "the file is cut off: 900 of 1000 frames are there"
         );
     }
 

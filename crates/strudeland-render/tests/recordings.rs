@@ -280,6 +280,36 @@ fn an_unreadable_recording_gives_its_reason() {
     assert!(!f.renders().exists());
 }
 
+#[test]
+fn a_take_that_is_cut_off_or_holds_no_numbers_is_refused_by_name() {
+    let f = Fixture::new();
+    f.record("take", &take(14, 10_000));
+    let path = f.project.recording_wav_path("take");
+    let whole = fs::read(&path).unwrap();
+    fs::write(&path, &whole[..whole.len() - 4 * 4_000]).unwrap();
+    let mut silencing = take(14, 10_000);
+    silencing[5_000] = f32::NAN;
+    f.record("nan", &silencing);
+    for what in EVERY_EXPORT {
+        assert_eq!(
+            refusal(f.export(LOOPED, CLIP, what)),
+            "eval: recording 'take' cannot be read: the file is cut off: 6000 of 10000 frames \
+             are there",
+            "{what:?}"
+        );
+        assert_eq!(
+            refusal(f.export(
+                &LOOPED.replace("recording:take", "recording:nan"),
+                CLIP,
+                what
+            )),
+            "recording 'nan' cannot be read: the file has samples that are not finite numbers",
+            "{what:?}"
+        );
+        assert!(!f.renders().exists(), "{what:?}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn an_unreadable_folder_stops_only_songs_that_name_a_recording() {
@@ -473,13 +503,18 @@ fn the_project_and_the_engine_take_the_same_files() {
         many_chunks.extend(b"LIST\0\0\0\0");
     }
     many_chunks.extend_from_slice(&good[36..]);
-    let mut torn = wav_of(1, 2, 44_100, 16, 4, 24);
-    torn.truncate(torn.len() - 3);
+    let torn = wav_of(1, 2, 44_100, 16, 4, 21);
+    let mut cut = wav_of(1, 2, 44_100, 16, 4, 24);
+    cut.truncate(cut.len() - 3);
+    let mut unknown_size = cut.clone();
+    unknown_size[40..44].fill(0xff);
     let files = [
         ("16-bit", good.clone(), true),
         ("24-bit", wav_of(1, 2, 44_100, 24, 6, 24), true),
         ("float", wav_of(3, 1, 44_100, 32, 4, 24), true),
         ("torn", torn, true),
+        ("unknown size", unknown_size, true),
+        ("cut off", cut, false),
         ("8-bit", wav_of(1, 1, 44_100, 8, 1, 24), false),
         ("32-bit", wav_of(1, 1, 44_100, 32, 4, 24), false),
         ("double", wav_of(3, 1, 44_100, 64, 8, 24), false),
@@ -502,7 +537,9 @@ fn the_project_and_the_engine_take_the_same_files() {
     }
     let snapshot = RecordingSnapshot::of_folder(dir.path()).unwrap();
     for (stem, bytes, playable) in &files {
-        let project = snapshot.entries[*stem].clone().map(|h| h.frames);
+        let project = snapshot.entries[*stem]
+            .clone()
+            .and_then(|h| h.cut_off().map_or(Ok(h.frames), Err));
         let engine = SampleBuffer::from_wav(bytes)
             .map(|b| b.frames() as u64)
             .map_err(|e| e.to_string());

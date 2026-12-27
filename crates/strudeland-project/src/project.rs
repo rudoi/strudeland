@@ -256,6 +256,46 @@ impl ScopedDirectory {
         self.identity.as_file()
     }
 
+    /// Opens the file `name` through the held directory (Unix) or by its path without following
+    /// it (Windows), so a link put in its place is not followed. The metadata is the open file's.
+    /// It may still be no regular file, or on Windows a link itself: the caller checks. With
+    /// `lock` the file is created when missing and may be written.
+    pub(crate) fn open_file(&self, name: &str, lock: bool) -> io::Result<(fs::File, fs::Metadata)> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let file = {
+            use rustix::fs::{Mode, OFlags, openat};
+            let access = if lock {
+                OFlags::RDWR | OFlags::CREATE
+            } else {
+                OFlags::RDONLY
+            };
+            fs::File::from(openat(
+                self.file(),
+                name,
+                access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                Mode::from_bits_truncate(0o666),
+            )?)
+        };
+        #[cfg(windows)]
+        let file = {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+            fs::OpenOptions::new()
+                .read(true)
+                .write(lock)
+                .create(lock)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(self.path.join(name))?
+        };
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+        let file: fs::File = {
+            let _ = (name, lock);
+            return Err(io::Error::from(io::ErrorKind::Unsupported));
+        };
+        let meta = file.metadata()?;
+        Ok((file, meta))
+    }
+
     fn check_identity(&self) -> io::Result<()> {
         if self.path.canonicalize()? != self.canonical
             || same_file::Handle::from_path(&self.path)? != self.identity

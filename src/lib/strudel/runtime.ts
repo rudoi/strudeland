@@ -133,6 +133,8 @@ export interface RuntimeState {
   engine: EngineId;
   /** The Rust engine's latest stats while it is active and has reported; else null. */
   live: LiveStats | null;
+  /** What is wrong with a recording of the last successful evaluate that plays all the same. */
+  recordingWarnings: readonly string[];
   /** Sounds the Rust engine skipped this play, one per signature; cleared at each start. */
   engineWarnings: EngineWarning[];
   activeCode: string | null;
@@ -142,12 +144,17 @@ export interface RuntimeState {
   limiterAvailable: boolean;
 }
 
+/** One list, so that nothing changes when there is still nothing to warn about. */
+export const NO_WARNINGS: readonly string[] = [];
+
 /** The project recordings one evaluate loads (`src/lib/recording/song-recordings.ts`). */
 export interface EvaluateRecordings {
   /** The evaluate's code runs next: what it asks `samples()` for is loaded for this evaluate. */
   begin(): void;
   /** Whether the code loaded a recording. */
   readonly used: boolean;
+  /** What to tell the user about the recordings the code loaded, although they play. */
+  readonly warnings: readonly string[];
   /**
    * Makes what the code loaded the only recordings that sound, right before its pattern takes
    * over; returns the undo. Throws, changing nothing, when a newer evaluate or another project
@@ -285,6 +292,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     backend: active().id,
     engine: 'superdough',
     live: null,
+    recordingWarnings: NO_WARNINGS,
     engineWarnings: [],
     activeCode: null,
     limiter: opts.limiter ?? false,
@@ -524,6 +532,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         tempoOverride: codeSetCps && Math.abs(cps - pending.cps) > TEMPO_EPSILON,
         seed: pending.seed,
         activeCode: args.code,
+        recordingWarnings: pending.recordings?.warnings ?? NO_WARNINGS,
       });
       // The mix is about to change: earlier clips no longer describe it.
       restartLevels();

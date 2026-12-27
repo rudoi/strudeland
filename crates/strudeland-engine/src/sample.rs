@@ -65,10 +65,17 @@ impl SampleBuffer {
         }
     }
 
-    /// Decodes a WAV. A `data` chunk that claims more than the file holds ends with the file, and
-    /// a torn last frame is dropped.
+    /// Decodes a WAV. A torn last frame is dropped. A file that holds fewer frames than its
+    /// header promises is refused, unless the size is the placeholder of a recorder that never
+    /// learned it, and so are float samples that are not finite: one would silence the mix.
     pub fn from_wav(bytes: &[u8]) -> Result<SampleBuffer, SampleError> {
         let wav = parse_wav(bytes).map_err(SampleError)?;
+        let float = matches!(wav.format, Format::F32);
+        if float && (0..wav.channels).any(|c| wav.channel(c).any(|s| !s.is_finite())) {
+            return Err(SampleError(
+                "the file has samples that are not finite numbers".into(),
+            ));
+        }
         let rate = f64::from(wav.sample_rate);
         let decoded = |c| -> Arc<[f32]> {
             if rate == SAMPLE_RATE_F64 {
@@ -334,7 +341,9 @@ fn parse_wav(bytes: &[u8]) -> Result<Wav<'_>, String> {
                 fmt = Some(chunk);
             }
             b"data" => {
-                return playable(fmt.ok_or("no fmt chunk before data")?, chunk);
+                // All ones: a size nobody filled in, so it promises nothing.
+                let promised = if size == u32::MAX as usize { 0 } else { size };
+                return playable(fmt.ok_or("no fmt chunk before data")?, chunk, promised);
             }
             _ => {}
         }
@@ -343,8 +352,8 @@ fn parse_wav(bytes: &[u8]) -> Result<Wav<'_>, String> {
     Err("too many chunks before data".into())
 }
 
-/// Checks the format as `playable_header` does.
-fn playable<'a>(fmt: &[u8], data: &'a [u8]) -> Result<Wav<'a>, String> {
+/// Checks the format, and that the `promised` bytes are there, as `playable_header` does.
+fn playable<'a>(fmt: &[u8], data: &'a [u8], promised: usize) -> Result<Wav<'a>, String> {
     let mut tag = u16_at(fmt, 0);
     if tag == TAG_EXTENSIBLE
         && let Some(guid) = fmt.get(24..40)
@@ -380,6 +389,12 @@ fn playable<'a>(fmt: &[u8], data: &'a [u8]) -> Result<Wav<'a>, String> {
     let frames = data.len() / block;
     if frames == 0 {
         return Err("no audio in the file".into());
+    }
+    if promised / block > frames {
+        return Err(format!(
+            "the file is cut off: {frames} of {} frames are there",
+            promised / block
+        ));
     }
     Ok(Wav {
         format,
@@ -477,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn other_chunks_a_false_size_and_a_torn_frame_are_fine() {
+    fn other_chunks_a_size_nobody_wrote_and_a_torn_frame_are_fine() {
         let data = [0, 0x80, 0xff, 0x7f, 0x55];
         let mut file = wav(&fmt(1, 1, 44100, 16), &[(b"LIST", &[1, 2, 3])], &data);
         file.pop();

@@ -14,7 +14,10 @@ import type { RecordingUiState } from './recording/types';
 import type { RuntimeState } from './strudel/runtime';
 
 export interface StatusNoticesInput {
-  runtime: Pick<RuntimeState, 'evalError' | 'outputError' | 'tempoOverride' | 'engineWarnings'>;
+  runtime: Pick<
+    RuntimeState,
+    'evalError' | 'outputError' | 'tempoOverride' | 'recordingWarnings' | 'engineWarnings'
+  >;
   session: Pick<SessionState, 'error' | 'metaError' | 'notice'>;
   prefs: Pick<PrefsState, 'error'>;
   control: ControlInfo;
@@ -51,6 +54,9 @@ export function statusNotices(input: StatusNoticesInput): StatusNotice[] {
       tone: 'warning',
       text: 'setcps in the code overrides meta.bpm',
     });
+  }
+  for (const text of runtime.recordingWarnings) {
+    out.push({ id: `recording:${text}`, tone: 'warning', text });
   }
   for (const n of engineNotices(runtime.engineWarnings)) {
     const notice: StatusNotice = { id: `engine:${n.key}`, tone: 'warning', text: n.text };

@@ -19,10 +19,14 @@ pub(crate) fn for_planner(snapshot: &Result<RecordingSnapshot, String>) -> Proje
         .iter()
         .map(|(stem, entry)| {
             let info = match entry {
-                Ok(header) => RecordingInfo::Header {
-                    frames: header.frames,
-                    sample_rate: header.sample_rate,
-                    channels: header.channels,
+                Ok(header) => match header.cut_off() {
+                    None => RecordingInfo::Header {
+                        frames: header.frames,
+                        sample_rate: header.sample_rate,
+                        channels: header.channels,
+                    },
+                    // The app plays what is there; an export would be silently short.
+                    Some(error) => RecordingInfo::Unreadable { error },
                 },
                 Err(error) => RecordingInfo::Unreadable {
                     error: error.clone(),
@@ -79,7 +83,11 @@ mod tests {
             sample_rate: 48_000,
             channels: 2,
             size: 3_884,
-            modified: std::time::UNIX_EPOCH,
+            stamp: "a".into(),
+        };
+        let cut = RecordingHeader {
+            missing: 20,
+            ..header.clone()
         };
         let snapshot = RecordingSnapshot {
             dir: "/p/recordings".into(),
@@ -102,6 +110,12 @@ mod tests {
                 "bad".to_string(),
                 RecordingInfo::Unreadable {
                     error: "no audio in the file".into(),
+                },
+            ),
+            (
+                "cut".to_string(),
+                RecordingInfo::Unreadable {
+                    error: "the file is cut off: 480 of 500 frames are there".into(),
                 },
             ),
         ]
