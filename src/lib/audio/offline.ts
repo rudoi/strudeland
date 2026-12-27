@@ -365,6 +365,7 @@ export interface OfflineDeps {
     cps: number,
     cycle: number,
     phaseSec?: number,
+    phaserSec?: number,
   ): unknown;
   now(): number;
 }
@@ -384,8 +385,8 @@ export const defaultDeps: OfflineDeps = {
     await Promise.all(urls.map((url) => loadBuffer(url, ctx)));
   },
   sampleUrl: (value) => sampleUrlOf(value),
-  superdough: (value, t, hapDuration, cps, cycle, phaseSec) =>
-    superdough(value, t, hapDuration, cps, cycle, phaseSec),
+  superdough: (value, t, hapDuration, cps, cycle, phaseSec, phaserSec) =>
+    superdough(value, t, hapDuration, cps, cycle, phaseSec, phaserSec),
   now: () => performance.now(),
 };
 
@@ -510,7 +511,16 @@ export async function renderOffline(
         try {
           calls.push(
             Promise.resolve(
-              deps.superdough(value, t, time.duration, time.cps, s.onsetCycle, time.phaseSec),
+              deps.superdough(
+                value,
+                t,
+                time.duration,
+                time.cps,
+                s.onsetCycle,
+                time.phaseSec,
+                // The engine does the same for a recording (`Source::Sample`).
+                plays[s.index] ? (time.phaseSec ?? s.onsetCycle / time.cps) : undefined,
+              ),
             ),
           );
         } catch (e) {

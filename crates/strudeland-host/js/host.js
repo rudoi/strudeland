@@ -11457,6 +11457,220 @@
   // src/lib/errors.ts
   var errorMessage = (e) => e instanceof Error ? e.message : String(e);
 
+  // src/lib/strudel/recordings.ts
+  var PREFIX = "recording:";
+  var RENDER_RATE = 44100;
+  var BUILT_IN_SOUNDS = new Set([
+    ...["triangle", "square", "sawtooth", "sine", "tri", "sqr", "saw", "sin", "user", "one"],
+    ...["supersaw", "pulse", "bus", "sbd", "bytebeat", "white", "pink", "brown", "crackle"],
+    ...["zzfx", "z_sine", "z_sawtooth", "z_triangle", "z_square", "z_tan", "z_noise"],
+    ...["-", "~", "_"]
+  ]);
+  var soundName = (name) => name.toLowerCase().replace(/\s+/g, "_");
+  var isRecordingStem = (stem) => /^[A-Za-z0-9_-](?:[A-Za-z0-9 _-]{0,62}[A-Za-z0-9_-])?$/.test(stem);
+  var isObject = (x) => x !== null && typeof x === "object";
+  var isAddress = (x) => typeof x === "string" && x.startsWith(PREFIX);
+  var singleQuotes = (name, stem) => `recording: use single quotes, samples({ ${name}: 'recording:${stem}' })`;
+  var nameTheSound = (stem) => `recording: name the sound, samples({ name: 'recording:${stem}' })`;
+  function patternAddress(x) {
+    if (!isObject(x) || typeof x.queryArc !== "function")
+      return null;
+    try {
+      const text = x.queryArc(0, 1).map(({ value }) => Array.isArray(value) ? value.join(":") : String(value)).join(" ");
+      return isAddress(text) ? text : null;
+    } catch {
+      return null;
+    }
+  }
+  function leavesOf(value) {
+    if (Array.isArray(value))
+      return value;
+    if (!isObject(value) || typeof value.queryArc === "function")
+      return [value];
+    return Object.entries(value).flatMap(([k, v]) => k.startsWith("_") ? [] : v);
+  }
+  function namesRecordings(map) {
+    const values = isObject(map) && typeof map.queryArc !== "function" ? Object.entries(map).flatMap(([key, value]) => key === "_base" ? [] : leavesOf(value)) : [map];
+    return values.some((x) => isAddress(x) || patternAddress(x) !== null);
+  }
+  var stemsOf = (addresses) => (Array.isArray(addresses) ? addresses : [addresses]).map((a) => a.slice(PREFIX.length));
+  function parseEntry(key, value) {
+    const leaves = leavesOf(value);
+    for (const leaf of leaves) {
+      const address = patternAddress(leaf);
+      if (address !== null)
+        throw new Error(singleQuotes(key, address.slice(PREFIX.length)));
+    }
+    if (!leaves.some(isAddress))
+      return null;
+    if (!leaves.every(isAddress)) {
+      throw new Error(`recording: '${key}' mixes recordings and URLs, use two names`);
+    }
+    const name = soundName(key);
+    if (name === "")
+      throw new Error(nameTheSound(stemsOf(leaves)[0]));
+    if (BUILT_IN_SOUNDS.has(name) || name.startsWith("wt_")) {
+      throw new Error(`recording: '${key}' is a built-in sound, choose another name`);
+    }
+    if (!isObject(value) || Array.isArray(value))
+      return stemsOf(value);
+    const byNote = Object.entries(value).filter(([note]) => !note.startsWith("_")).map(([note, addresses]) => [note, stemsOf(addresses)]);
+    return Object.fromEntries(byNote.filter(([, stems]) => stems.length > 0));
+  }
+  var bankStems = (bank) => Object.values(bank).flat();
+  var unreadableRecording = (stem, reason) => new Error(`recording '${stem}' cannot be read: ${reason}`);
+  function checkStem(stem, infos) {
+    if (infos === null) {
+      throw new Error(`recording '${stem}': this song is not in a project, so it has no recordings folder`);
+    }
+    const info = Object.hasOwn(infos, stem) ? infos[stem] : undefined;
+    if (info === undefined && !isRecordingStem(stem)) {
+      throw new Error(`recording '${stem}': a recording's file name can only have the letters a to z, digits, ` + "spaces, - and _ (64 characters at most), so rename the file");
+    }
+    if (info === undefined) {
+      throw new Error(`recording '${stem}' not found: this project has no recordings/${stem}.wav`);
+    }
+    if ("error" in info)
+      throw unreadableRecording(stem, info.error);
+  }
+  function parseSampleMap(map, infos) {
+    const banks = new Map;
+    const address = isAddress(map) ? map : patternAddress(map);
+    if (address !== null)
+      throw new Error(nameTheSound(address.slice(PREFIX.length)));
+    if (!namesRecordings(map))
+      return { banks, rest: map };
+    const rest = [];
+    for (const [key, value] of Object.entries(map)) {
+      const bank = key === "_base" ? null : parseEntry(key, value);
+      if (bank === null)
+        rest.push([key, value]);
+      else
+        banks.set(soundName(key), bank);
+    }
+    for (const bank of banks.values())
+      for (const stem of bankStems(bank))
+        checkStem(stem, infos);
+    const hasSounds = rest.some(([key]) => key !== "_base");
+    return { banks, rest: hasSounds ? Object.fromEntries(rest) : null };
+  }
+  function snapshotRecordings(recordings, register) {
+    const banks = new Map;
+    return {
+      infos() {
+        if (typeof recordings !== "string")
+          return recordings ?? null;
+        throw new Error(`recordings: the project's recordings folder cannot be read: ${recordings}`);
+      },
+      declare(added) {
+        for (const [name, bank] of added)
+          banks.set(name, bank);
+        return register?.(added);
+      },
+      release(names) {
+        for (const name of names)
+          banks.delete(name);
+      },
+      declared: () => ({ banks, infos: typeof recordings === "string" ? {} : recordings ?? {} })
+    };
+  }
+  function recordingScope(source, original) {
+    const samples = async (map, ...args) => {
+      const infos = namesRecordings(map) ? await source.infos() : null;
+      const { banks, rest } = parseSampleMap(map, infos);
+      let result;
+      if (rest !== null) {
+        result = original.samples(rest, ...args);
+        if (isObject(rest))
+          source.release(Object.keys(rest).map(soundName));
+      }
+      if (banks.size > 0) {
+        await result;
+        await source.declare(banks);
+      }
+      return result;
+    };
+    const getDuration = (name, n = 0) => {
+      const recordings = source.declared();
+      const played = recordingOf({ s: name }, recordings);
+      if (played === null)
+        return original.getDuration(name, n);
+      const sample = resolveSample({ s: name, n }, played.bank);
+      return Promise.resolve(sample ? bufferSeconds(sample.stem, recordings.infos) : 0);
+    };
+    return { samples, getDuration, getDur: getDuration };
+  }
+  function recordingOf(value, recordings) {
+    if (recordings === undefined || recordings.banks.size === 0)
+      return null;
+    if (!isObject(value) || value.source || typeof value.s !== "string")
+      return null;
+    const s = value.bank && value.s ? `${String(value.bank)}_${value.s}` : value.s;
+    const name = s.toLowerCase();
+    const bank = recordings.banks.get(name);
+    return bank === undefined ? null : { name, bank };
+  }
+  var CHROMAS = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+  var ACCIDENTALS = { "#": 1, b: -1, s: 1, f: -1 };
+  function noteToMidi(note) {
+    const m = /^([a-gA-G])([#bsf]*)(-?[0-9]*)$/.exec(note);
+    if (!m)
+      throw new Error(`not a note: "${note}"`);
+    const offset = [...m[2]].reduce((sum, c) => sum + ACCIDENTALS[c], 0);
+    return ((m[3] ? Number(m[3]) : 3) + 1) * 12 + CHROMAS[m[1].toLowerCase()] + offset;
+  }
+  function soundIndex(n, count) {
+    const rounded = Math.round(Number.isNaN(Number(n)) ? 0 : n);
+    return (rounded % count + count) % count;
+  }
+  function resolveSample(value, bank) {
+    try {
+      const { n = 0, note, freq } = value;
+      let midi = 36;
+      if (typeof freq === "number")
+        midi = 12 * Math.log(freq / 440) / Math.LN2 + 69;
+      else if (typeof note === "string")
+        midi = noteToMidi(note);
+      else if (typeof note === "number")
+        midi = note;
+      let transpose = midi - 36;
+      let stems;
+      if (Array.isArray(bank)) {
+        stems = bank;
+      } else {
+        const byNote = bank;
+        const distance = (key) => noteToMidi(key) - midi;
+        const closest = Object.keys(byNote).reduce((best, key) => Math.abs(distance(key)) < Math.abs(distance(best)) ? key : best);
+        transpose = -distance(closest);
+        stems = byNote[closest];
+      }
+      const index = soundIndex(n, stems.length);
+      const stem = stems[index];
+      return stem === undefined ? null : { stem, index, transpose };
+    } catch {
+      return null;
+    }
+  }
+  var decodedFrames = (frames, sampleRate) => sampleRate === RENDER_RATE ? frames : Math.trunc(frames / (sampleRate / RENDER_RATE));
+  function bufferSeconds(stem, infos) {
+    const info = Object.hasOwn(infos, stem) ? infos[stem] : undefined;
+    if (info === undefined || "error" in info)
+      return 0;
+    return decodedFrames(info.frames, info.sampleRate) / RENDER_RATE;
+  }
+  function sliceSeconds(value, bank, infos) {
+    const sample = resolveSample(value, bank);
+    if (sample === null)
+      return 0;
+    const { speed = 1, begin = 0, end = 1, unit } = value;
+    const duration = bufferSeconds(sample.stem, infos);
+    let rate = Math.abs(speed) * Math.pow(2, sample.transpose / 12);
+    if (unit === "c")
+      rate = rate * duration;
+    const seconds = (end - begin) * (duration / Math.fround(rate));
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  }
+
   // src/lib/render/contract.ts
   var SAMPLE_RATE = 44100;
   function windowFrames(fromBar, toBar, cps, sampleRate) {
@@ -12140,6 +12354,7 @@
   var LEAD_SEC = 0.05;
   var MAX_BUFFER_BYTES = 1e9;
   var MIN_LEAD_FRAMES = 256;
+  var RENDER_QUANTUM = 128;
   var MAX_MESSAGE = 300;
   function routesToDefault(hap) {
     const ctx = hap?.context ?? {};
@@ -12227,6 +12442,45 @@
       ...overlapFrames === undefined ? {} : { overlapFrames }
     };
   }
+  var songFrame = (bar, { sampleRate }, cps, timing) => timing ? timing.frameAt(bar, sampleRate) : Math.round(bar * sampleRate / cps);
+  function preRollFrames(plan, req, cps, timing) {
+    const history = timing ? timing.frameAt(req.fromBar, req.sampleRate) - timing.frameAt(plan.c0, req.sampleRate) : Math.round((req.fromBar - plan.c0) / cps * req.sampleRate);
+    return plan.windowStartFrame - history;
+  }
+  function nudgeSec(value) {
+    const sec = Number(value?.nudge ?? 0);
+    return Number.isFinite(sec) ? sec : 0;
+  }
+  var recordingStartSec = (s, cps, timing) => (timing ? timing.secondsAt(s.onsetCycle) : s.onsetCycle / cps) + nudgeSec(s.value);
+  function startedBefore(end, later, cps, timing, recordings) {
+    if (!recordings || recordings.banks.size === 0)
+      return [];
+    const endSec = timing ? timing.secondsAt(end) : end / cps;
+    return later.filter((s) => nudgeSec(s.value) < 0 && recordingOf(s.value, recordings) !== null && recordingStartSec(s, cps, timing) < endSec);
+  }
+  function recordingWindow(plan, selected, req, cps, timing, recordings) {
+    if (!recordings || recordings.banks.size === 0)
+      return plan;
+    const { sampleRate } = req;
+    const origin = songFrame(req.fromBar, req, cps, timing) - plan.windowStartFrame;
+    let early = 0;
+    for (const s of startedBefore(plan.c0, selected, cps, timing, recordings)) {
+      const start = Math.floor(recordingStartSec(s, cps, timing) * sampleRate);
+      early = Math.max(early, origin - start);
+    }
+    const past = (origin - early) % RENDER_QUANTUM;
+    const frames = early + (past < 0 ? past + RENDER_QUANTUM : past);
+    if (frames === 0)
+      return plan;
+    checkBufferFrames(plan.frames + frames, req.mode);
+    return {
+      ...plan,
+      lookbackSecUsed: plan.lookbackSecUsed + frames / sampleRate,
+      windowStartFrame: plan.windowStartFrame + frames,
+      bufferStartSec: plan.bufferStartSec - frames / sampleRate,
+      frames: plan.frames + frames
+    };
+  }
   var orbitNumber = (value) => {
     const n = Number(value?.orbit ?? 1);
     return Number.isFinite(n) ? n : 1;
@@ -12255,7 +12509,7 @@
     return multiChannelOrbits && orbit > 0 ? [orbit * 2 - 2, orbit * 2 - 1] : [0, 1];
   }
   var pauseLeadSec = (barSec) => Math.min(LEAD_SEC, barSec / 4);
-  function pauseSchedule(nBars, cps, sampleRate, timing, c0 = 0) {
+  function pauseSchedule(nBars, cps, sampleRate, timing, c0 = 0, preRollSec = 0) {
     const barSec = 1 / cps;
     const leadSec = pauseLeadSec(timing?.minBarSec ?? barSec);
     if (nBars > 1 && leadSec < MIN_LEAD_FRAMES / sampleRate) {
@@ -12264,31 +12518,43 @@
     const suspendSec = [0];
     const origin = timing ? timing.frameAt(c0, sampleRate) / sampleRate : 0;
     for (let j = 1;j < nBars; j++) {
-      suspendSec.push((timing ? timing.secondsAt(c0 + j) - origin : j * barSec) - leadSec);
+      const at = (timing ? timing.secondsAt(c0 + j) - origin : j * barSec) - leadSec;
+      suspendSec.push(preRollSec === 0 ? at : at + preRollSec);
     }
     return { leadSec, suspendSec };
   }
-  function bucketByBar(selected, c0, nBars, dropped = new Set) {
+  function pauseBar(s, c0, cps, timing, isRecording) {
+    const bar = Math.floor(s.onsetCycle);
+    if (!isRecording || !(nudgeSec(s.value) < 0))
+      return bar;
+    const start = recordingStartSec(s, cps, timing);
+    const startBar = Math.floor(timing ? timing.cycleAt(Math.max(0, start)) : start * cps);
+    return Math.min(bar, Math.max(c0, startBar));
+  }
+  function bucketByBar(selected, c0, nBars, dropped = new Set, barOf = (s) => Math.floor(s.onsetCycle)) {
     const buckets = Array.from({ length: Math.max(nBars, 0) }, () => []);
     for (const s of selected) {
       if (dropped.has(s.index))
         continue;
-      const j = Math.floor(s.onsetCycle) - c0;
+      const j = barOf(s) - c0;
       if (j >= 0 && j < nBars)
         buckets[j].push(s);
     }
     return buckets;
   }
   var FRAME_EPSILON = 0.000001;
+  var ONSET_LEAD_FRAMES = 2 ** -24;
   function chunkHapTiming(s, req, plan, cps, timing, isRecording) {
     const time = hapTiming(s.onsetCycle, Number(s.hap.duration), plan.c0, cps, timing, plan.bufferStartSec);
-    if (!isRecording)
-      return time;
     const { sampleRate, fromBar } = req;
+    if (!isRecording) {
+      const preRoll = timing ? 0 : preRollFrames(plan, req, cps);
+      return preRoll === 0 ? time : { ...time, t: time.t + preRoll / sampleRate };
+    }
     const onset = timing ? time.phaseSec * sampleRate : s.onsetCycle * sampleRate / cps;
-    const from = timing ? timing.frameAt(fromBar, sampleRate) : Math.round(fromBar * sampleRate / cps);
+    const from = songFrame(fromBar, req, cps, timing);
     const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
-    return { ...time, t: Math.max(0, frame) / sampleRate };
+    return { ...time, t: Math.max(0, frame - ONSET_LEAD_FRAMES) / sampleRate };
   }
   function orbitCreationOrder(chunk, full, multiChannelOrbits) {
     const firstUse = new Map;
@@ -18176,223 +18442,15 @@ Defaulting to 2020, but this will stop working in the future.`);
     });
   }
   function chunkRequest(base, plan) {
+    const goesOn = base.toBar > plan.contentEndBar + plan.overlapBars;
     return {
       ...base,
+      ...goesOn ? { endBar: base.toBar } : {},
       fromBar: plan.contentStartBar,
       toBar: plan.contentEndBar,
       overlapBars: plan.overlapBars,
       lookbackSec: plan.lookbackSec
     };
-  }
-
-  // src/lib/strudel/recordings.ts
-  var PREFIX = "recording:";
-  var RENDER_RATE = 44100;
-  var BUILT_IN_SOUNDS = new Set([
-    ...["triangle", "square", "sawtooth", "sine", "tri", "sqr", "saw", "sin", "user", "one"],
-    ...["supersaw", "pulse", "bus", "sbd", "bytebeat", "white", "pink", "brown", "crackle"],
-    ...["zzfx", "z_sine", "z_sawtooth", "z_triangle", "z_square", "z_tan", "z_noise"],
-    ...["-", "~", "_"]
-  ]);
-  var soundName = (name) => name.toLowerCase().replace(/\s+/g, "_");
-  var isObject = (x) => x !== null && typeof x === "object";
-  var isAddress = (x) => typeof x === "string" && x.startsWith(PREFIX);
-  var singleQuotes = (name, stem) => `recording: use single quotes, samples({ ${name}: 'recording:${stem}' })`;
-  var nameTheSound = (stem) => `recording: name the sound, samples({ name: 'recording:${stem}' })`;
-  function patternAddress(x) {
-    if (!isObject(x) || typeof x.queryArc !== "function")
-      return null;
-    try {
-      const text = x.queryArc(0, 1).map(({ value }) => Array.isArray(value) ? value.join(":") : String(value)).join(" ");
-      return isAddress(text) ? text : null;
-    } catch {
-      return null;
-    }
-  }
-  function leavesOf(value) {
-    if (Array.isArray(value))
-      return value;
-    if (!isObject(value) || typeof value.queryArc === "function")
-      return [value];
-    return Object.entries(value).flatMap(([k, v]) => k.startsWith("_") ? [] : v);
-  }
-  function namesRecordings(map) {
-    const values = isObject(map) && typeof map.queryArc !== "function" ? Object.entries(map).flatMap(([key, value]) => key === "_base" ? [] : leavesOf(value)) : [map];
-    return values.some((x) => isAddress(x) || patternAddress(x) !== null);
-  }
-  var stemsOf = (addresses) => (Array.isArray(addresses) ? addresses : [addresses]).map((a) => a.slice(PREFIX.length));
-  function parseEntry(key, value) {
-    const leaves = leavesOf(value);
-    for (const leaf of leaves) {
-      const address = patternAddress(leaf);
-      if (address !== null)
-        throw new Error(singleQuotes(key, address.slice(PREFIX.length)));
-    }
-    if (!leaves.some(isAddress))
-      return null;
-    if (!leaves.every(isAddress)) {
-      throw new Error(`recording: '${key}' mixes recordings and URLs, use two names`);
-    }
-    const name = soundName(key);
-    if (name === "")
-      throw new Error(nameTheSound(stemsOf(leaves)[0]));
-    if (BUILT_IN_SOUNDS.has(name) || name.startsWith("wt_")) {
-      throw new Error(`recording: '${key}' is a built-in sound, choose another name`);
-    }
-    if (!isObject(value) || Array.isArray(value))
-      return stemsOf(value);
-    const byNote = Object.entries(value).filter(([note]) => !note.startsWith("_")).map(([note, addresses]) => [note, stemsOf(addresses)]);
-    return Object.fromEntries(byNote.filter(([, stems]) => stems.length > 0));
-  }
-  var bankStems = (bank) => Object.values(bank).flat();
-  var unreadableRecording = (stem, reason) => new Error(`recording '${stem}' cannot be read: ${reason}`);
-  function checkStem(stem, infos) {
-    if (infos === null) {
-      throw new Error(`recording '${stem}': this song is not in a project, so it has no recordings folder`);
-    }
-    const info = Object.hasOwn(infos, stem) ? infos[stem] : undefined;
-    if (info === undefined) {
-      throw new Error(`recording '${stem}' not found: this project has no recordings/${stem}.wav`);
-    }
-    if ("error" in info)
-      throw unreadableRecording(stem, info.error);
-  }
-  function parseSampleMap(map, infos) {
-    const banks = new Map;
-    const address = isAddress(map) ? map : patternAddress(map);
-    if (address !== null)
-      throw new Error(nameTheSound(address.slice(PREFIX.length)));
-    if (!namesRecordings(map))
-      return { banks, rest: map };
-    const rest = [];
-    for (const [key, value] of Object.entries(map)) {
-      const bank = key === "_base" ? null : parseEntry(key, value);
-      if (bank === null)
-        rest.push([key, value]);
-      else
-        banks.set(soundName(key), bank);
-    }
-    for (const bank of banks.values())
-      for (const stem of bankStems(bank))
-        checkStem(stem, infos);
-    const hasSounds = rest.some(([key]) => key !== "_base");
-    return { banks, rest: hasSounds ? Object.fromEntries(rest) : null };
-  }
-  function snapshotRecordings(recordings, register) {
-    const banks = new Map;
-    return {
-      infos() {
-        if (typeof recordings !== "string")
-          return recordings ?? null;
-        throw new Error(`recordings: the project's recordings folder cannot be read: ${recordings}`);
-      },
-      declare(added) {
-        for (const [name, bank] of added)
-          banks.set(name, bank);
-        return register?.(added);
-      },
-      release(names) {
-        for (const name of names)
-          banks.delete(name);
-      },
-      declared: () => ({ banks, infos: typeof recordings === "string" ? {} : recordings ?? {} })
-    };
-  }
-  function recordingScope(source, original) {
-    const samples = async (map, ...args) => {
-      const infos = namesRecordings(map) ? await source.infos() : null;
-      const { banks, rest } = parseSampleMap(map, infos);
-      let result;
-      if (rest !== null) {
-        result = original.samples(rest, ...args);
-        if (isObject(rest))
-          source.release(Object.keys(rest).map(soundName));
-      }
-      if (banks.size > 0) {
-        await result;
-        await source.declare(banks);
-      }
-      return result;
-    };
-    const getDuration = (name, n = 0) => {
-      const recordings = source.declared();
-      const played = recordingOf({ s: name }, recordings);
-      if (played === null)
-        return original.getDuration(name, n);
-      const sample = resolveSample({ s: name, n }, played.bank);
-      return Promise.resolve(sample ? bufferSeconds(sample.stem, recordings.infos) : 0);
-    };
-    return { samples, getDuration, getDur: getDuration };
-  }
-  function recordingOf(value, recordings) {
-    if (recordings === undefined || recordings.banks.size === 0)
-      return null;
-    if (!isObject(value) || value.source || typeof value.s !== "string")
-      return null;
-    const s = value.bank && value.s ? `${String(value.bank)}_${value.s}` : value.s;
-    const name = s.toLowerCase();
-    const bank = recordings.banks.get(name);
-    return bank === undefined ? null : { name, bank };
-  }
-  var CHROMAS = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
-  var ACCIDENTALS = { "#": 1, b: -1, s: 1, f: -1 };
-  function noteToMidi(note) {
-    const m = /^([a-gA-G])([#bsf]*)(-?[0-9]*)$/.exec(note);
-    if (!m)
-      throw new Error(`not a note: "${note}"`);
-    const offset2 = [...m[2]].reduce((sum, c) => sum + ACCIDENTALS[c], 0);
-    return ((m[3] ? Number(m[3]) : 3) + 1) * 12 + CHROMAS[m[1].toLowerCase()] + offset2;
-  }
-  function soundIndex(n, count) {
-    const rounded = Math.round(Number.isNaN(Number(n)) ? 0 : n);
-    return (rounded % count + count) % count;
-  }
-  function resolveSample(value, bank) {
-    try {
-      const { n = 0, note, freq } = value;
-      let midi = 36;
-      if (typeof freq === "number")
-        midi = 12 * Math.log(freq / 440) / Math.LN2 + 69;
-      else if (typeof note === "string")
-        midi = noteToMidi(note);
-      else if (typeof note === "number")
-        midi = note;
-      let transpose = midi - 36;
-      let stems;
-      if (Array.isArray(bank)) {
-        stems = bank;
-      } else {
-        const byNote = bank;
-        const distance = (key) => noteToMidi(key) - midi;
-        const closest = Object.keys(byNote).reduce((best, key) => Math.abs(distance(key)) < Math.abs(distance(best)) ? key : best);
-        transpose = -distance(closest);
-        stems = byNote[closest];
-      }
-      const index = soundIndex(n, stems.length);
-      const stem = stems[index];
-      return stem === undefined ? null : { stem, index, transpose };
-    } catch {
-      return null;
-    }
-  }
-  var decodedFrames = (frames, sampleRate) => sampleRate === RENDER_RATE ? frames : Math.trunc(frames / (sampleRate / RENDER_RATE));
-  function bufferSeconds(stem, infos) {
-    const info = Object.hasOwn(infos, stem) ? infos[stem] : undefined;
-    if (info === undefined || "error" in info)
-      return 0;
-    return decodedFrames(info.frames, info.sampleRate) / RENDER_RATE;
-  }
-  function sliceSeconds(value, bank, infos) {
-    const sample = resolveSample(value, bank);
-    if (sample === null)
-      return 0;
-    const { speed = 1, begin = 0, end = 1, unit } = value;
-    const duration = bufferSeconds(sample.stem, infos);
-    let rate = Math.abs(speed) * Math.pow(2, sample.transpose / 12);
-    if (unit === "c")
-      rate = rate * duration;
-    const seconds = (end - begin) * (duration / Math.fround(rate));
-    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
   }
 
   // src/lib/render/schedule.ts
@@ -18406,13 +18464,18 @@ Defaulting to 2020, but this will stop working in the future.`);
       return null;
     return Number.isFinite(n) ? n : null;
   }
+  var CHROMAS2 = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+  var NOTE_RE = /^([a-g])([#bs]*)(-?\d+)?$/i;
   function noteNameToMidi(name) {
-    try {
-      const midi = noteToMidi(name);
-      return Number.isFinite(midi) ? midi : null;
-    } catch {
+    const m = NOTE_RE.exec(name.trim());
+    if (!m)
       return null;
-    }
+    const [, pc, acc, oct] = m;
+    let semi = CHROMAS2[pc.toLowerCase()];
+    for (const ch of acc)
+      semi += ch === "b" ? -1 : 1;
+    const octave = oct === undefined ? 3 : Number(oct);
+    return (octave + 1) * 12 + semi;
   }
   var midiToFreq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
   function freqOf(v) {
@@ -18715,8 +18778,9 @@ Defaulting to 2020, but this will stop working in the future.`);
     const events = eventsFromValues(eventSources(chunkSelected), cps, timing, recordings);
     const orbits = orbitCreationOrder(chunkSelected, scheduleSelected, layout.multiChannelOrbits).map((o) => ({ orbit: orbitNumber({ orbit: o.orbit }), channels: o.channels }));
     const nBars = plan.c1 - plan.c0;
-    const { suspendSec } = pauseSchedule(nBars, cps, req.sampleRate, timing, plan.c0);
-    const buckets = bucketByBar(chunkSelected, plan.c0, nBars);
+    const preRollSec = preRollFrames(plan, req, cps, timing) / req.sampleRate;
+    const { suspendSec } = pauseSchedule(nBars, cps, req.sampleRate, timing, plan.c0, preRollSec);
+    const buckets = bucketByBar(chunkSelected, plan.c0, nBars, undefined, (s) => pauseBar(s, plan.c0, cps, timing, recordingOf(s.value, recordings) !== null));
     const values = [];
     const interned = new Map;
     const intern = (value) => {
@@ -18870,10 +18934,14 @@ Defaulting to 2020, but this will stop working in the future.`);
       return haps;
     };
   }
-  function planWindow(ctx, request, lookbackSec, schedule, captured, scheduleStart = 0, tailFrames = 0) {
-    const plan = windowPlan(request, ctx.cps, lookbackSec, tailFrames, ctx.timing, scheduleStart);
-    const chunk = plan.c0 === scheduleStart ? schedule : ctx.frozenSchedule ? { selected: onsetsFrom(schedule.selected, plan.c0), errors: [] } : selectHaps(ctx.query(plan.c0, plan.c1));
-    const planned = planEngineJob(chunk.selected, schedule.selected, plan, request, ctx.cps, ctx.seed, ctx.timing, ctx.recordings);
+  function planWindow(ctx, request, lookbackSec, schedule, later, captured, scheduleStart = 0, tailFrames = 0) {
+    const { cps, timing, recordings } = ctx;
+    const window2 = windowPlan(request, cps, lookbackSec, tailFrames, timing, scheduleStart);
+    const chunk = window2.c0 === scheduleStart ? schedule : ctx.frozenSchedule ? { selected: onsetsFrom(schedule.selected, window2.c0), errors: [] } : selectHaps(ctx.query(window2.c0, window2.c1));
+    const early = startedBefore(window2.c1, later, cps, timing, recordings);
+    const selected = early.length === 0 ? chunk.selected : [...chunk.selected, ...early].map((s, index) => ({ ...s, index }));
+    const plan = recordingWindow(window2, selected, request, cps, timing, recordings);
+    const planned = planEngineJob(selected, schedule.selected, plan, request, cps, ctx.seed, timing, recordings);
     const errors = dedupeErrors([...schedule.errors, ...chunk.errors, ...captured]);
     return pageJob(planned, { errors, plan, cps: ctx.cps, structure: ctx.structure });
   }
@@ -18934,7 +19002,7 @@ Defaulting to 2020, but this will stop working in the future.`);
       validateChunk(chunk, length.toBar);
   }
   function validateChunk(chunk, toBar) {
-    const { overlapBars, lookbackSec, mode } = chunk;
+    const { overlapBars, lookbackSec, mode, endBar } = chunk;
     if (!isIntIn(overlapBars, 0, MAX_RENDER_BARS - toBar)) {
       throw badRequest(`chunk.overlapBars must be an integer from 0 to ${MAX_RENDER_BARS - toBar}`);
     }
@@ -18943,6 +19011,9 @@ Defaulting to 2020, but this will stop working in the future.`);
     }
     if (mode !== "mix" && mode !== "stems")
       throw badRequest(`unknown chunk mode ${String(mode)}`);
+    if (endBar !== undefined && !isIntIn(endBar, toBar, MAX_RENDER_BARS)) {
+      throw badRequest(`chunk.endBar must be an integer from ${toBar} to ${MAX_RENDER_BARS}`);
+    }
   }
   function loopsApplied(structure, loops) {
     if (loops === undefined)
@@ -19063,6 +19134,21 @@ Defaulting to 2020, but this will stop working in the future.`);
     const first = onsetIndex(selected, bar);
     return first === 0 ? selected : selected.slice(first).map((s, index) => ({ ...s, index }));
   }
+  function checkLoopStart(selected, loopStart, cps, timing, recordings) {
+    const inLoop = selected.slice(onsetIndex(selected, loopStart));
+    const [first] = startedBefore(loopStart, inLoop, cps, timing, recordings);
+    if (!first)
+      return;
+    throw new PlanJobError("plan", `the recording '${first.value.s}' in bar ${Math.floor(first.onsetCycle) + 1} starts before the ` + "loop does (its nudge is negative), and a loop export would cut its start: move the note, " + "or start the loop later");
+  }
+  function startsBeforeSong(selected, cps, timing, recordings) {
+    const names = new Set(startedBefore(0, selected, cps, timing, recordings).map((s) => String(s.value.s)));
+    return [...names].map((name) => ({
+      kind: "other",
+      message: `the recording '${name}' starts before bar 1 (its nudge is negative): its start is cut`,
+      bar: 0
+    }));
+  }
   function cutSchedule(full, c1) {
     return {
       selected: full.selected.slice(0, onsetIndex(full.selected, c1)),
@@ -19138,8 +19224,9 @@ Defaulting to 2020, but this will stop working in the future.`);
         }).map((p) => ({ ...chunkRequest(base, p), lookbackSec: p.lookbackSec }));
         for (const req of requests) {
           const chunkLookback = scheduleStart2 === 0 ? req.lookbackSec : Math.min(req.lookbackSec, timing ? secondsAt(req.fromBar) - secondsAt(scheduleStart2) : (req.fromBar - scheduleStart2) / cps);
-          const schedule = cutSchedule(full2, req.toBar + req.overlapBars);
-          const { info, json } = planWindow(ctx, req, chunkLookback, schedule, captured, scheduleStart2, req.toBar === toBar ? tailFrames : 0);
+          const chunkEnd = req.toBar + req.overlapBars;
+          const schedule = cutSchedule(full2, chunkEnd);
+          const { info, json } = planWindow(ctx, req, chunkLookback, schedule, all.slice(onsetIndex(all, chunkEnd)), captured, scheduleStart2, req.toBar === toBar ? tailFrames : 0);
           errors.push(...info.errors);
           chunks.push({
             json,
@@ -19158,7 +19245,13 @@ Defaulting to 2020, but this will stop working in the future.`);
       const scheduleStart = loopStartBar === fromBar ? fromBar : 0;
       const c1 = toBar + (single?.overlapBars ?? 0);
       const sections = sectionRuns(structure, segments, c1);
-      const full = selectHaps(query(scheduleStart, c1));
+      const scheduled = selectHaps(query(scheduleStart, Math.max(c1, single?.endBar ?? c1)));
+      const all = scheduled.selected;
+      const full = single?.endBar === undefined ? scheduled : cutSchedule(scheduled, c1);
+      if (loopStartBar !== undefined)
+        checkLoopStart(all, loopStartBar, cps, timing, recordings);
+      if (fromBar === 0)
+        errors.push(...startsBeforeSong(all, cps, timing, recordings));
       const opening = planPass(full, fromBar, scheduleStart, !separateRepeat && !!request.preset);
       const repeat = separateRepeat ? planPass({
         selected: onsetsFrom(full.selected, loopStartBar),
@@ -29573,6 +29666,7 @@ Please check with "npm ls @strudel/core".`);
   var DRAIN_RELEASE_SEC = 1;
   var DRAIN_MAX_SEC = 16;
   var HAP_LATENCY_SEC = 0.1;
+  var NO_WARNINGS = [];
   function createRuntime(opts) {
     const { backends, hooks } = opts;
     let activeId = "superdough";
@@ -29586,6 +29680,7 @@ Please check with "npm ls @strudel/core".`);
     const defaultCps = cpsFor(DEFAULT_BPM, DEFAULT_METER);
     let state2 = {
       started: false,
+      startPending: false,
       cps: defaultCps,
       meter: DEFAULT_METER,
       structure: null,
@@ -29597,6 +29692,7 @@ Please check with "npm ls @strudel/core".`);
       backend: active().id,
       engine: "superdough",
       live: null,
+      recordingWarnings: NO_WARNINGS,
       engineWarnings: [],
       activeCode: null,
       limiter: opts.limiter ?? false,
@@ -29778,7 +29874,8 @@ Please check with "npm ls @strudel/core".`);
           structure: registeredStructure(),
           tempoOverride: codeSetCps && Math.abs(cps2 - pending.cps) > TEMPO_EPSILON,
           seed: pending.seed,
-          activeCode: args.code
+          activeCode: args.code,
+          recordingWarnings: pending.recordings?.warnings ?? NO_WARNINGS
         });
         restartLevels();
         try {
@@ -29931,12 +30028,14 @@ Please check with "npm ls @strudel/core".`);
       b?.setLimiter?.(state2.limiter);
     }
     let stops = 0;
+    const starting = [];
+    const startPending = () => starting.includes(stops);
     const stop = (to = desired, drain = null) => {
       const was = active();
       stops++;
       r.stop();
       pendingSwap = null;
-      patch({ outputError: null });
+      patch({ outputError: null, startPending: startPending() });
       if (drain === null) {
         for (const id2 of [...draining.keys()])
           if (endDrain(id2))
@@ -30129,6 +30228,11 @@ Please check with "npm ls @strudel/core".`);
         const id2 = ++evaluates;
         desired = target;
         desiredBy = id2;
+        const generation = options.generation;
+        if (autostart) {
+          starting.push(generation);
+          patch({ startPending: true });
+        }
         if (!state2.started)
           swapTo(target);
         else if (target === activeId) {
@@ -30172,6 +30276,10 @@ Please check with "npm ls @strudel/core".`);
             }
             evaluating = false;
             queued--;
+            if (autostart) {
+              starting.splice(starting.indexOf(generation), 1);
+              patch({ startPending: startPending() });
+            }
           }
         });
         queue = run2.catch(() => {});

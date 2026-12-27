@@ -1291,6 +1291,9 @@ pub struct EntryTimes {
     pub cycle: f64,
     /// Elapsed layout seconds at the onset for fixed-Hz modulation.
     pub phase_sec: f64,
+    /// Where the phaser's LFO takes its phase from: `phase_sec` for a recording, so that it sweeps
+    /// the same in every chunk it sounds in. `None` is superdough's own, the onset in the chunk.
+    pub phaser_sec: Option<f64>,
     /// The local cycles per second at this onset.
     pub cps: f64,
 }
@@ -1304,6 +1307,7 @@ impl EntryTimes {
         now: 0,
         cycle: 0.0,
         phase_sec: 0.0,
+        phaser_sec: None,
         cps: 1.0,
     };
 }
@@ -1439,6 +1443,7 @@ pub(crate) fn build_stage(
         cycle,
         cps,
         phase_sec,
+        phaser_sec,
     } = *times;
     let entry = |key: FxKey| params.entry(key).expect("planned");
     Ok(match spec {
@@ -1559,7 +1564,7 @@ pub(crate) fn build_stage(
         }
         StageSpec::Phaser(key) => {
             let ph = entry(key).phaser.as_ref().expect("planned");
-            let (notch, lfo) = build_phaser(ph, begin, end_with_release, now)?;
+            let (notch, lfo) = build_phaser(ph, begin, end_with_release, phaser_sec, now)?;
             lfos.push(ParamLfo {
                 stage: id,
                 slot: ParamSlot::BIQUAD_DETUNE,
@@ -1781,8 +1786,8 @@ impl LocalReverb {
     }
 }
 
-/// `getPhaser(begin, end, rate, depth, center, sweep)` (superdough.mjs:353-372) at frame `now`:
-/// `getLfo({ frequency: rate, depth: sweep * 2, begin, end })` (a triangle from `-sweep` to
+/// `getPhaser(begin, end, rate, depth, center, sweep, time)` (superdough.mjs:353-372) at frame `now`:
+/// `getLfo({ frequency: rate, depth: sweep * 2, begin, end, time })` (a triangle from `-sweep` to
 /// `sweep` cents), then one notch biquad (`numStages = 1`) with `gain.value = 1`,
 /// `frequency.value = center + 282` and `Q.value = 2 - min(max(depth * 2, 0), 1.9)`, the LFO
 /// connected to its `detune`. Each `.value =` throws on a non-finite value.
@@ -1790,6 +1795,7 @@ pub fn build_phaser(
     p: &crate::params::PhaserParams,
     begin: f64,
     end: f64,
+    time: Option<f64>,
     now: u64,
 ) -> Result<(Biquad, Lfo), VoiceError> {
     let props = LfoProps {
@@ -1797,6 +1803,7 @@ pub fn build_phaser(
         depth: Some(p.sweep * 2.0),
         begin: Some(begin),
         end: Some(end),
+        time,
         ..LfoProps::default()
     };
     let lfo = get_lfo(&props, now)?;
@@ -3037,6 +3044,7 @@ pub(crate) mod tests {
         now: 0,
         cycle: 0.0,
         phase_sec: 0.0,
+        phaser_sec: None,
         cps: 2.0,
     };
 
@@ -3179,6 +3187,7 @@ pub(crate) mod tests {
             now: 128,
             cycle: 1.5,
             phase_sec: 0.75,
+            phaser_sec: None,
             cps: 2.0,
         };
         let (stages, table, lfos, r) = walk_entry(&params, times);

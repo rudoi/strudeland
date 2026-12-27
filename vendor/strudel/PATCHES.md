@@ -153,3 +153,13 @@ packages/superdough/superdough.mjs
 packages/superdough/helpers.mjs
 packages/superdough/modulators.mjs
 ```
+
+## phaser-phase: let an offline render give the phaser its time
+Upstream: candidate
+An optional seventh argument to `superdough` sets the seconds the phaser's LFO takes its phase
+from. Without it the LFO starts from the audio context's time, as before. A render in chunks has a
+new context for each one, so a recording that sounds across two chunks would sweep differently in
+each.
+```files
+packages/superdough/superdough.mjs
+```

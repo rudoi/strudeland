@@ -1686,6 +1686,7 @@ impl Voice {
             now,
             cycle: start.cycle,
             phase_sec: start.phase_sec,
+            phaser_sec: matches!(source, Source::Sample(_)).then_some(start.phase_sec),
             cps: start.cps,
         };
         // The entries' stages, then the `FXrelease` gain and `post`, one per planned spec (so a

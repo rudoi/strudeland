@@ -5,6 +5,8 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::float_wav;
 use serde_json::Value;
@@ -163,6 +165,12 @@ fn difference(channel: &[f32], at: usize, take: &[f32]) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// Where `a` and `b` differ the most, and by how much.
+fn largest_difference(a: &[f32], b: &[f32]) -> (usize, f32) {
+    let differences = a.iter().zip(b).map(|(x, y)| (x - y).abs()).enumerate();
+    differences.max_by(|x, y| x.1.total_cmp(&y.1)).unwrap()
+}
+
 #[track_caller]
 fn assert_plays(channels: &[Vec<f32>], at: usize, take: &[f32]) {
     for channel in channels {
@@ -217,7 +225,8 @@ fn a_mix_holds_the_whole_take_across_the_chunks() {
 }
 
 /// A take on every bar line that a chunk can begin at, moved by `nudge` in both directions. Its
-/// first frames come before the seam when it is negative.
+/// first frames come before the seam when it is negative. Every bar is compared with the second
+/// one, which is far from any seam: the envelope starts at the note, so an early take dips there.
 #[test]
 fn a_nudged_take_on_a_seam_keeps_its_attack() {
     let f = Fixture::new();
@@ -225,15 +234,25 @@ fn a_nudged_take_on_a_seam_keeps_its_attack() {
     f.record("take", &sound);
     for (nudge, frames) in [(-0.02, -882), (-0.5, -22_050), (0.02, 882)] {
         // A bar of silence first, so that the first take is whole too.
-        let code = ONE_TAKE.replace(
-            "s('take')",
-            &format!("s(\"<~ take!100>\").nudge({nudge})"),
-        );
+        let code = ONE_TAKE.replace("s('take')", &format!("s(\"<~ take!100>\").nudge({nudge})"));
         let out = f
             .mix(&code, LengthRequest::Length { bars: 24 }, None)
             .remove(0);
-        for bar in 1..24 {
-            assert_plays(&out, (bar * BAR).checked_add_signed(frames).unwrap(), &sound);
+        let start = |bar: usize| (bar * BAR).checked_add_signed(frames).unwrap();
+        for channel in &out {
+            let of = |bar: usize| &channel[start(bar)..start(bar) + sound.len()];
+            // Before the note the take plays at its level from its first frame.
+            for (i, (&x, &y)) in of(2).iter().zip(&sound).take(800).enumerate() {
+                let off = (f64::from(x) - f64::from(y) * LEVEL).abs();
+                assert!(
+                    nudge > 0.0 || off < 1e-5,
+                    "{nudge}: frame {i} is off by {off}"
+                );
+            }
+            for bar in 1..23 {
+                let off = largest_difference(of(2), of(bar)).1;
+                assert!(off < 1e-5, "{nudge}: bar {bar} is off by {off}");
+            }
         }
     }
 }
@@ -243,10 +262,8 @@ fn a_nudged_take_on_a_seam_keeps_its_attack() {
 /// where its chunk begins would show.
 #[test]
 fn a_take_whose_pitch_or_tone_moves_is_the_same_in_every_chunk() {
-    let f = Fixture::new();
-    f.record("take", &take(13, 200_000));
     const FROM: usize = 5;
-    let render = |code: &str, from: usize| {
+    let render = |f: &Fixture, code: &str, from: usize| {
         let length = LengthRequest::Window {
             from_bar: from as u32,
             to_bar: 21,
@@ -266,46 +283,63 @@ fn a_take_whose_pitch_or_tone_moves_is_the_same_in_every_chunk() {
         assert!(*seams.borrow() >= 1, "no seam from bar {from}");
         channels(&files[0].path)
     };
+    // Every control, and a moved start for the ones that change where the take is read.
+    let mut cases: Vec<(&str, &str)> = [
+        ".lpf(500).lpenv(4).lpattack(1).lpdecay(1)",
+        ".lpf(900).lprate(3).lpdepth(2).ftype('ladder')",
+        ".hpf(200).hpenv(3).hpattack(1)",
+        ".tremolo(3).tremolodepth(0.8)",
+        ".phaser(2)",
+        ".phaser(2).FX(phaser(3))",
+        ".compressor(-20)",
+        ".coarse(5)",
+        ".lfo({ c: 'speed', r: 3, da: 0.2 })",
+        ".env({ c: 'speed', a: 0.5, d: 1, s: 0.3, da: 0.5 })",
+        // No delay here: a chunk renders its echoes from -60 dB on, whatever the sound.
+        ".room(0.5).size(2).phaser(2)",
+    ]
+    .map(|controls| (controls, ""))
+    .to_vec();
     for controls in [
         "",
         ".penv(12).pattack(0.4).pdecay(1.5)",
         ".vib(5).vibmod(1)",
         ".speed(1.37).detune(0.3)",
-        ".lpf(500).lpenv(4).lpattack(1).lpdecay(1)",
-        ".hpf(200).hpenv(3).hpattack(1)",
-        ".tremolo(3).tremolodepth(0.8)",
-        ".phaser(2)",
-        ".compressor('-20:4:6:0.01:0.2')",
-        ".coarse(5)",
-        ".lfo({ c: 'speed', r: 3, da: 0.2 })",
-        ".env({ c: 'speed', a: 0.5, d: 1, s: 0.3, da: 0.5 })",
     ] {
-        for nudge in ["", ".nudge(-0.03)", ".nudge(0.03)"] {
+        cases.extend(["", ".nudge(-0.03)", ".nudge(0.03)"].map(|nudge| (controls, nudge)));
+    }
+    let next = AtomicUsize::new(0);
+    let jumps = Mutex::new(Vec::new());
+    let work = || {
+        // Its own, as every export of a project goes to the same file.
+        let f = Fixture::new();
+        f.record("take", &take(13, 200_000));
+        while let Some((controls, nudge)) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
             // 7/8 at 148 bpm: a bar is no whole number of frames.
             let code = format!(
                 "const meta = {{ bpm: 148, meter: '7/8' }};
 samples({{ take: 'recording:take' }});
 $: s('take').slow(3).late(1){controls}{nudge}"
             );
-            let whole = render(&code, 0);
-            let part = render(&code, FROM);
+            let whole = render(&f, &code, 0);
+            let part = render(&f, &code, FROM);
             let start = (FROM as f64 * 3.5 * 60.0 / 148.0 * 44_100.0).round() as usize;
             for (a, b) in whole.iter().zip(&part) {
-                let (at, worst) = a[start..]
-                    .iter()
-                    .zip(b)
-                    .map(|(x, y)| (x - y).abs())
-                    .enumerate()
-                    .max_by(|x, y| x.1.total_cmp(&y.1))
-                    .unwrap();
+                let (at, worst) = largest_difference(&a[start..], b);
                 assert!(b.iter().any(|x| x.abs() > 0.05), "{controls}: silent");
-                assert!(
-                    worst < 1e-5,
-                    "{controls}{nudge}: off by {worst} at frame {at} of the part"
-                );
+                if worst >= 1e-5 {
+                    let jump = format!("{controls}{nudge}: {worst} at frame {at}");
+                    jumps.lock().unwrap().push(jump);
+                }
             }
         }
-    }
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(work);
+        work();
+    });
+    let jumps = jumps.into_inner().unwrap();
+    assert!(jumps.is_empty(), "{jumps:#?}");
 }
 
 #[test]

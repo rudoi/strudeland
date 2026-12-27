@@ -350,9 +350,9 @@ export function connectToDestination(input, channels) {
   controller.output.connectToDestination(input, channels);
 }
 
-function getPhaser(begin, end, frequency = 1, depth = 0.5, centerFrequency = 1000, sweep = 2000) {
+function getPhaser(begin, end, frequency = 1, depth = 0.5, centerFrequency = 1000, sweep = 2000, time) {
   const ac = getAudioContext();
-  const lfo = getLfo(ac, { frequency, depth: sweep * 2, begin, end });
+  const lfo = getLfo(ac, { frequency, depth: sweep * 2, begin, end, time });
 
   //filters
   const numStages = 1; //num of filters in series
@@ -459,7 +459,15 @@ const compileKabel = (code) => {
   return node.compile({ log: false });
 };
 
-export const superdough = async (value, t, hapDuration, cps = 0.5, cycle = 0.5, phaseSec = cycle / cps) => {
+export const superdough = async (
+  value,
+  t,
+  hapDuration,
+  cps = 0.5,
+  cycle = 0.5,
+  phaseSec = cycle / cps,
+  phaserSec = undefined,
+) => {
   // mapping from main FX and numbered FX chains to nodes
   const nodes = { main: {} };
   // new: t is always expected to be the absolute target onset time
@@ -879,6 +887,7 @@ export const superdough = async (value, t, hapDuration, cps = 0.5, cycle = 0.5, 
         phaserdepth,
         fx.phasercenter,
         fx.phasersweep,
+        phaserSec,
       );
       fxNodes['phaser'] = [...filterChain];
       fxNodes['phaser_lfo'] = [lfo];
