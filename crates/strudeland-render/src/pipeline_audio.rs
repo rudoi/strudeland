@@ -913,6 +913,8 @@ pub(crate) mod tests {
             (
                 |path| {
                     let meta = fs::metadata(path).unwrap();
+                    // Longer than a tick of the clock some systems stamp files with.
+                    std::thread::sleep(std::time::Duration::from_millis(20));
                     fs::write(path, vec![0; meta.len() as usize]).unwrap();
                     let file = fs::File::options().write(true).open(path).unwrap();
                     file.set_modified(meta.modified().unwrap()).unwrap();

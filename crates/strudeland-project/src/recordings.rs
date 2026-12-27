@@ -496,7 +496,7 @@ impl RecordingHeader {
 
 /// Tells a file from another one of the same name, or from itself after a write: its size,
 /// identity, and times as fine as the system keeps them. A program can set the modification time
-/// back; the change time it cannot set.
+/// back, but the change time then moves.
 fn file_stamp(file: &File, meta: &fs::Metadata) -> io::Result<String> {
     let size = meta.len();
     #[cfg(unix)]
@@ -525,12 +525,44 @@ fn file_stamp(file: &File, meta: &fs::Metadata) -> io::Result<String> {
                 .map_or(0, |d| d.as_nanos())
         };
         Ok(format!(
-            "{size}:{:x}:{}:{}",
+            "{size}:{:x}:{}:{}:{}",
             identity.finish(),
             nanos(meta.modified()),
-            nanos(meta.created())
+            nanos(meta.created()),
+            change_time(file)?
         ))
     }
+}
+
+/// When the content or the attributes of an open file last changed, in 100 ns steps. The standard
+/// library does not give it.
+#[cfg(windows)]
+fn change_time(file: &File) -> io::Result<i64> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandleEx,
+    };
+    let mut info = FILE_BASIC_INFO::default();
+    // SAFETY: the handle is open while `file` is borrowed, and `info` is a live, writable
+    // `FILE_BASIC_INFO` of the size given.
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileBasicInfo,
+            (&raw mut info).cast(),
+            size_of::<FILE_BASIC_INFO>() as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(info.ChangeTime)
+}
+
+/// Systems without a change time go by the other fields.
+#[cfg(not(any(unix, windows)))]
+fn change_time(_: &File) -> io::Result<i64> {
+    Ok(0)
 }
 
 /// Format tag of integer PCM.
