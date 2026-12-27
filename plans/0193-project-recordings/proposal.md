@@ -80,7 +80,7 @@ Out, staying in #18, which gets a note listing them: sample banks from the net o
 soundfonts, sample impulse responses (`ir`), `stretch`, wavetables (`wt_`), and `cut` groups. The
 engine refuses these by name. `cut` on a recording is refused too, instead of being ignored.
 
-Out, as a follow-up task: songs with `meta.engine: 'rust'` playing recordings live. That needs a
+Out, as follow-up #194: songs with `meta.engine: 'rust'` playing recordings live. That needs a
 new command to hand audio to the engine thread. Until then the app reports the sound as skipped,
 as it does today, and the song plays it on the default engine. The real song uses the default.
 
@@ -175,7 +175,9 @@ a mono 48 kHz 16-bit WAV and a stereo 24-bit WAV.
 ## Stages
 
 1. Project snapshot, the shared `recording:` module, host wrapper, planner lengths, job field.
-2. Engine: decoder with resampler, buffer source, sample voices, refusals, micro cases.
+2. Engine: decoder with resampler, buffer source, sample voices, refusals, micro cases. Then the
+   seam measurement, before anything is built on top: one generated long take, rendered whole and
+   in chunks at 7/8 and 148 BPM, compared at each seam.
 3. Render crate, CLI and app export: loading, messages, project tests.
 4. App playback: wrapper, cache, project switch.
 5. Harness, corpus fixtures, goldens, the check on the copied song.
@@ -189,8 +191,9 @@ stage documents and the loss check.
 
 - Seams inside a long take. A chunk starts on a rounded frame, so the same take can be read a
   fraction of a frame apart in two chunks. At 7/8 and 148 BPM a bar is 62,574.3 frames, so this
-  song hits it. The seam gate on the long-take fixture measures it. If it fails, the fix is to
-  place takes on a frame grid shared by all chunks.
+  song hits it. Stage 2 measures it with a generated take, and the seam gate on the long-take
+  fixture keeps checking it. If it fails, the fix is to place takes on a frame grid shared by all
+  chunks, and that fix is made in stage 2.
 - The live app decodes at the audio device's rate, often 48 kHz, and exports run at 44.1 kHz. The
   engine is compared with superdough offline at 44.1 kHz.
 - Export time grows with long takes, because every chunk renders at least one take's length of
@@ -198,7 +201,12 @@ stage documents and the loss check.
 - The planner edits make every engine reference stale, so `engine:refs --write` rewrites them all.
   The audio hashes in the diff must stay the same.
 
-## Open questions
+## Decisions
 
-1. The name: `samples({ guitar: 'recording:stem' })`, or `recording('stem')`?
-2. Is live playback of recordings on `meta.engine: 'rust'` fine as a follow-up?
+- Approved by the orchestrator: the scope, the engine part, the six stages, live playback on
+  `meta.engine: 'rust'` as #194, and `cut` staying in #18.
+
+## Open question
+
+The name: `samples({ guitar: 'recording:stem' })`, or `recording('stem')`? Andrew decides. The
+stage documents assume the first.
