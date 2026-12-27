@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-27T03:25:48.623Z",
+  "generatedAt": "2026-12-27T03:31:32.997Z",
   "playwright": "1.64.1",
   "chromium": "156.0.8078.4",
-  "engine": "strudeland-engine 0.1.0",
-  "harness": "a80e2d25",
+  "engine": "strudeland-engine 0.1.0 (e422e721)",
+  "harness": "e422e721",
   "windowSec": 0.1,
   "floorDb": -60,
   "residual": "10*log10(sum((superdough - rust)^2) / sum(superdough^2)) over every sample of every channel, no alignment search",
@@ -508,12 +508,12 @@
     {
       "name": "sample-sends",
       "frames": 22050,
-      "residualDb": -151.15,
+      "residualDb": -149.91,
       "worstWindow": {
-        "startSec": 0.1,
-        "residualDb": -149.12,
-        "diffDbfs": -172.86,
-        "refDbfs": -23.74
+        "startSec": 0,
+        "residualDb": -130.13,
+        "diffDbfs": -179,
+        "refDbfs": -48.87
       },
       "parity": {
         "verdict": "unverifiable",
