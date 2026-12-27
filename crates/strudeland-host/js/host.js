@@ -18277,10 +18277,14 @@ Defaulting to 2020, but this will stop working in the future.`);
     const hasSounds = rest.some(([key]) => key !== "_base");
     return { banks, rest: hasSounds ? Object.fromEntries(rest) : null };
   }
-  function snapshotRecordings(infos, register) {
+  function snapshotRecordings(recordings, register) {
     const banks = new Map;
     return {
-      infos: () => infos ?? null,
+      infos() {
+        if (typeof recordings !== "string")
+          return recordings ?? null;
+        throw new Error(`recordings: the project's recordings folder cannot be read: ${recordings}`);
+      },
       declare(added) {
         for (const [name, bank] of added)
           banks.set(name, bank);
@@ -18290,7 +18294,7 @@ Defaulting to 2020, but this will stop working in the future.`);
         for (const name of names)
           banks.delete(name);
       },
-      declared: () => ({ banks, infos: infos ?? {} })
+      declared: () => ({ banks, infos: typeof recordings === "string" ? {} : recordings ?? {} })
     };
   }
   function recordingScope(source, original) {

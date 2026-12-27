@@ -160,6 +160,15 @@ pub enum RecordingInfo {
 /// A project's recordings by stem.
 pub type RecordingInfos = BTreeMap<String, RecordingInfo>;
 
+/// What a render knows of the project's recordings (`ProjectRecordings` in `recordings.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ProjectRecordings {
+    Listed(RecordingInfos),
+    /// Why the recordings folder cannot be read. Only a song that names a recording is refused.
+    Unreadable(String),
+}
+
 /// A whole render's planning request: every chunk's engine job in one host call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -174,7 +183,7 @@ pub struct RenderPlanRequest {
     /// The recordings of the song's project: empty when it has none, `None` when the song is in
     /// no project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recordings: Option<RecordingInfos>,
+    pub recordings: Option<ProjectRecordings>,
     pub length: LengthRequest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<ExportPreset>,
@@ -491,11 +500,15 @@ mod tests {
         for (recordings, wire) in [
             (None, r#"{"length":{"kind":"length","bars":1}}"#),
             (
-                Some(RecordingInfos::new()),
+                Some(ProjectRecordings::Listed(RecordingInfos::new())),
                 r#"{"recordings":{},"length":{"kind":"length","bars":1}}"#,
             ),
             (
-                Some(infos),
+                Some(ProjectRecordings::Unreadable("denied".into())),
+                r#"{"recordings":"denied","length":{"kind":"length","bars":1}}"#,
+            ),
+            (
+                Some(ProjectRecordings::Listed(infos)),
                 r#"{"recordings":{"a take":{"frames":48000,"sampleRate":48000,"channels":2},"bad":{"error":"no audio in the file"}},"length":{"kind":"length","bars":1}}"#,
             ),
         ] {
@@ -507,6 +520,7 @@ mod tests {
             r#"{"recordings":{"a":{"frames":1,"sampleRate":1}},"length":{"kind":"clip"}}"#,
             r#"{"recordings":{"a":{"error":"x","frames":1}},"length":{"kind":"clip"}}"#,
             r#"{"recordings":{"a":{"error":1}},"length":{"kind":"clip"}}"#,
+            r#"{"recordings":1,"length":{"kind":"clip"}}"#,
             r#"{"recordings":["a"],"length":{"kind":"clip"}}"#,
         ] {
             assert!(

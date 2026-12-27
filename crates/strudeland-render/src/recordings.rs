@@ -3,14 +3,18 @@
 use std::collections::BTreeSet;
 
 use strudeland_engine::{EngineJob, SampleBank, SampleBuffer};
-use strudeland_host::{RecordingInfo, RecordingInfos};
+use strudeland_host::{ProjectRecordings, RecordingInfo};
 use strudeland_project::RecordingSnapshot;
 
 use crate::RenderError;
 
 /// The snapshot as the planning request carries it, without the folder, sizes and times.
-pub(crate) fn infos(snapshot: &RecordingSnapshot) -> RecordingInfos {
-    snapshot
+pub(crate) fn for_planner(snapshot: &Result<RecordingSnapshot, String>) -> ProjectRecordings {
+    let snapshot = match snapshot {
+        Ok(snapshot) => snapshot,
+        Err(reason) => return ProjectRecordings::Unreadable(reason.clone()),
+    };
+    let infos = snapshot
         .entries
         .iter()
         .map(|(stem, entry)| {
@@ -26,13 +30,14 @@ pub(crate) fn infos(snapshot: &RecordingSnapshot) -> RecordingInfos {
             };
             (stem.clone(), info)
         })
-        .collect()
+        .collect();
+    ProjectRecordings::Listed(infos)
 }
 
 /// Reads and decodes every recording that `jobs` name, each one once. Fails when a file is not
 /// the one the song was planned with.
 pub(crate) fn load<'a>(
-    snapshot: Option<&RecordingSnapshot>,
+    snapshot: Option<&Result<RecordingSnapshot, String>>,
     jobs: impl IntoIterator<Item = &'a EngineJob>,
 ) -> Result<SampleBank, RenderError> {
     let stems: BTreeSet<&String> = jobs
@@ -43,11 +48,12 @@ pub(crate) fn load<'a>(
         .collect();
     let mut bank = SampleBank::new();
     for stem in stems {
-        let snapshot = snapshot.ok_or_else(|| {
-            RenderError::render(format!(
-                "the plan names the recording '{stem}' of a song outside a project"
-            ))
-        })?;
+        // The planner refuses such a song, so no plan gets here without the listing.
+        let Some(Ok(snapshot)) = snapshot else {
+            return Err(RenderError::render(format!(
+                "the plan names the recording '{stem}', but the render has no recordings"
+            )));
+        };
         let unreadable = |reason: String| {
             RenderError::Recording(format!("recording '{stem}' cannot be read: {reason}"))
         };
@@ -88,7 +94,7 @@ mod tests {
             ]
             .into(),
         };
-        let want: RecordingInfos = [
+        let want = [
             (
                 "a take".to_string(),
                 RecordingInfo::Header {
@@ -105,6 +111,10 @@ mod tests {
             ),
         ]
         .into();
-        assert_eq!(infos(&snapshot), want);
+        assert_eq!(for_planner(&Ok(snapshot)), ProjectRecordings::Listed(want));
+        assert_eq!(
+            for_planner(&Err("denied".into())),
+            ProjectRecordings::Unreadable("denied".into())
+        );
     }
 }

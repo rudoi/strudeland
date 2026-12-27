@@ -3195,6 +3195,9 @@ mod tests {
         };
         outside(p.recordings().map(drop));
         outside(p.recording_snapshot().map(drop));
+        // A render keeps the reason, for the songs that name a recording.
+        let reason = p.recording_snapshot().unwrap_err().to_string();
+        assert_eq!(p.snapshot().unwrap().recordings, Some(Err(reason)));
         outside(p.default_recording_stem(None).map(drop));
         outside(p.recording_partial_path("x").map(drop));
         outside(p.read_recording_bytes("m").map(drop));

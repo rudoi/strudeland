@@ -84,7 +84,7 @@
     "src/lib/levels/levels.ts": "0bea7f385e6be6a3c3b5bd7f05183b59cd944aceb4d6b0afa407cad65aee89ae",
     "src/lib/project/song-header.ts": "286519bd265f202630bec1e27650fcc14b40f8d324d015779b02f9cb6de57734",
     "src/lib/render/chunks.ts": "c7b084d1881ac7befc34991a1e48cebee5c44197fde35e7bfe47bd682f04e12e",
-    "src/lib/render/contract.ts": "d0a3b013256c087a741e7fef4c72e5ac2cac01f061e5ba213c342b7367db0385",
+    "src/lib/render/contract.ts": "5d94c0c35fd207239bf66aaafe8d4346b30bff983576555ac027af373ae32d87",
     "src/lib/render/dsp.ts": "9d14ea2c303e21d79699fb658588af9309465e1502cbb2dda4277725d7518d2b",
     "src/lib/render/engine-job.ts": "a8ab4a3febd65e31d9d6b25255fb8a60c55cf62b73c90ccbd372e0b53318b5d9",
     "src/lib/render/gates/stems.ts": "764c7fa27262d21ca39788c5079ce25fe46f5e4d248ef0a41f73c0625467b2f8",
@@ -100,7 +100,7 @@
     "src/lib/strudel/instruments.ts": "a9aee0178c3013271b00316add1c354ba419f47be3de2aa503a21a84afed2029",
     "src/lib/strudel/live-clock.ts": "2694c5187f5d593ef1a75760a11877f5517aebdb5847291a897fa08296f7fda9",
     "src/lib/strudel/metered-pattern.ts": "98dfc133580639c70f9c4016141bbd2a833a8f9185f37143148dc082473b706b",
-    "src/lib/strudel/recordings.ts": "13698e74245fed149a9fc758f19c7fdfef0f78e7d00dfe0c3107257edb67be70",
+    "src/lib/strudel/recordings.ts": "1174ce94d2701f231f831ce337145a39ee52324e0c881f6ac08290aa3380a321",
     "src/lib/strudel/runtime.ts": "14b335275ccd49799639399e4c106e050877a9ac35cf298069356e30ad1ccb82",
     "src/lib/strudel/seed.ts": "d2453dfd92566e735aa67e36efffa3c0cafd17924134be001527024b760edc06",
     "src/lib/strudel/song.ts": "3847a9ef3924b2ca9b4a3199bf9038559747593f86b13cf2172a06ccb30d104d",
@@ -152,5 +152,5 @@
     "vendor/strudel/packages/transpiler/plugin-widgets.mjs": "5aafb2454330002b4594a1d5c3c588560455b6537ef535bc85fda2a4ee5f69e9",
     "vendor/strudel/packages/transpiler/transpiler.mjs": "0d680c8fb69c7ea2843a67ecbc4f07dacdd234362361afcc8b61b6cef315eb2c"
   },
-  "combined": "55123ad018637f07a0e689292d6cb0226186be482ac4603a49a761f9e2bc15ef"
+  "combined": "eef1c8d34a106679249c97de970cae1ffebefb270755d426554ef9116353d7c9"
 }

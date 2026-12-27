@@ -966,11 +966,11 @@ mod tests {
             fake.seen.remove(0).1.recordings
         };
         // Empty in a project without recordings, none at all outside a project.
-        let snapshot = recordings(in_project.to_str().unwrap()).unwrap();
+        let snapshot = recordings(in_project.to_str().unwrap()).unwrap().unwrap();
         assert!(snapshot.entries.is_empty());
         assert_eq!(recordings(&song(dir.path())), None);
         std::fs::write(project.recording_wav_path("take"), b"x").unwrap();
-        let snapshot = recordings(in_project.to_str().unwrap()).unwrap();
+        let snapshot = recordings(in_project.to_str().unwrap()).unwrap().unwrap();
         assert_eq!(snapshot, project.recording_snapshot().unwrap());
         assert!(snapshot.entries.contains_key("take"));
     }

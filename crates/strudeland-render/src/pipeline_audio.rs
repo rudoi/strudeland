@@ -808,7 +808,7 @@ pub(crate) mod tests {
             fs::write(project.recording_wav_path(stem), &bytes).unwrap();
         }
         let opts = RenderOptions {
-            recordings: Some(project.recording_snapshot().unwrap()),
+            recordings: project.snapshot().unwrap().recordings,
             ..bench::render_options(2, jobs)
         };
         (tmp, project, opts)
@@ -879,7 +879,7 @@ pub(crate) mod tests {
         let (result, _) = run_with(plan(), &opts, AudioMode::Standard, &Ramp::default());
         assert_eq!(
             render_err(result),
-            "render failed: the plan names the recording 'take' of a song outside a project"
+            "render failed: the plan names the recording 'take', but the render has no recordings"
         );
     }
 

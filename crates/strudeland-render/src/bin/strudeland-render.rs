@@ -176,7 +176,8 @@ fn options(a: &RenderArgs) -> Result<RenderOptions, String> {
         .as_deref()
         .map(RecordingSnapshot::of_folder)
         .transpose()
-        .map_err(|e| format!("--recordings: {e}"))?;
+        .map_err(|e| format!("--recordings: {e}"))?
+        .map(Ok);
     Ok(RenderOptions {
         instruments: Default::default(),
         recordings,

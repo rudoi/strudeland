@@ -82,7 +82,8 @@ is refused.
 
 A set is limited to 128 stems. The audio buffer budget is 512 MiB and counts the chunks in
 flight: one per worker, one for the file writer, each as large as the largest chunk, plus each
-worker's scratch space and one interleave block. `--jobs` is a ceiling for a stem render. When
+worker's scratch space and one interleave block. Decoded recordings come on top, about 21 MB per
+stereo minute, shared by all workers. `--jobs` is a ceiling for a stem render. When
 the budget cannot hold that many workers, the render lowers the count (never below one) and adds
 the warning `stem render: workers capped from N to M to stay within the 512 MiB audio buffer
 budget`. When one chunk cannot fit with a single worker, the render is refused with `one chunk

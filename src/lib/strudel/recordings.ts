@@ -15,6 +15,10 @@ export type RecordingInfo =
 /** A project's recordings by stem. */
 export type RecordingInfos = Readonly<Record<string, RecordingInfo>>;
 
+/** What a render is told about the song's project: its recordings, or why its recordings folder
+ *  cannot be read. Only a song that names a recording is refused for that. */
+export type ProjectRecordings = RecordingInfos | string;
+
 /** The stems of one sound, `s('take:1')` playing the second; or such lists by note name. */
 export type RecordingBank = readonly string[] | Readonly<Record<string, readonly string[]>>;
 
@@ -155,7 +159,8 @@ export function parseSampleMap(
 
 /** Where an evaluate gets its recordings from, and what it does with the ones a song names. */
 export interface RecordingSource {
-  /** What the song's project has; null when the song is in no project. */
+  /** What the song's project has; null when the song is in no project. Asked only when a song
+   *  names a recording. Fails with the message for the user when the folder cannot be read. */
   infos(): RecordingInfos | null | Promise<RecordingInfos | null>;
   /** Takes the banks of one `samples()` call, all of them readable. The song goes on once this
    *  resolves. */
@@ -166,14 +171,17 @@ export interface RecordingSource {
   declared(): DeclaredRecordings;
 }
 
-/** A source over infos captured before the evaluate. `register` also makes the banks playable. */
+/** A source over what was captured before the evaluate. `register` also makes the banks playable. */
 export function snapshotRecordings(
-  infos: RecordingInfos | null | undefined,
+  recordings: ProjectRecordings | null | undefined,
   register?: (banks: RecordingBanks) => unknown,
 ): RecordingSource {
   const banks = new Map<string, RecordingBank>();
   return {
-    infos: () => infos ?? null,
+    infos() {
+      if (typeof recordings !== 'string') return recordings ?? null;
+      throw new Error(`recordings: the project's recordings folder cannot be read: ${recordings}`);
+    },
     declare(added) {
       for (const [name, bank] of added) banks.set(name, bank);
       return register?.(added);
@@ -181,7 +189,7 @@ export function snapshotRecordings(
     release(names) {
       for (const name of names) banks.delete(name);
     },
-    declared: () => ({ banks, infos: infos ?? {} }),
+    declared: () => ({ banks, infos: typeof recordings === 'string' ? {} : (recordings ?? {}) }),
   };
 }
 

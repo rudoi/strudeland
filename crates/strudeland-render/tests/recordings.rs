@@ -279,6 +279,41 @@ fn an_unreadable_recording_gives_its_reason() {
     assert!(!f.renders().exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn an_unreadable_folder_stops_only_songs_that_name_a_recording() {
+    let f = Fixture::new();
+    let folder = f.project.root().join("recordings");
+    let elsewhere = f.tmp.path().join("elsewhere");
+    f.record("take", &take(11, 2_000));
+    fs::rename(&folder, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &folder).unwrap();
+    for what in EVERY_EXPORT {
+        assert_eq!(
+            refusal(f.export(LOOPED, CLIP, what)),
+            "eval: recordings: the project's recordings folder cannot be read: \
+             path \"recordings/\" is outside the project's songs folder",
+            "{what:?}"
+        );
+        assert!(!f.renders().exists(), "{what:?}");
+    }
+    let plain = LOOPED
+        .replace("samples({ take: 'recording:take' });\n", "")
+        .replace("take", "sine");
+    for what in EVERY_EXPORT {
+        match f.export(&plain, CLIP, what).unwrap() {
+            Finished::Mix { files, .. } => {
+                let out = channels(&files[0].path);
+                assert!(out[0].iter().any(|x| x.abs() > 0.01), "{what:?}");
+            }
+            Finished::Stems { export, .. } => {
+                assert!(export.files.len() > 2, "{what:?}");
+                fs::remove_dir_all(export.directory).unwrap();
+            }
+        }
+    }
+}
+
 #[test]
 fn a_recording_that_changes_after_planning_leaves_no_file() {
     for gone in [false, true] {

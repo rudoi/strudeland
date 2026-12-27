@@ -522,7 +522,7 @@ fn render_options_pass_through() {
         .unwrap(),
     )]
     .into();
-    let recordings = Some(RecordingSnapshot {
+    let recordings = Some(Ok(RecordingSnapshot {
         dir: dir.path().join("recordings"),
         entries: [(
             "take".to_string(),
@@ -535,7 +535,7 @@ fn render_options_pass_through() {
             }),
         )]
         .into(),
-    });
+    }));
     let project = ProjectSnapshot {
         instruments: instruments.clone(),
         recordings: recordings.clone(),

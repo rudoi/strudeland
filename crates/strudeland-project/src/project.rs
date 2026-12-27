@@ -65,8 +65,10 @@ pub struct Project {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProjectSnapshot {
     pub instruments: InstrumentSnapshot,
-    /// `None` only outside a project. A project without recordings has an empty snapshot.
-    pub recordings: Option<RecordingSnapshot>,
+    /// `None` only outside a project. A project without recordings has an empty snapshot. The
+    /// error is why the folder cannot be listed, for a song that names a recording: other songs
+    /// do not need the folder.
+    pub recordings: Option<Result<RecordingSnapshot, String>>,
 }
 
 /// An exclusively created render directory that must stay in place through publication.
@@ -652,11 +654,11 @@ impl Project {
         Project::load(root)
     }
 
-    /// The instrument pins and the recordings as they are now.
+    /// The instrument pins and the recordings as they are now. Only unreadable pins are an error.
     pub fn snapshot(&self) -> Result<ProjectSnapshot, ProjectError> {
         Ok(ProjectSnapshot {
             instruments: self.instrument_snapshot()?,
-            recordings: Some(self.recording_snapshot()?),
+            recordings: Some(self.recording_snapshot().map_err(|e| e.to_string())),
         })
     }
 

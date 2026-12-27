@@ -5,7 +5,7 @@
  */
 
 import type { InstrumentSnapshot } from '../strudel/instruments';
-import type { RecordingInfos } from '../strudel/recordings';
+import type { ProjectRecordings, RecordingInfos } from '../strudel/recordings';
 import type { SongStructure } from '../strudel/structure';
 import type { AssembledWindow } from './chunks';
 import type { UnsupportedSignature } from './engine-job';
@@ -53,8 +53,8 @@ export interface RenderRequest {
 export interface RenderPlanInput extends RenderPlanRequest {
   instruments?: InstrumentSnapshot;
   /** The recordings of the song's project, by stem: empty when it has none, absent when the song
-   *  is in no project. */
-  recordings?: RecordingInfos;
+   *  is in no project. A string says why the recordings folder cannot be read. */
+  recordings?: ProjectRecordings;
 }
 
 /** `unsupported`: a hap uses a sound or control the renderer does not implement (the Rust

@@ -425,6 +425,32 @@ $: s('take')
         assert!((x - want).abs() < 1e-4, "frame {i}: {x}, not {want}");
     }
 
+    // A recordings folder that cannot be listed: this song fails, one without recordings renders.
+    #[cfg(unix)]
+    {
+        let folder = project.root().join("recordings");
+        let elsewhere = temp.path().join("elsewhere");
+        fs::rename(&folder, &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &folder).unwrap();
+        fs::remove_dir_all(&renders).unwrap();
+        for extra in [&[][..], &["--stems", "orbit"]] {
+            let (code_linked, stderr) = run(&song, extra);
+            assert_eq!(code_linked, Some(1), "{stderr}");
+            let want = "error: eval: recordings: the project's recordings folder cannot be read: ";
+            assert!(stderr.starts_with(want), "{stderr}");
+            assert!(!renders.exists());
+        }
+        let plain = project.root().join("songs/plain.js");
+        fs::write(
+            &plain,
+            "const meta = { bpm: 120, meter: '4/4' };\ns('sine')\n",
+        )
+        .unwrap();
+        let (code_plain, stderr) = run(&plain, &[]);
+        assert_eq!(code_plain, Some(0), "{stderr}");
+        assert!(renders.join("plain-len1.wav").exists());
+    }
+
     // The same song beside no project.
     let loose = temp.path().join("loose.js");
     fs::write(&loose, code).unwrap();

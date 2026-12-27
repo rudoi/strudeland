@@ -12,7 +12,11 @@ import { createOfflineBackend, registerRecordings } from '../../src/lib/audio/of
 import type { RenderPlanInput } from '../../src/lib/render/contract';
 import { PlanJobError, planRender, type PlannedRender } from '../../src/lib/render/job-plan';
 import { prebake } from '../../src/lib/strudel/prebake';
-import { snapshotRecordings, type RecordingInfos } from '../../src/lib/strudel/recordings';
+import {
+  snapshotRecordings,
+  type ProjectRecordings,
+  type RecordingInfos,
+} from '../../src/lib/strudel/recordings';
 import { createRuntime } from '../../src/lib/strudel/runtime';
 import { host } from './host-vm';
 
@@ -138,11 +142,12 @@ test.each([
   ["{ take: 'recording:low' }", {}, "'low' not found"],
   ["{ take: 'recording:bad' }", INFOS, "'bad' cannot be read: no audio in the file"],
   ["{ take: 'recording:low' }", undefined, "'low': this song is not in a project"],
+  ["{ take: 'recording:low' }", 'denied', "recordings: the project's recordings folder cannot be"],
   ['{ take: "recording:my take" }', INFOS, "single quotes, samples({ take: 'recording:my take' })"],
   ["'recording:low'", INFOS, "name the sound, samples({ name: 'recording:low' })"],
   ["{ sine: 'recording:low' }", INFOS, "'sine' is a built-in sound"],
   ["{ take: ['recording:low', 'x.wav'] }", INFOS, "'take' mixes recordings and URLs"],
-] as [string, RecordingInfos | undefined, string][])(
+] as [string, ProjectRecordings | undefined, string][])(
   'one refusal for samples(%s)',
   async (map, recordings, text) => {
     const outcome = await both(song(map), {
@@ -152,6 +157,15 @@ test.each([
     expect(outcome).toEqual({ kind: 'eval', error: expect.stringContaining(text) });
   },
 );
+
+test('an unreadable folder changes nothing in a song without recordings', async () => {
+  for (const code of [`${HEADER}s("sine")`, `${HEADER}samples({ bd: 'bd.wav' })\ns("sine")`]) {
+    const { length } = LENGTH;
+    const outcome = await both(code, { length, recordings: 'denied' });
+    expect(outcome).toHaveProperty('planned');
+    expect(outcome).toEqual(await both(code, { length, recordings: {} }));
+  }
+});
 
 test('query plans no recordings: it has no project', async () => {
   const r = await host().call('query', song("{ take: 'recording:low' }"), 0, 1, 'linear');

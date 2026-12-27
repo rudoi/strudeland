@@ -18,7 +18,7 @@ pub(crate) fn plan(
     let started = Instant::now();
     let request = RenderPlanRequest {
         instruments: opts.instruments.clone(),
-        recordings: opts.recordings.as_ref().map(recordings::infos),
+        recordings: opts.recordings.as_ref().map(recordings::for_planner),
         length: opts.length.clone(),
         preset,
         include_events: opts.include_events.then_some(true),

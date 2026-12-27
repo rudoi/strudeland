@@ -15,6 +15,7 @@ import {
   sliceSeconds,
   snapshotRecordings,
   soundName,
+  type ProjectRecordings,
   type RecordingBank,
   type RecordingInfos,
 } from '../src/lib/strudel/recordings';
@@ -166,7 +167,7 @@ describe('BUILT_IN_SOUNDS', () => {
 });
 
 describe('recordingScope', () => {
-  function scope(infos: RecordingInfos | null = INFOS) {
+  function scope(infos: ProjectRecordings | null = INFOS) {
     const calls: unknown[][] = [];
     const registered: unknown[] = [];
     const source = snapshotRecordings(infos, (banks) => registered.push(Object.fromEntries(banks)));
@@ -206,6 +207,19 @@ describe('recordingScope', () => {
     const map = { take: 'recording:a', other: 'recording:x', bd: 'bd.wav' };
     await expect(s.samples(map)).rejects.toThrow("recording 'x' not found");
     expect([s.names(), s.registered, s.calls]).toEqual([[], [], []]);
+  });
+
+  test('a folder that cannot be read refuses only a song that names a recording', async () => {
+    const s = scope('permission denied');
+    await expect(s.samples({ take: 'recording:a', bd: 'bd.wav' })).rejects.toThrow(
+      /^recordings: the project's recordings folder cannot be read: permission denied$/,
+    );
+    expect([s.names(), s.registered, s.calls]).toEqual([[], [], []]);
+    expect(await s.samples({ bd: 'bd.wav' })).toBe('original');
+    expect(s.calls).toEqual([[{ bd: 'bd.wav' }]]);
+    // What a song without `samples()` leaves the planner with.
+    expect(scope('').source.declared()).toEqual({ banks: new Map(), infos: {} });
+    await expect(scope('').samples({ take: 'recording:a' })).rejects.toThrow('cannot be read: ');
   });
 
   test('the last call for a name decides', async () => {
