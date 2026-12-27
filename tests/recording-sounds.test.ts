@@ -1,7 +1,7 @@
 // The voices of project recordings: superdough's own sampler schedules them on a fake context, and
 // `silence` fades out those that sound.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { soundMap } from 'superdough';
+import { soundAlias, soundMap } from 'superdough';
 import { setAudioContext } from 'superdough/audioContext.mjs';
 import { createRecordingSounds } from '../src/lib/audio/recording-sounds';
 
@@ -117,5 +117,45 @@ describe('silence', () => {
     expect((soundMap.get() as any).take).toBeUndefined();
     sounds.silence();
     expect(old.source.stops).toHaveLength(2);
+  });
+});
+
+describe('aliases of a recording', () => {
+  const sounds = () => soundMap.get() as Record<string, unknown>;
+  const bank = (url: string) => new Map([['take', [url]]]);
+
+  test('go when the recording does, also under several names', async () => {
+    const recordings = createRecordingSounds(async () => ({ duration: 1 }) as AudioBuffer);
+    recordings.replace(bank('data:,a'));
+    soundAlias('take', 'saved');
+    soundAlias('saved', 'again');
+    recordings.replace(new Map());
+    for (const name of ['take', 'saved', 'again']) expect(sounds()[name]).toBeUndefined();
+  });
+
+  test('play the recording the name stands for now, and come back with an undo', async () => {
+    const recordings = createRecordingSounds(async () => ({ duration: 1 }) as AudioBuffer);
+    recordings.replace(bank('data:,a'));
+    soundAlias('take', 'saved');
+    const first = sounds().take;
+    const undo = recordings.replace(bank('data:,b'));
+    expect(sounds().take).not.toBe(first);
+    expect(sounds().saved).toBe(sounds().take);
+    undo();
+    expect(sounds().saved).toBe(first);
+    const undoRemoval = recordings.replace(new Map());
+    expect(sounds().saved).toBeUndefined();
+    undoRemoval();
+    expect(sounds().saved).toBe(first);
+  });
+
+  test('ordinary sounds and their aliases stay', () => {
+    const recordings = createRecordingSounds(async () => ({ duration: 1 }) as AudioBuffer);
+    const drum = { onTrigger: () => {}, data: {} };
+    soundMap.setKey('drum', drum as any);
+    soundAlias('drum', 'kick');
+    recordings.replace(bank('data:,a'));
+    recordings.replace(new Map());
+    expect([sounds().drum, sounds().kick]).toEqual([drum, drum]);
   });
 });

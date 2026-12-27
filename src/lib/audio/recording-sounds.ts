@@ -89,6 +89,22 @@ export function createRecordingSounds(
     own.set(name, { sound: registered(name), replaced });
   }
 
+  /** The other names (`soundAlias`) that play one of the recordings registered now. */
+  function aliases(): [alias: string, name: string][] {
+    const names = new Map([...own].map(([name, { sound }]) => [sound, name]));
+    return Object.entries(soundMap.get()).flatMap(([alias, sound]) => {
+      const name = names.get(sound);
+      return name === undefined || name === alias ? [] : [[alias, name] as [string, string]];
+    });
+  }
+
+  /** Points each alias at what its name plays now, and removes one whose recording is gone. */
+  function follow(found: [alias: string, name: string][]): void {
+    for (const [alias, name] of found) {
+      soundMap.setKey(alias, own.has(name) ? registered(name) : undefined);
+    }
+  }
+
   function drop(): void {
     for (const [name, { sound, replaced }] of own) {
       // An ordinary sound registered under the name since then is not ours.
@@ -114,11 +130,15 @@ export function createRecordingSounds(
     },
     replace(banks) {
       const before = [...own];
+      const named = aliases();
       drop();
       for (const [name, urls] of banks) claim(name, () => register(name, urls));
+      follow(named);
       return () => {
+        const since = aliases();
         drop();
         for (const [name, { sound }] of before) claim(name, () => soundMap.setKey(name, sound));
+        follow([...since, ...named]);
       };
     },
     keep() {
