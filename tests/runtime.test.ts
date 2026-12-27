@@ -678,6 +678,18 @@ test('auto-stop: a song with no loop section stops once it has played through', 
   expect(rt.position().cycle).toBe(0);
 });
 
+test('onStop follows a requested stop, not the end of a song', async () => {
+  let stops = 0;
+  const { rt, tick } = fake({ hooks: { onStop: () => stops++ } });
+  await rt.evaluate(STRAIGHT, { cps: 2 });
+  tick(15);
+  expect(snap(rt).started).toBe(false);
+  expect(stops).toBe(0);
+  await rt.start();
+  rt.stop();
+  expect(stops).toBe(1);
+});
+
 test('auto-stop: a looping song, or code without song(), plays on', async () => {
   const looping = fake();
   await looping.rt.evaluate(SONG, { cps: 4 });

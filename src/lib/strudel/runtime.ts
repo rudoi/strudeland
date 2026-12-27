@@ -164,6 +164,8 @@ export interface RuntimeHooks {
   onToggle?: (started: boolean) => void;
   /** Called synchronously when evaluation, playback or stop is requested. */
   onPlaybackRequest?: () => void;
+  /** Called after `stop()`, but not when a song stops at its end, so its last sounds ring out. */
+  onStop?: () => void;
   /** Called for every scheduled hap, before it is routed. Synchronous; a throw is logged only. */
   onSchedule?: (hap: Hap, t: number, cps: number, route: ScheduleRoute) => void;
 }
@@ -1035,6 +1037,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     stop() {
       opts.hooks?.onPlaybackRequest?.();
       stop();
+      opts.hooks?.onStop?.();
     },
     start(startOpts) {
       opts.hooks?.onPlaybackRequest?.();

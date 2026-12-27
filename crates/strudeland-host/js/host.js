@@ -30180,6 +30180,7 @@ Please check with "npm ls @strudel/core".`);
       stop() {
         opts.hooks?.onPlaybackRequest?.();
         stop();
+        opts.hooks?.onStop?.();
       },
       start(startOpts) {
         opts.hooks?.onPlaybackRequest?.();

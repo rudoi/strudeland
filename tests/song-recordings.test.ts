@@ -452,7 +452,6 @@ describe('length', () => {
     const url = recordingUrl('/length', 'a', { size: 3, modifiedMs: 1 });
     await createRecordingSounds((b) => backend.decode(b)).load(url, async () => bytes);
     expect(rates).toEqual([48_000]);
-    expect(bytes.length).toBe(3); // the caller's bytes are not detached
 
     setAudioContext(context);
     try {

@@ -2,11 +2,37 @@
  * Project recordings as superdough sounds: their decoded audio in the sampler's cache, and the
  * registered names of the song that plays. Only the names this module registered are ever
  * removed, so ordinary samples stay. Never creates a context itself: `decode` does the audio.
+ * It also keeps the voices that sound: superdough only gives a voice its end when it starts, and a
+ * take can last for minutes after the stop button.
  */
 import { loadBuffer, registerSampleSource, soundMap } from 'superdough';
 
 /** The URLs of one sound: a list, or lists by note name. */
 export type SoundUrls = readonly string[] | Readonly<Record<string, readonly string[]>>;
+
+/** What superdough's sampler returns for a voice it scheduled. */
+interface Voice {
+  node: GainNode;
+  stop(time: number): void;
+}
+type Trigger = (
+  time: number,
+  value: unknown,
+  onended: () => void,
+  ...rest: unknown[]
+) => Promise<Voice | undefined>;
+
+/** How long a silenced voice fades, in seconds: too short to hear, long enough not to click. */
+const FADE_SEC = 0.01;
+
+function fadeOut({ node, stop }: Voice): void {
+  const { gain, context } = node;
+  const now = context.currentTime;
+  // From where it is: a cut group may have faded this voice already.
+  gain.setValueAtTime(gain.value, now);
+  gain.linearRampToValueAtTime(0, now + FADE_SEC);
+  stop(now + FADE_SEC);
+}
 
 export interface RecordingSounds {
   /**
@@ -19,6 +45,8 @@ export interface RecordingSounds {
   replace(banks: ReadonlyMap<string, SoundUrls>): () => void;
   /** Registers the current recordings again where another sound has taken their name. */
   keep(): void;
+  /** Fades out every recording that sounds or is scheduled. */
+  silence(): void;
 }
 
 export function createRecordingSounds(
@@ -28,10 +56,36 @@ export function createRecordingSounds(
   /** The recordings registered now, with the sound each one replaced. */
   const own = new Map<string, { sound: unknown; replaced: unknown }>();
   const registered = (name: string): unknown => soundMap.get()[name];
+  const voices = new Set<Voice>();
+  /** Counts the calls of `silence`. */
+  let silences = 0;
 
-  function claim(name: string, register: () => void): void {
+  /** `trigger` with its voices kept in `voices` while they last. */
+  const kept =
+    (trigger: Trigger): Trigger =>
+    async (time, value, onended, ...rest) => {
+      const before = silences;
+      let voice: Voice | undefined;
+      const ended = () => {
+        if (voice) voices.delete(voice);
+        onended();
+      };
+      voice = await trigger(time, value, ended, ...rest);
+      if (!voice) return voice;
+      if (silences === before) voices.add(voice);
+      else fadeOut(voice);
+      return voice;
+    };
+
+  function register(name: string, urls: SoundUrls): void {
+    registerSampleSource(name, urls, {});
+    const sound = registered(name) as { onTrigger: Trigger };
+    soundMap.setKey(name, { ...sound, onTrigger: kept(sound.onTrigger) });
+  }
+
+  function claim(name: string, set: () => void): void {
     const replaced = registered(name);
-    register();
+    set();
     own.set(name, { sound: registered(name), replaced });
   }
 
@@ -61,7 +115,7 @@ export function createRecordingSounds(
     replace(banks) {
       const before = [...own];
       drop();
-      for (const [name, urls] of banks) claim(name, () => registerSampleSource(name, urls, {}));
+      for (const [name, urls] of banks) claim(name, () => register(name, urls));
       return () => {
         drop();
         for (const [name, { sound }] of before) claim(name, () => soundMap.setKey(name, sound));
@@ -71,6 +125,11 @@ export function createRecordingSounds(
       for (const [name, { sound }] of [...own]) {
         if (registered(name) !== sound) claim(name, () => soundMap.setKey(name, sound));
       }
+    },
+    silence() {
+      silences++;
+      for (const voice of voices) fadeOut(voice);
+      voices.clear();
     },
   };
 }

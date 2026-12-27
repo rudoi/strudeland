@@ -86,7 +86,8 @@ the V8 download the host brings.
   does with `LINEAR_SEGMENTS`). `src/lib/audio/` the `AudioBackend` seam (`SuperdoughBackend` in
   `superdough.ts` adds the Web Audio graph and the master latency: the graph feeds previews, the
   metronome, the output clock and memo playback; the master latency feeds the take's output
-  delay; `recording-sounds.ts`, which registers a song's recordings as superdough sounds; and
+  delay; `recording-sounds.ts`, which registers a song's recordings as superdough sounds and
+  fades them out on a requested stop; and
   `scope-tap.ts`, the
   master-output analyser behind `readScope`; `playback-api.ts`, the only Tauri caller for live
   playback, and `rust.ts`, the Rust backend over it, tested with `tests/helpers/fake-playback-api.ts`). The master meter and limiter: `master-dsp.ts`

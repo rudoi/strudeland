@@ -120,10 +120,8 @@ export function createApp(options: AppOptions = {}): App {
     // The Rust engine plays through the app; in a plain browser every song plays on superdough.
     rust: inTauri() ? createRustBackend(tauriPlaybackApi) : undefined,
   };
-  const songRecordings = createSongRecordings({
-    api: recordingApi,
-    sounds: createRecordingSounds((bytes) => superdough.decode(bytes)),
-  });
+  const recordingSounds = createRecordingSounds((bytes) => superdough.decode(bytes));
+  const songRecordings = createSongRecordings({ api: recordingApi, sounds: recordingSounds });
   runtime = createRuntime({
     backends: { superdough, rust },
     recordings: songRecordings.open,
@@ -131,7 +129,11 @@ export function createApp(options: AppOptions = {}): App {
       await prebake(songRecordings.source);
       captureAuditionSynths();
     },
-    hooks: { ...visuals, onPlaybackRequest: stopAuditions },
+    hooks: {
+      ...visuals,
+      onPlaybackRequest: stopAuditions,
+      onStop: () => recordingSounds.silence(),
+    },
   });
   const scopeClock = createScopeClock((buf) => runtime.readScope(buf));
   let unfollow: (() => void) | null = runtime.store.subscribe((s) => {
