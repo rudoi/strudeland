@@ -261,7 +261,7 @@ export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
    */
   let evaluating = 0;
   /** The paths of the evaluates in flight, one entry each. */
-  const inFlight: string[] = [];
+  const inFlight: { path: string; removed: boolean }[] = [];
 
   function snapshot(): PlaybackState {
     const rs = get(runtime.store);
@@ -367,15 +367,20 @@ export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
         runtime.transport.reset();
       }
       evaluating++;
-      inFlight.push(path);
+      const flight = { path, removed: false };
+      inFlight.push(flight);
       let ok: boolean;
       try {
         ok = await runtime.evaluate(text, opts.options);
       } finally {
         evaluating--;
-        inFlight.splice(inFlight.indexOf(path), 1);
+        inFlight.splice(inFlight.indexOf(flight), 1);
       }
-      if (ok && gen === currentGen()) {
+      if (flight.removed) {
+        // Its code may have been installed by then, but there is no song it belongs to.
+        if (ok) evaluated = null;
+        publish();
+      } else if (ok && gen === currentGen()) {
         evaluated = {
           song: { path, title: titleFrom(path, opts.metaTitle) },
           metaTitle: opts.metaTitle,
@@ -408,12 +413,15 @@ export function createSongPlayback(deps: SongPlaybackDeps): SongPlayback {
     },
 
     removed(path) {
-      if (evaluated?.song.path !== path) return { stopped: false };
+      const pending = inFlight.filter((flight) => flight.path === path);
+      if (evaluated?.song.path !== path && pending.length === 0) return { stopped: false };
+      for (const flight of pending) flight.removed = true;
       const stopped = get(runtime.store).started;
       // Every runtime stop rewinds the transport, so a stopped runtime is left alone: a start
-      // armed on the active song survives. An evaluate of `path` in flight is stopped too, so it
-      // cannot autostart the removed song.
-      if (stopped || inFlight.includes(path)) runtime.stop();
+      // armed on the active song survives. An evaluate of `path` in flight is stopped too, whether
+      // or not `path` played before, so it cannot start the removed song; another song that plays
+      // stops with it, since the evaluate would have taken over from it.
+      if (stopped || pending.length > 0) runtime.stop();
       evaluated = null;
       publish();
       return { stopped };
