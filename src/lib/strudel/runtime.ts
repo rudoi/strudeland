@@ -8,6 +8,7 @@ import {
   State,
   TimeSpan,
   useRNG,
+  withOwnModulators,
 } from '@strudel/core';
 import type { AudioBackend } from '../audio/backend';
 import type { LiveStats } from '../audio/playback-api';
@@ -227,9 +228,16 @@ export interface Runtime {
    * The evaluated pattern's haps over cycles `[fromCycle, toCycle)` of the linear song timeline
    * (`LINEAR_SEGMENTS`: cycle N is song bar N, independent of loop, armed section and playback),
    * or null before the first successful evaluate. Pattern errors throw. `segments` defaults to
-   * the linear layout; pass `clipSegments(structure)` for the clip layout.
+   * the linear layout; pass `clipSegments(structure)` for the clip layout. With `ownModulators` a
+   * hap longer than a cycle carries each `lfo`, `env` and `bmod` once, as it does while playing;
+   * without, once per queried cycle.
    */
-  query(fromCycle: number, toCycle: number, segments?: readonly Segment[]): any[] | null;
+  query(
+    fromCycle: number,
+    toCycle: number,
+    segments?: readonly Segment[],
+    ownModulators?: boolean,
+  ): any[] | null;
   /** Fills `buf` with the latest master output samples; false when the backend has none. */
   readScope(buf: Float32Array): boolean;
   /**
@@ -789,8 +797,10 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     fromCycle: number,
     toCycle: number,
     segments: readonly Segment[] = LINEAR_SEGMENTS,
+    ownModulators = false,
   ): any[] | null {
     if (evaluatedPattern === null) return null;
+    if (ownModulators) return withOwnModulators(() => query(fromCycle, toCycle, segments));
     // `song()` reads its layout from the controls, which every nested query state inherits.
     const controls = { _cps: r.scheduler.cps, cyclist: 'cyclist', _segments: segments };
     const span = new State(new TimeSpan(fromCycle, toCycle), controls);

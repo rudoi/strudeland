@@ -12464,9 +12464,11 @@
     const { sampleRate } = req;
     const origin = songFrame(req.fromBar, req, cps, timing) - plan.windowStartFrame;
     let early = 0;
-    for (const s of startedBefore(plan.c0, selected, cps, timing, recordings)) {
+    for (const s of selected) {
+      if (!(nudgeSec(s.value) < 0) || recordingOf(s.value, recordings) === null)
+        continue;
       const start = Math.floor(recordingStartSec(s, cps, timing) * sampleRate);
-      early = Math.max(early, origin - start);
+      early = Math.max(early, origin - start + 1);
     }
     const past = (origin - early) % RENDER_QUANTUM;
     const frames = early + (past < 0 ? past + RENDER_QUANTUM : past);
@@ -12562,7 +12564,10 @@
     }
     const onset = timing ? time.phaseSec * sampleRate : s.onsetCycle * sampleRate / cps;
     const from = songFrame(fromBar, req, cps, timing);
-    const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
+    let songOnset = Math.ceil(onset - FRAME_EPSILON);
+    if (songOnset > 0 && songOnset % RENDER_QUANTUM === 0)
+      songOnset++;
+    const frame = songOnset - (from - plan.windowStartFrame);
     return { ...time, t: recordingSec(Math.max(0, frame), s.value, sampleRate) };
   }
   function orbitCreationOrder(chunk, full, multiChannelOrbits) {
@@ -18935,9 +18940,9 @@ Defaulting to 2020, but this will stop working in the future.`);
       return { ...song, segments, ...timing ? { timing } : {} };
     });
   }
-  function querySong(rt, segments) {
+  function querySong(rt, segments, ownModulators = false) {
     return (from, to) => {
-      const haps = rt.query(from, to, segments);
+      const haps = rt.query(from, to, segments, ownModulators);
       if (haps === null)
         throw new PlanJobError("plan", "query before a successful evaluate");
       return haps;
@@ -19182,7 +19187,7 @@ Defaulting to 2020, but this will stop working in the future.`);
       const programFrames = musicalFrames + bodyFrames;
       if (request.preset)
         checkBufferFrames(programFrames, "mix");
-      const query = querySong(rt, segments);
+      const query = querySong(rt, segments, (recordings?.banks.size ?? 0) > 0);
       const frozenSchedule = loopStartBar !== undefined;
       const ctx = {
         query,
@@ -19331,6 +19336,7 @@ Defaulting to 2020, but this will stop working in the future.`);
     within: () => within,
     withValue: () => withValue,
     withSeed: () => withSeed,
+    withOwnModulators: () => withOwnModulators,
     whenKey: () => whenKey,
     when: () => when,
     wchooseCycles: () => wchooseCycles,
@@ -20229,6 +20235,7 @@ Defaulting to 2020, but this will stop working in the future.`);
     wtattack: () => wtattack,
     wtatt: () => wtatt,
     wt: () => wt,
+    withOwnModulators: () => withOwnModulators,
     wavetableWarpMode: () => wavetableWarpMode,
     wavetableWarp: () => wavetableWarp,
     wavetablePosition: () => wavetablePosition,
@@ -24637,6 +24644,25 @@ Defaulting to 2020, but this will stop working in the future.`);
     ["dc"],
     ["fxi"]
   ]);
+  var ownModulators = false;
+  var withOwnModulators = (query) => {
+    const before = ownModulators;
+    ownModulators = true;
+    try {
+      return query();
+    } finally {
+      ownModulators = before;
+    }
+  };
+  var copyModulators = (v2, type, id2) => {
+    const t = v2[type];
+    if (t === undefined)
+      return { ...v2 };
+    const copy = { ...t, __ids: new Set(t.__ids) };
+    if (copy[id2] !== undefined)
+      copy[id2] = { ...copy[id2] };
+    return { ...v2, [type]: copy };
+  };
   Pattern.prototype.modulate = function(type, config, idPat) {
     config = { control: undefined, ...config };
     const modulatorKeys = ["lfo", "env", "bmod"];
@@ -24658,6 +24684,8 @@ Defaulting to 2020, but this will stop working in the future.`);
           }
           defaultValue = control2;
         }
+        if (ownModulators)
+          v2 = copyModulators(v2, type, id2);
         v2[type] ??= { __ids: new Set };
         const t = v2[type];
         id2 ??= t.__ids.size;
@@ -30080,9 +30108,11 @@ Please check with "npm ls @strudel/core".`);
       },
       now
     });
-    function query(fromCycle, toCycle, segments2 = LINEAR_SEGMENTS) {
+    function query(fromCycle, toCycle, segments2 = LINEAR_SEGMENTS, ownModulators2 = false) {
       if (evaluatedPattern === null)
         return null;
+      if (ownModulators2)
+        return withOwnModulators(() => query(fromCycle, toCycle, segments2));
       const controls2 = { _cps: r.scheduler.cps, cyclist: "cyclist", _segments: segments2 };
       const span = new State(new TimeSpan(fromCycle, toCycle), controls2);
       const structure = state2.structure;
@@ -32505,7 +32535,7 @@ Please check with "npm ls @strudel/core".`);
         const s2 = current3(runtime.store);
         return { structure: s2.structure, cps: s2.cps, seed: s2.seed };
       },
-      query: (from, to, segments) => runtime.query(from, to, segments),
+      query: (from, to, segments, own) => runtime.query(from, to, segments, own),
       ...recordings ? { recordings: () => recordings.declared() } : {}
     };
   }

@@ -75,11 +75,12 @@ function checkPlacement(cps: number, timing: RenderTiming | undefined, bars: num
       }
     }
   }
-  // Never early, and at most a frame late.
+  // Never early, and at most a frame late; one more where that is the first frame of a quantum.
   for (const [onset, frame] of frames) {
     const exact = (timing ? timing.secondsAt(onset) : onset / cps) * SR;
     expect(frame - exact).toBeGreaterThan(-1e-5);
-    expect(frame - exact).toBeLessThan(1);
+    if (frame > 0) expect(frame % 128).not.toBe(0);
+    expect(frame - exact).toBeLessThan(frame % 128 === 1 ? 2 : 1);
   }
   return checks;
 }

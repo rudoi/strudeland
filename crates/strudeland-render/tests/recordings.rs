@@ -238,7 +238,13 @@ fn a_nudged_take_on_a_seam_keeps_its_attack() {
         let out = f
             .mix(&code, LengthRequest::Length { bars: 24 }, None)
             .remove(0);
-        let start = |bar: usize| (bar * BAR).checked_add_signed(frames).unwrap();
+        // A note on the first frame of a render quantum plays one frame later, as bar 16 does here.
+        let start = |bar: usize| {
+            let note = bar * BAR;
+            (note + usize::from(note.is_multiple_of(128)))
+                .checked_add_signed(frames)
+                .unwrap()
+        };
         for channel in &out {
             let of = |bar: usize| &channel[start(bar)..start(bar) + sound.len()];
             // Before the note the take plays at its level from its first frame.
@@ -257,32 +263,40 @@ fn a_nudged_take_on_a_seam_keeps_its_attack() {
     }
 }
 
+/// Bars `from` to 21 of `code`, in more than one chunk and with every modulator connected.
+fn from_bar(f: &Fixture, code: &str, from: usize) -> Vec<Vec<f32>> {
+    let length = LengthRequest::Window {
+        from_bar: from as u32,
+        to_bar: 21,
+        layout: Layout::Linear,
+    };
+    let seams = std::cell::RefCell::new(0);
+    let snapshot = f.project.snapshot().unwrap();
+    let mix = What::Mix(None);
+    let Finished::Mix {
+        files, warnings, ..
+    } = export(&f.project, snapshot, code, length, mix, &|p| {
+        if let Progress::Planned { chunks } = p {
+            *seams.borrow_mut() = chunks - 1;
+        }
+    })
+    .unwrap()
+    else {
+        panic!("not a mix");
+    };
+    // A modulator the engine cannot connect is one, and then the case tests nothing.
+    let other = warnings.iter().find(|w| !w.starts_with("loudness off"));
+    assert_eq!(other, None, "{code}");
+    assert!(*seams.borrow() >= 1, "no seam from bar {from}");
+    channels(&files[0].path)
+}
+
 /// Every value the engine reads once per block, on a take that sounds across the seams. The same
 /// bars are rendered in two windows whose chunks begin at other bars, so a value that depended on
 /// where its chunk begins would show.
 #[test]
 fn a_take_whose_pitch_or_tone_moves_is_the_same_in_every_chunk() {
     const FROM: usize = 5;
-    let render = |f: &Fixture, code: &str, from: usize| {
-        let length = LengthRequest::Window {
-            from_bar: from as u32,
-            to_bar: 21,
-            layout: Layout::Linear,
-        };
-        let seams = std::cell::RefCell::new(0);
-        let snapshot = f.project.snapshot().unwrap();
-        let mix = What::Mix(None);
-        let Finished::Mix { files, .. } = export(&f.project, snapshot, code, length, mix, &|p| {
-            if let Progress::Planned { chunks } = p {
-                *seams.borrow_mut() = chunks - 1;
-            }
-        })
-        .unwrap() else {
-            panic!("not a mix");
-        };
-        assert!(*seams.borrow() >= 1, "no seam from bar {from}");
-        channels(&files[0].path)
-    };
     // Every control, and a moved start for the ones that change where the take is read.
     let mut cases: Vec<(&str, &str)> = [
         ".lpf(500).lpenv(4).lpattack(1).lpdecay(1)",
@@ -293,8 +307,10 @@ fn a_take_whose_pitch_or_tone_moves_is_the_same_in_every_chunk() {
         ".phaser(2).FX(phaser(3))",
         ".compressor(-20)",
         ".coarse(5)",
-        ".lfo({ c: 'speed', r: 3, da: 0.2 })",
-        ".env({ c: 'speed', a: 0.5, d: 1, s: 0.3, da: 0.5 })",
+        // A recording's own pitch has no target, but its vibrato has.
+        ".vib(5).lfo({ c: 'vib', r: 3, da: 2 })",
+        ".vib(5).env({ c: 'vibmod', a: 0.5, d: 1, s: 0.3, da: 0.5 })",
+        ".lfo({ c: 'gain', r: 3, da: 0.2 })",
         // No delay here: a chunk renders its echoes from -60 dB on, whatever the sound.
         ".room(0.5).size(2).phaser(2)",
     ]
@@ -321,8 +337,8 @@ fn a_take_whose_pitch_or_tone_moves_is_the_same_in_every_chunk() {
 samples({{ take: 'recording:take' }});
 $: s('take').slow(3).late(1){controls}{nudge}"
             );
-            let whole = render(&f, &code, 0);
-            let part = render(&f, &code, FROM);
+            let whole = from_bar(&f, &code, 0);
+            let part = from_bar(&f, &code, FROM);
             let start = (FROM as f64 * 3.5 * 60.0 / 148.0 * 44_100.0).round() as usize;
             for (a, b) in whole.iter().zip(&part) {
                 let (at, worst) = largest_difference(&a[start..], b);
@@ -340,6 +356,48 @@ $: s('take').slow(3).late(1){controls}{nudge}"
     });
     let jumps = jumps.into_inner().unwrap();
     assert!(jumps.is_empty(), "{jumps:#?}");
+}
+
+/// At this tempo the note at bar 7 is exactly on a render quantum of the song, where the LFOs once
+/// began a quantum later in the chunk that starts at bar 9.
+#[test]
+fn the_lfos_of_a_take_on_a_render_quantum_begin_together_in_every_chunk() {
+    let f = Fixture::new();
+    f.record("take", &take(13, 200_000));
+    let code = "const meta = { bpm: 163, meter: '4/4' };
+samples({ take: 'recording:take' });
+$: s('take').slow(16).late(7).tremolo(3).phaser(2).tremolodepth(0.8)";
+    let (whole, part) = (from_bar(&f, code, 0), from_bar(&f, code, 1));
+    let start = (4.0_f64 * 60.0 / 163.0 * 44_100.0).round() as usize;
+    for (a, b) in whole.iter().zip(&part) {
+        let (at, worst) = largest_difference(&a[start..], b);
+        assert!(worst < 1e-5, "off by {worst} at frame {at}");
+        assert!(b.iter().any(|x| x.abs() > 0.05), "silent");
+    }
+}
+
+/// Rounding once put these starts a hair before the song: the engine refused the note, and the
+/// export was done without the take.
+#[test]
+fn a_take_nudged_back_to_the_start_of_the_song_plays() {
+    let f = Fixture::new();
+    let sound = take(14, 60_000);
+    f.record("take", &sound);
+    // Up to the note, where the envelope starts, the take plays at its level.
+    for (pattern, note) in [
+        ("slow(4).late(0.035).nudge(-0.07)", 3_087),
+        ("slow(4).late(0.5).nudge(-1)", 44_100),
+        ("slow(4).late(0.5).nudge(-1).vib(5)", 44_100),
+    ] {
+        let code = ONE_TAKE.replace("s('take')", &format!("s('take').{pattern}"));
+        let out = f.mix(&code, LENGTH_1, None).remove(0);
+        assert!(out[0][..note].iter().any(|x| x.abs() > 0.1), "{code}");
+        if !pattern.contains("vib") {
+            let pairs = out[0].iter().zip(&sound).take(note - 10);
+            let off = pairs.map(|(&x, &y)| (f64::from(x) - f64::from(y) * LEVEL).abs());
+            assert!(off.fold(0.0, f64::max) < 1e-5, "{code}");
+        }
+    }
 }
 
 #[test]

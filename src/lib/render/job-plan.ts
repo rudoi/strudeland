@@ -49,8 +49,14 @@ export interface PlannerRuntime {
   /** The last evaluate's error message; null when it succeeded. */
   evalError(): string | null;
   state(): { structure: SongStructure | null; cps: number; seed: number | undefined };
-  /** Haps of [from, to) on `segments`; null before a successful evaluate. */
-  query(from: number, to: number, segments: readonly Segment[]): any[] | null;
+  /** Haps of [from, to) on `segments`; null before a successful evaluate. With `ownModulators`
+   *  the modulators of a hap do not depend on how many cycles are queried. */
+  query(
+    from: number,
+    to: number,
+    segments: readonly Segment[],
+    ownModulators?: boolean,
+  ): any[] | null;
   /** The recordings the last evaluate declared; absent when the runtime knows none. */
   recordings?(): DeclaredRecordings;
 }
@@ -206,9 +212,10 @@ export async function evaluateSong(
 export function querySong(
   rt: PlannerRuntime,
   segments: readonly Segment[],
+  ownModulators = false,
 ): (from: number, to: number) => any[] {
   return (from, to) => {
-    const haps = rt.query(from, to, segments);
+    const haps = rt.query(from, to, segments, ownModulators);
     if (haps === null) throw new PlanJobError('plan', 'query before a successful evaluate');
     return haps;
   };
@@ -734,7 +741,9 @@ export async function planRender(
     const bodyFrames = loopStartBar === undefined ? 0 : framesBetween(loopStartBar, toBar);
     const programFrames = musicalFrames + bodyFrames;
     if (request.preset) checkBufferFrames(programFrames, 'mix');
-    const query = querySong(rt, segments);
+    // A recording that sounds across a seam must have the same modulators in both chunks. Songs
+    // without recordings keep the jobs they had.
+    const query = querySong(rt, segments, (recordings?.banks.size ?? 0) > 0);
     const frozenSchedule = loopStartBar !== undefined;
     const ctx: WindowContext = {
       query,

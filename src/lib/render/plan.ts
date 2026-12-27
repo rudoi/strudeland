@@ -241,7 +241,9 @@ export function startedBefore(
  *   detunes and other values are read once per quantum, so a take whose pitch moves (`penv`, `vib`,
  *   a modulator) would otherwise run at other values, and be at another place, in the chunks on
  *   both sides of a seam;
- * - a recording that a negative `nudge` starts before that bar is in it from its first frame.
+ * - every recording that a negative `nudge` moves starts at least a frame after it: one that starts
+ *   before that bar is in it from its first frame, and one that starts with it still does when its
+ *   onset is written a little early (`recordingSec`).
  *
  * A song without recordings keeps its window.
  */
@@ -257,9 +259,10 @@ export function recordingWindow(
   const { sampleRate } = req;
   const origin = songFrame(req.fromBar, req, cps, timing) - plan.windowStartFrame;
   let early = 0;
-  for (const s of startedBefore(plan.c0, selected, cps, timing, recordings)) {
+  for (const s of selected) {
+    if (!(nudgeSec(s.value) < 0) || recordingOf(s.value, recordings) === null) continue;
     const start = Math.floor(recordingStartSec(s, cps, timing) * sampleRate);
-    early = Math.max(early, origin - start);
+    early = Math.max(early, origin - start + 1);
   }
   const past = (origin - early) % RENDER_QUANTUM;
   const frames = early + (past < 0 ? past + RENDER_QUANTUM : past);
@@ -413,6 +416,10 @@ function recordingSec(frame: number, value: any, sampleRate: number): number {
  * start a frame or two apart, and at another fraction of a frame, in the chunks on both sides of
  * a seam. Rounding to the nearest frame instead could put a start before frame 0. Every other
  * sound keeps its exact time.
+ *
+ * An onset on the first frame of a render quantum moves on by one frame. The worklet LFOs (phaser,
+ * tremolo, filters, modulators) begin in the first quantum after their onset, which they get as a
+ * float32: at the edge that is this quantum in one chunk and the next one in another.
  */
 export function chunkHapTiming(
   s: Selected,
@@ -438,7 +445,10 @@ export function chunkHapTiming(
   }
   const onset = timing ? time.phaseSec! * sampleRate : (s.onsetCycle * sampleRate) / cps;
   const from = songFrame(fromBar, req, cps, timing);
-  const frame = Math.ceil(onset - FRAME_EPSILON) - (from - plan.windowStartFrame);
+  let songOnset = Math.ceil(onset - FRAME_EPSILON);
+  // The start of the song is the start of the buffer in every chunk that holds it.
+  if (songOnset > 0 && songOnset % RENDER_QUANTUM === 0) songOnset++;
+  const frame = songOnset - (from - plan.windowStartFrame);
   return { ...time, t: recordingSec(Math.max(0, frame), s.value, sampleRate) };
 }
 

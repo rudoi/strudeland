@@ -108,7 +108,7 @@ export function hostAdapter(
       const s = current(runtime.store);
       return { structure: s.structure, cps: s.cps, seed: s.seed };
     },
-    query: (from, to, segments) => runtime.query(from, to, segments),
+    query: (from, to, segments, own) => runtime.query(from, to, segments, own),
     ...(recordings ? { recordings: () => recordings.declared() } : {}),
   };
 }
